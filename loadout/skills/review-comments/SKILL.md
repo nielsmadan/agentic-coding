@@ -1,7 +1,7 @@
 ---
 name: review-comments
 description: Review and clean up code comments for necessity, accuracy, non-duplication, clarity, and concise explanation of rationale. Use when comments may restate code, repeat a "why" already explained in the file, contain stale or vague claims, or need tightening before a PR.
-argument-hint: '[targets...] [--all | --staged | --unpushed | --changed | --fix]'
+argument-hint: '[targets...] [--all | --staged | --unpushed | --changed | --fix | --report]'
 effort: medium
 ---
 
@@ -16,6 +16,7 @@ Review each comment in its full-file context, then offer actionable removals, re
 - `--changed` - git unstaged changes
 - `--all` - entire codebase (parallel agents)
 - `--fix` - apply safe comment-only removals and rewrites without prompting
+- `--report` - report findings only: no prompt and no edits; cannot combine with `--fix`
 - `targets` - one or more source files or directories; overrides scope flags
 - Default: `--staged --changed` combined
 
@@ -140,6 +141,8 @@ Return findings in this format:
 ```
 
 ### Step 5: Offer to Fix
+
+**If `--report` flag is present:** Stop after the Step 4 report. Do not prompt and do not edit any file.
 
 **If `--fix` flag is present:** Skip the prompt and apply safe comment-only dispositions: remove duplicates, noise, and commented-out code; rewrite useful but unclear or verbose rationale. Do not rename symbols, extract functions, restructure executable code, or invent missing rationale. Leave refactor-only and unverifiable findings unchanged and list them as deferred in the cleanup summary.
 

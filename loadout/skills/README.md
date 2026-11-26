@@ -80,10 +80,11 @@ Clean up comments and mechanical loose ends automatically (via `review-tidy --fi
 - `--consistency` - Review consistency with existing codebase patterns only; included in the default comprehensive fan-out
 - `--defensive` - Review defensive-programming gaps only; included in the default comprehensive fan-out
 - `--multi` - Also get a review from Codex
+- `--readonly` - Change no file: the cleanup only reports, nothing is auto-applied, and the run ends with draft PR comments for the author instead of a fix prompt. For other people's PRs
 
-**Examples:** `/code-review --quick`, `/code-review src/api/ --multi`
+**Examples:** `/code-review --quick`, `/code-review src/api/ --multi`, `/code-review 123 --readonly`
 
-Ends with a selectable fix-scope prompt (Critical only / Critical + Should Fix / everything incl. Nice to Have / don't fix) whenever the review found anything actionable.
+Ends with a selectable fix-scope prompt (Critical only / Critical + Should Fix / everything incl. Nice to Have / don't fix) whenever the review found anything actionable, except under `--readonly`.
 
 ---
 
@@ -334,6 +335,7 @@ Review comments in full-file context. Finds repeated rationale, stale or vague e
 - `--changed` - Git unstaged changes
 - `<target...>` - One or more source files or directories
 - `--fix` - Apply safe comment-only removals and rewrites
+- `--report` - Report findings only, without prompting or editing
 - Default: `--staged --changed` combined
 
 **Example:** `/review-comments --staged`
@@ -448,6 +450,7 @@ Fix what a change left stale: docs, examples, config and help text that name a s
 - `--all` - Entire codebase (comments, orphans, doc paths and formatter; no diff to compare)
 - `<target...>` - One or more files or directories
 - `--fix` - Apply safe comment cleanup and every mechanical fix without prompting
+- `--report` - Report what would be fixed without prompting or editing; formatters run in check mode only
 - Default: `--staged --changed` combined
 
 **Example:** `/review-tidy --staged --fix`
