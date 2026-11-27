@@ -59,12 +59,11 @@ handoffs, storage, and return/render paths. Keep hypothetical example values cle
 separate from observed output; mark unresolved dynamic dispatch as uncertain.
 
 Look for QA evidence paths already given in the conversation or project test docs.
-Otherwise inspect indexes under `${TMPDIR:-/tmp}/qa/` for the current checkout.
-The QA convention is `<project-key>/<UTC-timestamp>-<feature>-<unique-suffix>/index.md`;
-the project key combines the repo name and a short hash of its absolute root. Match
-the index's checkout/build identity, scope, and scenarios rather than guessing the
-hash or choosing the newest directory indiscriminately. Durable runs may instead
-be linked from `docs/tests/`.
+Otherwise inspect indexes under `$QA_EVIDENCE_DIR/<project>/` (or
+`${TMPDIR:-/tmp}/qa/<project>/` when it is unset). The QA convention is `<feature-slug>/index.md`, with
+`-2`, `-3` suffixes for repeat runs of the same feature. Match the index's
+checkout/build identity, scope, and scenarios rather than choosing the newest
+directory indiscriminately. Durable runs may instead be linked from `docs/tests/`.
 
 Read the matching index and only relevant artifacts. Check that each file exists
 and inspect its content before describing it; view screenshots rather than inferring

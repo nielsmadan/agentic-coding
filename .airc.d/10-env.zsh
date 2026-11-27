@@ -21,3 +21,8 @@ _agent_unsandboxed_profile || export CLAUDE_CONFIG_DIR="$HOME/.claude"
 if _agent_unsandboxed_profile; then
   export MISE_DISABLE_TOOLS="github:nolabs-ai/nono"
 fi
+
+# Where the qa skill keeps its evidence runs; unset, it uses $TMPDIR/qa.
+if [[ -d "$HOME/wrksp" ]]; then
+  export QA_EVIDENCE_DIR="$HOME/wrksp/_screenshots"
+fi
