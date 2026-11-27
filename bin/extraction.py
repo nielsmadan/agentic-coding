@@ -4,6 +4,7 @@ import dataclasses
 import json
 import os
 import re
+import socket
 import sys
 import urllib.error
 import urllib.parse
@@ -13,6 +14,19 @@ import urllib.request
 # fallback runs on separate Google infrastructure, so it covers a 429 or outage.
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
 FALLBACK_MODEL = "google/gemini-3.1-flash-lite"
+# The GX10's vLLM (rc's `llm` profile). The URL comes from the secrets store
+# with the key, which keeps the tailnet name out of this public repo.
+LOCAL_URL_ENV = "GX10_BASE_URL"
+LOCAL_KEY_ENV = "GX10_API_KEY"
+LOCAL_MODEL = "qwen3.8-flash-next"
+# Measured on the GX10 on 2026-11-24.
+CHARS_PER_TOKEN = 2.85
+LOCAL_PREFILL_TOKENS_PER_S = 2700
+# About 30K tokens: 90% of jina-fetch pages; larger public pages are faster hosted.
+LOCAL_PUBLIC_MAX_CHARS = 85_000
+# The GX10 serves 262,144 tokens; the rest is room for the question and answer.
+LOCAL_MAX_CHARS = 700_000
+LOCAL_CONNECT_S = 3
 # External contract: also specified in loadout/skills/web-fetch/SKILL.md and
 # the check-agent-logs skill, and read by benchmark/bench-models.py. Changing the
 # value changes documented agent behavior in files that cannot import it.
@@ -157,6 +171,24 @@ class Extraction:
     prompt: str
     model: str
     timeout: int
+    private: bool = False
+    local_first: bool = True
+
+
+@dataclasses.dataclass(frozen=True)
+class Local:
+    base_url: str
+    key: str
+
+
+def local_endpoint(env) -> Local | None:
+    url, key = env.get(LOCAL_URL_ENV), env.get(LOCAL_KEY_ENV)
+    return Local(url.rstrip("/"), key) if url and key else None
+
+
+def local_timeout(chars: int, floor: int) -> int:
+    prefill_s = chars / CHARS_PER_TOKEN / LOCAL_PREFILL_TOKENS_PER_S
+    return max(floor, int(30 + 3 * prefill_s))
 
 
 def warn(msg: str) -> None:
@@ -245,16 +277,47 @@ def request_extract(fenced: str, ex: Extraction, model: str, nonce: str) -> dict
         "usage": {"include": True},
         "messages": build_messages(fenced, ex.prompt, nonce),
     }
+    return post_chat(
+        "https://openrouter.ai/api/v1",
+        require_key("OPENROUTER_API_KEY"),
+        body,
+        ex.timeout,
+    )
+
+
+def request_local(fenced: str, ex: Extraction, local: Local, nonce: str) -> dict:
+    body = {
+        "model": LOCAL_MODEL,
+        "temperature": TEMPERATURE,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": build_messages(fenced, ex.prompt, nonce),
+    }
+    check_reachable(local.base_url)
+    return post_chat(local.base_url, local.key, body, ex.timeout)
+
+
+def check_reachable(base_url: str) -> None:
+    # Tailscale drops packets to an offline peer, so a plain request would hang
+    # for its whole timeout before the hosted fallback could start.
+    url = urllib.parse.urlparse(base_url)
+    port = url.port or (443 if url.scheme == "https" else 80)
+    try:
+        socket.create_connection((url.hostname, port), timeout=LOCAL_CONNECT_S).close()
+    except OSError as e:
+        raise ExtractError(f"unreachable ({e})", retryable=True) from e
+
+
+def post_chat(base_url: str, key: str, body: dict, timeout: int) -> dict:
     req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
+        f"{base_url}/chat/completions",
         data=json.dumps(body).encode(),
         headers={
-            "Authorization": "Bearer " + require_key("OPENROUTER_API_KEY"),
+            "Authorization": "Bearer " + key,
             "Content-Type": "application/json",
         },
     )
     try:
-        with OPENER.open(req, timeout=ex.timeout) as resp:
+        with OPENER.open(req, timeout=timeout) as resp:
             payload = json.load(resp)
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:200]
@@ -283,7 +346,46 @@ def post_extract(fenced: str, ex: Extraction, model: str, nonce: str) -> str:
     return payload["choices"][0]["message"]["content"].strip()
 
 
-def extract(fenced: str, ex: Extraction, nonce: str) -> str:
+def post_local(fenced: str, ex: Extraction, local: Local, nonce: str) -> str:
+    payload = request_local(fenced, ex, local, nonce)
+    return payload["choices"][0]["message"]["content"].strip()
+
+
+def extract(fenced: str, ex: Extraction, nonce: str, env=os.environ) -> str:
+    """Private input stays on the GX10; public input tries it first when small."""
+    local = local_endpoint(env)
+    if ex.private:
+        return extract_private(fenced, ex, local, nonce)
+    if ex.local_first and local and len(fenced) <= LOCAL_PUBLIC_MAX_CHARS:
+        on_gx10 = dataclasses.replace(ex, timeout=local_timeout(len(fenced), 30))
+        try:
+            return post_local(fenced, on_gx10, local, nonce)
+        except ExtractError as e:
+            warn(f"the GX10 failed ({e}); using {ex.model}")
+    return extract_hosted(fenced, ex, nonce)
+
+
+def extract_private(
+    fenced: str, ex: Extraction, local: Local | None, nonce: str
+) -> str:
+    if local is None:
+        raise ToolError(
+            f"private input only goes to the GX10, and {LOCAL_URL_ENV} or "
+            f"{LOCAL_KEY_ENV} is not set; pass --public to allow hosted models"
+        )
+    if len(fenced) > LOCAL_MAX_CHARS:
+        raise ToolError(
+            f"input is {len(fenced)} chars, over the GX10's {LOCAL_MAX_CHARS} "
+            f"limit; narrow it first"
+        )
+    on_gx10 = dataclasses.replace(ex, timeout=local_timeout(len(fenced), ex.timeout))
+    try:
+        return post_local(fenced, on_gx10, local, nonce)
+    except ExtractError as e:
+        raise ExtractError(f"the GX10 failed: {e}", retryable=False) from e
+
+
+def extract_hosted(fenced: str, ex: Extraction, nonce: str) -> str:
     try:
         return post_extract(fenced, ex, ex.model, nonce)
     except ExtractError as first:

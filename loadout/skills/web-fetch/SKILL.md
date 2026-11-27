@@ -35,8 +35,8 @@ parallel and extracts each separately. Add `--combined` for one extraction acros
 the question spans sources ("which of these disagree?"). Use this instead of the Jina MCP's
 parallel-read tool, which dumps every page into the conversation at once.
 
-Other flags: `--raw` prints whole pages, `--out PATH` saves them, `--model` picks a different
-OpenRouter model, `--help` covers the rest. Prefer `jina-fetch` over the MCP `read_url` tool
+Other flags: `--raw` prints whole pages, `--out PATH` saves them, `--model` picks an
+OpenRouter model and skips the GX10, `--help` covers the rest. Prefer `jina-fetch` over the MCP `read_url` tool
 generally; reach for the MCP tools only for Jina's other capabilities (screenshots, PDF
 figure/table extraction, text classification).
 
@@ -184,4 +184,4 @@ After the user confirms, read the page again (a fresh `read` without `--keep`) a
    The `jina-fetch` rules above apply: `NO_RELEVANT_CONTENT` is a real negative, never ask it to count, and `grep` the saved copy before quoting. Delete the copy when done.
 4. **`snapshot -i -c`** only to find refs for clicking or typing, and **screenshots** only when the question is visual or you need to show the user something.
 
-`distill` sends the text to OpenRouter. Never pipe private logged-in pages through it — inbox, messages, account or billing pages, anything with the user's personal data. Read those with a targeted `agent-chromium read` expression instead.
+`distill` keeps piped text on the GX10 and fails rather than send it to a hosted model, so private logged-in pages (inbox, messages, account or billing pages) may go through it; never add `--public` to those. If it reports the GX10 unreachable, read them with a targeted `agent-chromium read` expression instead.

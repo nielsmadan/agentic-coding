@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from extraction import (
     DEFAULT_MODEL,
     Extraction,
+    LOCAL_PUBLIC_MAX_CHARS,
     NO_RELEVANT,
     OPENER,
     Page,
@@ -290,7 +291,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--model",
         default=None,
-        help=f"OpenRouter model (default: $JINA_FETCH_MODEL, else {DEFAULT_MODEL})",
+        help=f"OpenRouter model; setting it or $JINA_FETCH_MODEL skips the GX10 "
+        f"(default: the GX10 for pages up to {LOCAL_PUBLIC_MAX_CHARS} chars, "
+        f"else {DEFAULT_MODEL})",
     )
     p.add_argument("--out", metavar="PATH", help="also write the full markdown here")
     p.add_argument("--no-cache", action="store_true", help="re-fetch even if cached")
@@ -338,7 +341,8 @@ def main() -> int:
     if not urls:
         p.error("at least one URL is required (must start with http:// or https://)")
 
-    model = opts.model or os.environ.get("JINA_FETCH_MODEL") or DEFAULT_MODEL
+    chosen = opts.model or os.environ.get("JINA_FETCH_MODEL")
+    model = chosen or DEFAULT_MODEL
     if opts.raw:
         ignored = [
             name
@@ -381,7 +385,9 @@ def main() -> int:
         return 1 if failures else 0
 
     nonce = secrets.token_hex(8)
-    ex = Extraction(prompt=prompt, model=model, timeout=opts.timeout)
+    ex = Extraction(
+        prompt=prompt, model=model, timeout=opts.timeout, local_first=not chosen
+    )
 
     if opts.combined or len(pages) == 1:
         label = ", ".join(p_.url for p_ in pages)

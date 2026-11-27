@@ -4,6 +4,7 @@ import importlib.util
 import sys
 from contextlib import redirect_stdout, redirect_stderr
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -50,7 +51,7 @@ class ExtractionTests(unittest.TestCase):
             mock.patch.object(ex, "warn"),
         ):
             self.assertEqual(
-                ex.extract("source", self.request, "nonce"), "fallback answer"
+                ex.extract_hosted("source", self.request, "nonce"), "fallback answer"
             )
         self.assertEqual(
             [c.args[2] for c in call.call_args_list], ["candidate", ex.FALLBACK_MODEL]
@@ -61,7 +62,7 @@ class ExtractionTests(unittest.TestCase):
             ex, "post_extract", side_effect=ex.ExtractError("bad request", False)
         ) as call:
             with self.assertRaisesRegex(ex.ExtractError, "bad request"):
-                ex.extract("source", self.request, "nonce")
+                ex.extract_hosted("source", self.request, "nonce")
         self.assertEqual(call.call_count, 1)
 
     def test_both_failures_are_reported(self):
@@ -77,7 +78,7 @@ class ExtractionTests(unittest.TestCase):
             mock.patch.object(ex, "warn"),
         ):
             with self.assertRaisesRegex(ex.ExtractError, "busy.*down"):
-                ex.extract("source", self.request, "nonce")
+                ex.extract_hosted("source", self.request, "nonce")
 
     def test_malformed_payload_is_a_tool_error(self):
         for payload in [
@@ -116,6 +117,106 @@ class ExtractionTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(ex.DEFAULT_MODEL, result.stdout)
+
+
+GX10_ENV = {"GX10_BASE_URL": "http://gx10.test:8000/v1/", "GX10_API_KEY": "k"}
+
+
+class RoutingTests(unittest.TestCase):
+    def setUp(self):
+        self.public = ex.Extraction("question", "candidate", 7)
+        self.private = ex.Extraction("question", "candidate", 7, private=True)
+
+    def route(self, request, fenced, env=GX10_ENV, local=None):
+        with (
+            mock.patch.object(
+                ex, "post_local", side_effect=local or ["local answer"]
+            ) as on_gx10,
+            mock.patch.object(
+                ex, "extract_hosted", return_value="hosted answer"
+            ) as hosted,
+            mock.patch.object(ex, "warn"),
+        ):
+            answer = ex.extract(fenced, request, "nonce", env=env)
+        return answer, on_gx10, hosted
+
+    def test_small_public_page_goes_to_the_gx10(self):
+        answer, on_gx10, _ = self.route(self.public, "page")
+        self.assertEqual(answer, "local answer")
+        _, request, local, _ = on_gx10.call_args.args
+        self.assertEqual(local, ex.Local("http://gx10.test:8000/v1", "k"))
+        self.assertEqual(request.timeout, ex.local_timeout(len("page"), 30))
+
+    def test_large_public_page_goes_hosted(self):
+        page = "x" * (ex.LOCAL_PUBLIC_MAX_CHARS + 1)
+        answer, _, hosted = self.route(self.public, page)
+        self.assertEqual(answer, "hosted answer")
+        self.assertEqual(hosted.call_args.args[1], self.public)
+
+    def test_public_page_falls_back_to_hosted_when_the_gx10_fails(self):
+        answer, on_gx10, _ = self.route(
+            self.public, "page", local=[ex.ExtractError("timed out", True)]
+        )
+        self.assertEqual(answer, "hosted answer")
+        self.assertEqual(on_gx10.call_count, 1)
+
+    def test_chosen_model_goes_hosted(self):
+        request = ex.Extraction("question", "chosen", 7, local_first=False)
+        answer, _, _ = self.route(request, "page")
+        self.assertEqual(answer, "hosted answer")
+
+    def test_public_page_goes_hosted_without_gx10_settings(self):
+        answer, _, _ = self.route(self.public, "page", env={"GX10_API_KEY": "k"})
+        self.assertEqual(answer, "hosted answer")
+
+    def test_private_input_goes_to_the_gx10_with_a_scaled_timeout(self):
+        doc = "x" * 600_000
+        answer, on_gx10, _ = self.route(self.private, doc)
+        self.assertEqual(answer, "local answer")
+        timeout = on_gx10.call_args.args[1].timeout
+        self.assertEqual(timeout, ex.local_timeout(600_000, 7))
+        self.assertGreater(timeout, 7)
+
+    def test_private_input_never_falls_back_to_hosted(self):
+        with self.assertRaisesRegex(ex.ExtractError, "the GX10 failed: down"):
+            self.route(self.private, "doc", local=[ex.ExtractError("down", True)])
+
+    def test_private_input_without_gx10_settings_fails(self):
+        with self.assertRaisesRegex(ex.ToolError, "--public"):
+            self.route(self.private, "doc", env={})
+
+    def test_private_input_over_the_context_limit_fails(self):
+        with self.assertRaisesRegex(ex.ToolError, "narrow it first"):
+            self.route(self.private, "x" * (ex.LOCAL_MAX_CHARS + 1))
+
+    def test_local_request_turns_thinking_off(self):
+        payload = {"choices": [{"message": {"content": " answer "}}]}
+        local = ex.Local("http://gx10.test:8000/v1", "k")
+        with (
+            mock.patch.object(ex, "check_reachable"),
+            mock.patch.object(
+                ex.OPENER, "open", return_value=io.StringIO(json.dumps(payload))
+            ) as opened,
+        ):
+            answer = ex.post_local("source", self.public, local, "nonce")
+        self.assertEqual(answer, "answer")
+        req = opened.call_args.args[0]
+        body = json.loads(req.data)
+        self.assertEqual(req.full_url, "http://gx10.test:8000/v1/chat/completions")
+        self.assertEqual(req.get_header("Authorization"), "Bearer k")
+        self.assertEqual(body["model"], ex.LOCAL_MODEL)
+        self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(body["temperature"], 0)
+
+    def test_unreachable_gx10_is_a_retryable_error(self):
+        with mock.patch.object(
+            ex.socket, "create_connection", side_effect=TimeoutError("timed out")
+        ) as connect:
+            with self.assertRaises(ex.ExtractError) as raised:
+                ex.check_reachable("http://gx10.test:8000/v1")
+        self.assertTrue(raised.exception.retryable)
+        self.assertEqual(connect.call_args.args[0], ("gx10.test", 8000))
+        self.assertEqual(connect.call_args.kwargs["timeout"], ex.LOCAL_CONNECT_S)
 
 
 class JinaCliTests(unittest.TestCase):
@@ -165,7 +266,16 @@ class JinaCliTests(unittest.TestCase):
         fenced, request, _ = extract.call_args.args
         self.assertIn("SOURCE 1: a", fenced)
         self.assertIn("SOURCE 2: b", fenced)
-        self.assertEqual(request.model, "chosen")
+        self.assertEqual((request.model, request.local_first), ("chosen", False))
+
+    def test_default_model_tries_the_gx10_first(self):
+        with mock.patch.dict(os.environ, {"JINA_FETCH_MODEL": ""}):
+            result, _, extract = self.run_cli(
+                ["https://a.example", "summarize"], [ex.Page("a", "cache", "alpha")]
+            )
+        self.assertEqual(result, 0)
+        request = extract.call_args.args[1]
+        self.assertEqual((request.model, request.local_first), (ex.DEFAULT_MODEL, True))
 
     def test_partial_fetch_failure_keeps_nonzero_status_and_successful_answer(self):
         result, output, extract = self.run_cli(

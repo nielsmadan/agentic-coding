@@ -95,6 +95,34 @@ class DistillTests(unittest.TestCase):
         with self.assertRaisesRegex(distill.exlib.ToolError, "no input"):
             distill.read_sources([], FakeStdin("", tty=True))
 
+    def test_input_is_private_by_default(self):
+        code, _, err, calls = run(["what broke?"], stdin="build log")
+
+        self.assertEqual(code, 0)
+        self.assertTrue(calls[0][1].private)
+        self.assertIn("(private, GX10 only)", err)
+
+    def test_public_allows_gx10_first_then_hosted(self):
+        code, _, _, calls = run(["--public", "what broke?"], stdin="build log")
+
+        self.assertEqual(code, 0)
+        ex = calls[0][1]
+        self.assertEqual((ex.private, ex.local_first), (False, True))
+
+    def test_explicit_model_with_public_skips_gx10(self):
+        code, _, _, calls = run(
+            ["--public", "--model", "chosen", "what broke?"], stdin="build log"
+        )
+
+        self.assertEqual(code, 0)
+        ex = calls[0][1]
+        self.assertEqual((ex.model, ex.local_first), ("chosen", False))
+
+    def test_model_without_public_is_rejected(self):
+        with self.assertRaises(SystemExit) as raised:
+            run(["--model", "chosen", "what broke?"], stdin="build log")
+        self.assertEqual(raised.exception.code, 2)
+
     def test_no_relevant_answer_warns(self):
         code, out, err, _ = run(
             ["deploy steps"],

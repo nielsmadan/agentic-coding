@@ -35,8 +35,8 @@ parallel and extracts each separately. Add `--combined` for one extraction acros
 the question spans sources ("which of these disagree?"). Use this instead of the Jina MCP's
 parallel-read tool, which dumps every page into the conversation at once.
 
-Other flags: `--raw` prints whole pages, `--out PATH` saves them, `--model` picks a different
-OpenRouter model, `--help` covers the rest. Prefer `jina-fetch` over the MCP `read_url` tool
+Other flags: `--raw` prints whole pages, `--out PATH` saves them, `--model` picks an
+OpenRouter model and skips the GX10, `--help` covers the rest. Prefer `jina-fetch` over the MCP `read_url` tool
 generally; reach for the MCP tools only for Jina's other capabilities (screenshots, PDF
 figure/table extraction, text classification).
 

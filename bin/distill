@@ -46,15 +46,23 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="distill",
         description="Answer a question from text on stdin or in files, using a "
-        "cheap OpenRouter model, so the text never enters your context.",
+        "cheap model, so the text never enters your context. The text is private "
+        "by default: it goes only to the GX10, never to a hosted model.",
         epilog='Example: some-command | tee "$TMPDIR/out.txt" | distill "what failed?"',
     )
     p.add_argument("question", help="what to extract from the text")
     p.add_argument("files", nargs="*", help="files to read instead of stdin")
     p.add_argument(
+        "--public",
+        action="store_true",
+        help=f"the text may go to OpenRouter: the GX10 first up to "
+        f"{exlib.LOCAL_PUBLIC_MAX_CHARS} chars, else hosted",
+    )
+    p.add_argument(
         "--model",
-        default=exlib.DEFAULT_MODEL,
-        help=f"OpenRouter model (default: {exlib.DEFAULT_MODEL})",
+        default=None,
+        help=f"OpenRouter model, with --public; skips the GX10 "
+        f"(default: {exlib.DEFAULT_MODEL})",
     )
     p.add_argument(
         "--timeout",
@@ -66,7 +74,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    opts = build_parser().parse_args()
+    p = build_parser()
+    opts = p.parse_args()
+    if opts.model and not opts.public:
+        p.error("--model picks a hosted model, so it needs --public")
     try:
         sources = read_sources(opts.files, sys.stdin)
         check_size(sources)
@@ -75,7 +86,8 @@ def main() -> int:
         return 1
 
     label = ", ".join(s.url for s in sources)
-    exlib.warn(f"{label}: {sum(len(s.doc) for s in sources)} chars")
+    privacy = "public" if opts.public else "private, GX10 only"
+    exlib.warn(f"{label}: {sum(len(s.doc) for s in sources)} chars ({privacy})")
     missing = exlib.off_topic_terms(opts.question, "\n".join(s.doc for s in sources))
     if missing:
         exlib.warn(
@@ -84,7 +96,13 @@ def main() -> int:
         )
 
     nonce = secrets.token_hex(8)
-    ex = exlib.Extraction(prompt=opts.question, model=opts.model, timeout=opts.timeout)
+    ex = exlib.Extraction(
+        prompt=opts.question,
+        model=opts.model or exlib.DEFAULT_MODEL,
+        timeout=opts.timeout,
+        private=not opts.public,
+        local_first=opts.model is None,
+    )
     try:
         answer = exlib.extract(exlib.fence_sources(sources, nonce), ex, nonce)
     except exlib.ToolError as e:
