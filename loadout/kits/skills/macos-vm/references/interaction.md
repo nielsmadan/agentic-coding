@@ -8,7 +8,8 @@ its uv-managed Python 3.12, in clones of the shared base. Recheck when those dep
 The shared base already has iTerm2, its Python runtime, Enable Python API, and the Automation
 grant the helper needs. In another guest, install iTerm2, use **Scripts → Manage → Install
 Python Runtime**, enable **Settings → General → Magic → Enable Python API**, and allow the
-Automation prompt. Open iTerm2 before connecting. Host iTerm2 credentials are not needed.
+Automation prompt. Open iTerm2 before connecting (`tart exec "$vm" /usr/bin/open -a iTerm`; the
+shared base does not start it at login). Host iTerm2 credentials are not needed.
 
 Set `vm_skill` to the directory containing this skill's `SKILL.md` (use its loaded source path),
 and `vm` to the current guest. The host needs Python 3; the helper finds a guest-managed

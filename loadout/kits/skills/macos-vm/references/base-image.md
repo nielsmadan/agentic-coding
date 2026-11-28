@@ -13,6 +13,8 @@ of `ghcr.io/cirruslabs/macos-golden-gate-base:latest` (macOS 27.2, build 26B123)
 | Apps | iTerm2 3.7.7 with Enable Python API on and its uv Python runtime installed; Claude Code 2.1.311 (Homebrew cask; not signed in) |
 | CLI | `cliclick` for mouse input |
 | Updates | macOS automatic download/install and App Store updates off; iTerm2 update checks off |
+| Preferences | Dark appearance; natural scrolling off, matching the host; iTerm2 tips prompt declined |
+| Login | Nothing but Finder opens at login; start iTerm2 with `open -a iTerm` before using it |
 
 Already granted in the guest, so a clone shows no prompt for these:
 
@@ -56,7 +58,12 @@ Only rebuild when the user asks: a new image costs tens of GB of downloads. Name
    iTerm".
 6. Turn off updates: under `/Library/Preferences/com.apple.SoftwareUpdate` set
    `AutomaticDownload` and `AutomaticallyInstallMacOSUpdates` to false, and under
-   `com.apple.commerce` set `AutoUpdate` to false.
-7. Quit iTerm2, `brew cleanup -s`, remove shell history and temporary captures, and shut down
+   `com.apple.commerce` set `AutoUpdate` to false. Set `defaults write -g
+   com.apple.swipescrolldirection -bool false` and `defaults write -g AppleInterfaceStyle Dark`;
+   both apply at the next login.
+7. Answer iTerm2's "See Tips of the Day?" with **No**. Set `com.apple.loginwindow
+   TALLogoutSavesState` to false, quit iTerm2, and delete its entry from `PersistentApps` in
+   `~/Library/Group Containers/group.com.apple.loginwindow.persistent-apps/persistantApps`
+   (loginwindow relaunches every app listed there). Then `brew cleanup -s`, remove shell history and temporary captures, and shut down
    from inside the guest. Smoke-test one clone (boot, `iterm.py list`, `cliclick`,
    `screencapture`), then delete it.
