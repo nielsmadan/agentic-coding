@@ -54,7 +54,7 @@ instructions = [
 ]
 
 [claude]
-settings    = ["claude"]
+settings    = ["claude", "claude-model"]
 permissions = []
 instructions = [
     "intro-claude", "web-fetching", "video-content",

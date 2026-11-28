@@ -27,7 +27,7 @@ instructions = [
 agents = false
 
 [claude]
-settings = ["claude", "claude-afk"]
+settings = ["claude", "claude-model", "claude-afk"]
 hooks = ["claude", "hooklinesinker-claude", "ringleader-claude"]
 plugins = ["claude"]
 instructions = [
@@ -37,7 +37,7 @@ instructions = [
 ]
 
 [codex]
-defaults = "codex"
+defaults = ["codex", "codex-model"]
 hooks = ["codex", "hooklinesinker-codex", "ringleader-codex"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
@@ -64,7 +64,7 @@ settings = "droid"
 settings = "opencode"
 
 [pi]
-settings = "pi"
+settings = ["pi", "pi-model"]
 plugins = ["pi"]
 preserve = ["extensionChangelogVersions", "deviceId"]
 mcp = false

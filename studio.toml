@@ -36,7 +36,10 @@ instructions = [
 ]
 substitute = { secrets = "secrets.studio", sandbox = "sandbox.studio", "web-fetching.shared" = "web-fetching.shared.studio", git-policy = "git-policy.studio" }
 
+# No model defaults on the Studio: every agent and job names its model when it starts,
+# and the model a session picks with /model stays the harness's (preserve).
 [codex]
+defaults = "codex"
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
@@ -53,6 +56,8 @@ instructions = [
 ]
 
 [claude]
+settings = ["claude", "claude-afk"]
+preserve = ["model", "modelSettings", "effortLevel"]
 plugins = ["claude", "unsandboxed", "studio"]
 instructions = [
     "intro-claude", "web-fetching", "video-content",
@@ -62,6 +67,8 @@ instructions = [
 substitute = { secrets = "secrets.studio", sandbox = "sandbox.studio", web-fetching = "web-fetching.studio", git-policy = "git-policy.studio" }
 
 [pi]
+settings = "pi"
+preserve = ["extensionChangelogVersions", "deviceId", "defaultProvider", "defaultModel", "defaultThinkingLevel"]
 plugins = ["pi", "unsandboxed"]
 
 [skills.nono-sandbox]

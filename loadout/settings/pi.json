@@ -6,9 +6,6 @@
   "extensions": [
     "mods/dev-phase/pi/index.ts"
   ],
-  "defaultProvider": "vercel-ai-gateway",
-  "defaultModel": "deepseek/deepseek-v4.1-flash",
-  "defaultThinkingLevel": "max",
   "enabledModels": [
     "openai/gpt-6.2-astra",
     "openai/gpt-6-luna",
