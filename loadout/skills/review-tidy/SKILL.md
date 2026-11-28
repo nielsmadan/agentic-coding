@@ -18,12 +18,12 @@ Coordinate comment cleanup through `review-comments`, then fix the mechanical lo
 - `--fix` - apply safe comment cleanup and every mechanical fix without prompting
 - `--report` - report what would be fixed without prompting or editing any file; cannot combine with `--fix`
 - `targets` - one or more files or directories; overrides scope flags
-- Default: `--staged --changed` combined
+- Default: `--staged --changed` combined; when both are empty, `--unpushed`
 
 ## Usage
 
 ```
-/review-tidy                  # staged + changed (default)
+/review-tidy                  # staged + changed, else unpushed (default)
 /review-tidy --staged --fix   # fix what the staged change left behind
 /review-tidy src/auth         # a file or directory
 ```
@@ -50,7 +50,7 @@ Everything else is a report item, never an edit. Rewriting prose about behaviour
 
 ### Step 1: Resolve scope
 
-Parse flags and targets as `review-comments` does: the default is staged plus unstaged changes, a target overrides scope flags, and `--unpushed` uses the range `"$(git rev-list HEAD --not --remotes | tail -1)^"..HEAD`. If nothing is unpushed, or there is no upstream, stop and ask the user for another scope.
+Parse flags and targets as `review-comments` does: the default is staged plus unstaged changes, falling back to unpushed commits when both are empty, a target overrides scope flags, and `--unpushed` uses the range `"$(git rev-list HEAD --not --remotes | tail -1)^"..HEAD`. If nothing is unpushed, or there is no upstream, stop and ask the user for another scope.
 
 Capture the resolved file list and original diff before cleanup; retain both throughout this workflow even when edits change git status. If the caller supplied a resolved file list and diff, reuse them. A supplied file list does not discard the caller's diff-based scope.
 

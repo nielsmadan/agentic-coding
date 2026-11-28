@@ -8,6 +8,8 @@ developer_instructions
 features.daemon_auto_start
 features.shell_snapshot
 mcp_oauth_credentials_store
+model
+model_reasoning_effort
 sandbox_mode
 skills.max_context_tokens
 tui.auto_recap

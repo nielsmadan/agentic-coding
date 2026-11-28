@@ -265,13 +265,13 @@ Changes requested or reported during the tour trigger a fresh UI check and updat
 to all affected remaining instructions, preserving your place in the walkthrough.
 
 **Arguments:**
-- No arguments / `--changed` - Staged and unstaged changes, including untracked files
+- No arguments / `--changed` - Staged and unstaged changes, including untracked files; with no arguments and a clean tree, unpushed commits
 - `--staged` / `--unstaged` - Only that set of changes; unstaged includes untracked files
 - `--unpushed` - Changes across unpushed commits
 - `--all` - A short representative workflow from the whole project
 - `[target]` - Select a feature, URL, app, or consumer workflow; with a flag, narrow that scope
 
-Empty scopes stop without falling back to recent commits.
+Empty scopes stop without falling back to pushed commits.
 
 **Examples:** `/qa-tour`, `/qa-tour --staged`, `/qa-tour --unpushed`, `/qa-tour saved filters`
 
@@ -336,7 +336,7 @@ Review comments in full-file context. Finds repeated rationale, stale or vague e
 - `<target...>` - One or more source files or directories
 - `--fix` - Apply safe comment-only removals and rewrites
 - `--report` - Report findings only, without prompting or editing
-- Default: `--staged --changed` combined
+- Default: `--staged --changed` combined; when both are empty, unpushed commits
 
 **Example:** `/review-comments --staged`
 
@@ -451,7 +451,7 @@ Fix what a change left stale: docs, examples, config and help text that name a s
 - `<target...>` - One or more files or directories
 - `--fix` - Apply safe comment cleanup and every mechanical fix without prompting
 - `--report` - Report what would be fixed without prompting or editing; formatters run in check mode only
-- Default: `--staged --changed` combined
+- Default: `--staged --changed` combined; when both are empty, unpushed commits
 
 **Example:** `/review-tidy --staged --fix`
 
