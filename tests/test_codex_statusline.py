@@ -101,6 +101,35 @@ class FootersTest(unittest.TestCase):
 
 
 class ServerTest(unittest.TestCase):
+    def test_each_read_shows_the_current_name_with_the_cached_footer(self):
+        leading = {"type": "text", "children": ["CX"]}
+        base = {"type": "row", "children": [leading]}
+        footers = statusline.Footers(lambda *_: base)
+        snapshot = state()
+
+        def footer(name):
+            snapshot["thread"]["name"] = name
+            response = statusline.respond(
+                "resources/read",
+                {"uri": statusline.URI, "_meta": {statusline.STATE_KEY: snapshot}},
+                footers,
+            )
+            return json.loads(response["contents"][0]["text"])
+
+        for name in ("work in progress", "dgx-setup"):
+            self.assertEqual(
+                footer(name)["children"],
+                [
+                    leading,
+                    {
+                        "type": "text",
+                        "props": {"color": "status-metadata"},
+                        "children": [f"│ {name}"],
+                    },
+                ],
+            )
+        self.assertEqual(footer(None), {"type": "row", "children": [leading]})
+
     def test_a_read_returns_the_rendered_footer(self):
         server = subprocess.Popen(
             [str(SCRIPT)],

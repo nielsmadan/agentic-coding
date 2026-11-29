@@ -196,6 +196,15 @@ def respond(method, params, footers):
                 if state is not None
                 else None
             )
+            if tree is not None and (name := state["thread"].get("name")):
+                name = re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", name).strip()
+                if name:
+                    title = {
+                        "type": "text",
+                        "props": {"color": "status-metadata"},
+                        "children": [f"│ {name}"],
+                    }
+                    tree = {**tree, "children": [*tree["children"], title]}
             return {"contents": [{**RESOURCE, "text": json.dumps(tree)}]}
         case "tools/call" | "resources/read":
             raise ValueError(method)

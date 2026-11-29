@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
-import { renderFooter } from "../loadout/module-config/pi/extensions/statusline/index";
+import {
+  renderFooter,
+  renderSessionBorder,
+} from "../loadout/module-config/pi/extensions/statusline/index";
 
 const state = {
   sandboxed: true,
@@ -57,4 +60,22 @@ test("narrow terminals retain the label, sandbox and context before the model", 
     expect(lines).toHaveLength(1);
     expect(visibleWidth(lines[0]!)).toBeLessThanOrEqual(width);
   }
+});
+
+test("puts the session name at the right of the divider without clipping the working status", () => {
+  const border =
+    "\x1b[90m── ⠋ working ── ↑ 3 more ────────────────────────\x1b[0m";
+  const line = renderSessionBorder(border, "dgx-setup");
+
+  expect(stripTerminalSequences(line)).toBe(
+    "── ⠋ working ── ↑ 3 more ──────────── dgx-setup ─",
+  );
+  expect(visibleWidth(line)).toBe(visibleWidth(border));
+});
+
+test("fits wide characters in a narrow divider", () => {
+  const line = renderSessionBorder("────────────", "構成変更");
+
+  expect(stripTerminalSequences(line)).toBe("──── 構成… ─");
+  expect(visibleWidth(line)).toBe(12);
 });

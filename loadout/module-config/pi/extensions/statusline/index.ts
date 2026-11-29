@@ -1,8 +1,10 @@
-import type {
-  ExtensionAPI,
-  ExtensionContext,
+import {
+  CustomEditor,
+  type ExtensionAPI,
+  type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import {
+  sliceByColumn,
   stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
@@ -21,6 +23,22 @@ const color = (code: string, text: string): string =>
 const plain = (text: string): string =>
   stripTerminalSequences(text).replace(/\s+/gu, " ").trim();
 const separator = color("2", " │ ");
+
+export function renderSessionBorder(border: string, name: string): string {
+  const rule = stripTerminalSequences(border);
+  if (!rule.startsWith("─")) return border;
+  const width = visibleWidth(rule);
+  const trailingDashes = rule.match(/─+$/u)?.[0].length ?? 0;
+  const title = truncateToWidth(
+    plain(name).replace(/\p{Cc}/gu, ""),
+    Math.min(trailingDashes - 4, Math.floor(width / 2)),
+    "…",
+  );
+  if (!title) return border;
+  const prefix = truncateToWidth(border, width - visibleWidth(title) - 3, "");
+  const end = sliceByColumn(border, width - 1, 1);
+  return `${prefix} ${color("2", title)} ${end}`;
+}
 
 function contextSegment(percent: FooterState["contextPercent"]): string {
   if (percent == null || !Number.isFinite(percent))
@@ -97,7 +115,26 @@ export default function (pi: ExtensionAPI) {
       };
     });
   };
-  pi.on("session_start", (_event, ctx) => install(ctx));
+  pi.on("session_start", (_event, ctx) => {
+    install(ctx);
+    if (ctx.mode !== "tui") return;
+    const previousEditor = ctx.ui.getEditorComponent();
+    ctx.ui.setEditorComponent((tui, theme, keybindings) => {
+      const editor =
+        previousEditor?.(tui, theme, keybindings) ??
+        new CustomEditor(tui, theme, keybindings, { embedWorkingStatus: true });
+      const render = editor.render.bind(editor);
+      editor.render = (width) => {
+        const lines = render(width);
+        const name = pi.getSessionName();
+        if (!name) return lines;
+        return lines.map((line, index) =>
+          index === 0 ? renderSessionBorder(line, name) : line,
+        );
+      };
+      return editor;
+    });
+  });
   pi.on("session_tree", (_event, ctx) => install(ctx));
   pi.on("model_select", () => requestRender?.());
   pi.on("thinking_level_select", () => requestRender?.());
