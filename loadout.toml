@@ -15,8 +15,8 @@ use = ["hooks", "module-config"]
 # `permissions` and `mcp` render without being asked for; `instructions` needs an
 # order and `settings` names an input, so both are stated.
 
-# Everything an agent does not override. OpenCode and Pi take it as-is; Claude
-# names its own instructions and Codex appends one harness-specific fragment.
+# Everything an agent does not override. OpenCode takes it as-is; Claude names its
+# own instructions, and Codex and Pi add callboard and their own fragments.
 [all]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
@@ -32,7 +32,7 @@ hooks = ["claude", "hooklinesinker-claude", "ringleader-claude"]
 plugins = ["claude"]
 instructions = [
     "intro-claude", "web-fetching", "video-content",
-    "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
+    "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
     "functional-style", "working-style",
 ]
 
@@ -41,7 +41,7 @@ defaults = ["codex", "codex-model"]
 hooks = ["codex", "hooklinesinker-codex", "ringleader-codex"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
-    "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
+    "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
     "functional-style", "working-style",
     "codex-proactivity", "codex-subagent-models",
 ]
@@ -66,6 +66,11 @@ settings = "opencode"
 [pi]
 settings = ["pi", "pi-model"]
 plugins = ["pi"]
+instructions = [
+    "intro-shared", "web-fetching.shared", "video-content",
+    "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
+    "functional-style", "working-style",
+]
 preserve = ["extensionChangelogVersions", "deviceId"]
 mcp = false
 # pi-permission-system was removed from pi/settings.json (5648342), so nothing
@@ -77,3 +82,7 @@ permissions = false
 [permissions.pi-native-mcp]
 render = "claude-project-servers"
 destinations = ["${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json"]
+
+# bellhop, which rings callboard's recipients, reaches only these three harnesses.
+[skills.callboard]
+harnesses = ["claude", "codex", "pi"]

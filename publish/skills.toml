@@ -14,8 +14,9 @@
 #   from Anthropic and GoogleChrome; publish them only from an override that ships
 #   their license and modification notice
 # macos-vm — this machine's Tart and iTerm2 setup; leans on nono-sandbox
+# callboard   — companion skill vendored from the callboard package
 private = [
-    "check-notes", "colima", "loadout", "nono-sandbox", "web-fetch",
+    "callboard", "check-notes", "colima", "loadout", "nono-sandbox", "web-fetch",
     "frontend-design", "macos-vm", "modern-web-guidance", "theme-factory",
     "ringleader-analyze", "ringleader-cleanup", "ringleader-finish", "ringleader-init",
     "ringleader-overview", "ringleader-publish", "ringleader-recommend", "ringleader-triage",

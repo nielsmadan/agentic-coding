@@ -151,6 +151,35 @@ appear in unrelated projects. Verified against codex-cli 0.147.0.
   builds (`deepseek/deepseek-v4-pro` is the 0423 build, not the 0813 one), so ids
   always come from that API, never from a name.
 
+### callboard
+
+Agents message each other through [callboard](https://github.com/nielsmadan/callboard), which
+rings the recipient's session through [bellhop](https://github.com/nielsmadan/bellhop).
+Three pieces here use it:
+
+- `loadout/skills/callboard/` is callboard's own skill, copied from the release tag
+  (`git -C <callboard checkout> show v<version>:skills/callboard/SKILL.md`). Copy it again on
+  each callboard release, and only once that release is installed, or agents learn a command
+  the binary lacks. It renders to Claude, Codex and Pi only, the harnesses bellhop reaches, and
+  is private in `publish/skills.toml`.
+- The `callboard` instruction fragment (Claude, Codex and Pi lists in `loadout.toml`) says to
+  message agents through callboard and never through `bellhop send`, to join when the first task
+  starts, names the standing sessions and what to contact each for, and describes project
+  channels.
+- `crew` runs its traffic in an open `crew-<project>` group; `crew init --chat` records the name.
+
+A project channel exists only when someone creates it, so `~/wrksp/all` and `_scratch` never get
+one. Create it as a human member, which keeps the group alive after every agent's session ends:
+
+```sh
+callboard join niels --human          # once
+callboard --as niels group create <project> --open --project <project>
+```
+
+Agents run `callboard group join <project>` right after joining callboard and use the channel
+only on exit 0. Group names follow callboard's handle rule, so the project is its directory name
+lowercased; a name with a `.` or a space cannot have one.
+
 ## Permissions
 
 Shell-command and MCP permissions for all four agents (Claude, Codex, OpenCode, Pi) are generated from a single source of truth: **`loadout/permissions.toml`**. The renderers live in **`loadout`** (a separate tool, installed on `PATH`); `loadout.toml` declares which file each one writes.
