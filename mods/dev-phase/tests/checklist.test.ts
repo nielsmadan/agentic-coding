@@ -62,10 +62,10 @@ describe('skillEffect', () => {
 describe('checks', () => {
   test('the band lists every check in order with its mark and colour', () => {
     expect(checkItems({ ...UNCHECKED, qa: true })).toEqual([
-      { check: 'code-review', mark: '✗', color: 'error' },
-      { check: 'fixes-made', mark: '✗', color: 'error' },
-      { check: 'qa', mark: '✓', color: 'success' },
-      { check: 'qa-tour', mark: '✗', color: 'error' },
+      { check: 'code-review', label: 'cr', mark: '✗', color: 'error' },
+      { check: 'fixes-made', label: 'fm', mark: '✗', color: 'error' },
+      { check: 'qa', label: 'qa', mark: '✓', color: 'success' },
+      { check: 'qa-tour', label: 'qt', mark: '✗', color: 'error' },
     ])
   })
 
@@ -343,14 +343,14 @@ describe('note', () => {
   const current = { checks: ALL, topic: null }
 
   test('the note names the reset checks and why, cut to the space it gets', () => {
-    expect(noteText(note, 40)).toBe('↺ code-review, qa: error-state rework')
-    expect(noteText(note, 15)).toBe('↺ code-review,…')
+    expect(noteText(note, 40)).toBe('↺ cr, qa: error-state rework')
+    expect(noteText(note, 15)).toBe('↺ cr, qa: erro…')
     expect(noteText(note, 11)).toBeUndefined()
     expect(noteText(null, 40)).toBeUndefined()
   })
 
   test('the note gets the columns the band and its gap leave', () => {
-    expect(noteSpace(80)).toBe(34)
+    expect(noteSpace(80)).toBe(56)
   })
 
   test('running a noted check again takes it out of the note, which goes once none is left', () => {

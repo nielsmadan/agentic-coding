@@ -1,6 +1,6 @@
 {
   "name": "dev-phase",
   "version": "0.1.0",
-  "description": "Shows a code-review / fixes-made / qa / qa-tour checklist above the prompt and names the session after its feature",
+  "description": "Shows the latest prompt's first line and a cr / fm / qa / qt checklist, and names the session after its feature",
   "types": "./types/index.d.ts"
 }

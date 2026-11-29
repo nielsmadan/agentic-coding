@@ -31,9 +31,9 @@ const theme: BandTheme = { fg: (color, text) => text }
 
 const ALL = { 'code-review': true, 'fixes-made': true, qa: true, 'qa-tour': true }
 
-const CROSSED = '✗ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour'
+const CROSSED = '✗ cr  ✗ fm  ✗ qa  ✗ qt'
 
-const TICKED = '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour'
+const TICKED = '✓ cr  ✓ fm  ✓ qa  ✓ qt'
 
 const message = (value: Record<string, unknown>): PiEntry => ({ type: 'message', message: value })
 
@@ -64,7 +64,7 @@ function session(world: World = {}) {
   let renders = 0
   let now = 0
   let name = world.sessionName
-  let band: (() => string) | undefined
+  let widgetLines: ((width: number) => string[]) | undefined
 
   const deps: Deps<FakeSignal> = {
     setTimer: (run, ms) => timers.push({ at: now + ms, run, isCleared: false }) - 1,
@@ -79,6 +79,7 @@ function session(world: World = {}) {
     },
     deadline: signal => signal,
     truncate: text => text,
+    createPromptHeader: () => ({ isMounted: false, mount: () => undefined, dispose: () => undefined }),
     home: '/u',
     debug: text => debugs.push(text),
   }
@@ -90,7 +91,7 @@ function session(world: World = {}) {
       setWidget: (key, content) => {
         widgets.push(key)
         const widget = content({ requestRender: () => (renders += 1) }, theme)
-        band = () => widget.render(200)[0] ?? ''
+        widgetLines = width => widget.render(width)
       },
       notify: text => notices.push(text),
     },
@@ -176,11 +177,39 @@ function session(world: World = {}) {
     saved,
     moveTo,
     renders: () => renders,
-    band: () => band?.() ?? '',
+    band: () => widgetLines?.(200).at(-1) ?? '',
+    lines: () => widgetLines?.(200) ?? [],
     name: () => name,
     start: (reason = 'startup') => emit('session_start', { reason }),
   }
 }
+
+test('the Pi widget follows the latest delivered user message and restores the active branch', async () => {
+  const oldPrompt = message({ role: 'user', content: 'Old branch\nOther details' })
+  const s = session({ branch: [oldPrompt, decided] })
+  await s.start('resume')
+  expect(s.lines()).toEqual(['› Old branch', TICKED])
+
+  await s.emit('message_end', {
+    message: { role: 'user', content: [{ type: 'text', text: 'Review the résumé\r\nThen give me details' }] },
+  })
+  await s.emit('message_end', { message: { role: 'assistant', content: 'I reviewed it.' } })
+  expect(s.lines()).toEqual(['› Review the résumé', TICKED])
+
+  await s.moveTo([decided])
+  expect(s.lines()).toEqual([TICKED])
+  await s.moveTo([oldPrompt, decided])
+  expect(s.lines()).toEqual(['› Old branch', TICKED])
+})
+
+test('the Pi preview renders the original skill command line', async () => {
+  const s = session()
+  await s.start()
+  await s.emit('message_end', {
+    message: { role: 'user', content: '<skill name="qa" location="/s">\nbody\n</skill>\n\nCheck login\nAll browsers' },
+  })
+  expect(s.lines()).toEqual(['› /skill:qa Check login', '✗ cr  ✗ fm  ✓ qa  ✗ qt'])
+})
 
 describe('skills', () => {
   test('a fresh session shows every check crossed and asks nothing', async () => {
@@ -197,7 +226,7 @@ describe('skills', () => {
     await s.start()
     await s.run(async () => {
       await s.skill('qa')
-      expect(s.band()).toBe('✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+      expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
     })
     await s.advance(IDLE_MS)
     expect(s.prompts).toEqual([expect.stringContaining('Set now: qa.')])
@@ -218,14 +247,14 @@ describe('skills', () => {
     const s = session()
     await s.start()
     await s.run(() => s.tool('read', { path: '~/.pi/agent/skills/code-review/SKILL.md' }))
-    expect(s.band()).toBe('✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
   })
 
   test('the model printing a skill file in the shell ticks its check', async () => {
     const s = session()
     await s.start()
     await s.run(() => s.tool('bash', { command: `cat ${QA_SKILL} | head -50` }))
-    expect(s.band()).toBe('✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
   })
 
   test('a failed read of a skill file ticks nothing', async () => {
@@ -251,7 +280,7 @@ describe('skills', () => {
     await s.run(() => s.tool('read', { path: PLAN_SKILL }))
     await s.advance(IDLE_MS)
     expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✗ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour  ↺ code-review, qa, qa-tour: changes since')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✗ qa  ✗ qt  ↺ cr, qa, qt: changes since')
     expect(s.name()).toBe('login bug')
   })
 })
@@ -267,7 +296,7 @@ describe('edits and classification', () => {
     expect(s.prompts).toHaveLength(1)
     expect(s.prompts[0]).toContain('Set now: code-review, qa, qa-tour.')
     expect(s.prompts[0]).toContain('user: go on')
-    expect(s.band()).toBe('✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: changes since')
+    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
     expect(s.name()).toBe('CSV export')
   })
 
@@ -276,7 +305,7 @@ describe('edits and classification', () => {
     await s.start('resume')
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
-    expect(s.band()).toBe('✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: error-state rework')
+    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: error-state rework')
     expect(s.saved().at(-1)).toEqual({
       checks: { ...ALL, qa: false },
       topic: { name: 'CSV export', at: IDLE_MS, titled: 'CSV export' },
@@ -291,14 +320,14 @@ describe('edits and classification', () => {
     const note = { checks: ['code-review'], reason: 'moved to login bug', at: 1 }
     const s = session({ branch: [savedEntry({ checks: { ...ALL, 'code-review': false }, topic: null, note })] })
     await s.start('resume')
-    expect(s.band()).toBe('✗ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour  ↺ code-review: moved to login bug')
+    expect(s.band()).toBe('✗ cr  ✓ fm  ✓ qa  ✓ qt  ↺ cr: moved to login bug')
   })
 
   test('a check change asks the terminal to redraw', async () => {
     const s = session()
     await s.start()
     const before = s.renders()
-    await s.skill('qa')
+    await s.tool('read', { path: QA_SKILL })
     expect(s.renders()).toBe(before + 1)
   })
 
@@ -392,7 +421,7 @@ describe('model replies', () => {
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     expect(s.prompts).toHaveLength(2)
-    expect(s.band()).toBe('✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: changes since')
+    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
   })
 
   test('a reply cut off by the token limit is still used', async () => {
@@ -422,7 +451,7 @@ describe('model replies', () => {
     await s.start('resume')
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
-    expect(s.band()).toBe('✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: changes since')
+    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
     await s.run(() => s.tool('edit', { path: '/u/w/b.ts' }))
     await s.advance(IDLE_MS)
     expect(s.saved().at(-1)).toEqual({
@@ -462,7 +491,7 @@ describe('model replies', () => {
     isIdle = false
     held.open()
     await flush()
-    expect(s.band()).toBe('✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: changes since')
+    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
     expect(s.saved()).toHaveLength(count)
     await s.emit('turn_end')
     expect(s.saved().at(-1)).toEqual({
@@ -509,7 +538,7 @@ describe('model replies', () => {
     held.open()
     await flush()
     expect(s.prompts).toHaveLength(2)
-    expect(s.band()).toBe('✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: changes since')
+    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
   })
 
   test('a queued question whose run was followed by another waits for that run', async () => {
@@ -556,11 +585,11 @@ describe('interrupted and held checks', () => {
       async () => {
         await s.skill('qa')
         await s.skill('code-review')
-        expect(s.band()).toBe('✓ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+        expect(s.band()).toBe('✓ cr  ✗ fm  ✓ qa  ✗ qt')
       },
       { stop: 'aborted', aborted: true },
     )
-    expect(s.band()).toBe('✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
     expect(s.saved().at(-1)).toEqual({ checks: { ...UNCHECKED, qa: true }, topic: null })
   })
 
@@ -576,7 +605,7 @@ describe('interrupted and held checks', () => {
     })
     await s.advance(IDLE_MS)
     expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour  ↺ qa: changes since')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt  ↺ qa: changes since')
   })
 })
 
@@ -585,7 +614,7 @@ describe('fixes-made', () => {
     const s = session({ branch: [decided], reply: () => said('FEATURE: x\nSTALE: none\nADDRESSED: yes') })
     await s.start('resume')
     await s.run(() => s.skill('code-review'))
-    expect(s.band()).toBe('✓ code-review  ✗ fixes-made  ✓ qa  ✓ qa-tour')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✓ qa  ✓ qt')
     await s.advance(IDLE_MS)
     expect(s.prompts).toEqual([expect.stringContaining('ADDRESSED: <yes|no>')])
     expect(s.band()).toBe(TICKED)
@@ -598,7 +627,7 @@ describe('fixes-made', () => {
     await s.run()
     await s.advance(IDLE_MS)
     expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
   })
 
   test('re-running a ticked check keeps it through its own run\'s verdict', async () => {
@@ -611,7 +640,7 @@ describe('fixes-made', () => {
     })
     await s.advance(IDLE_MS)
     expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✓ code-review  ✗ fixes-made  ✓ qa  ✓ qa-tour')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✓ qa  ✓ qt')
   })
 
   test('an aborted code-review puts back findings it had marked addressed', async () => {
@@ -644,7 +673,7 @@ describe('sessions and branches', () => {
       sessionName: 'login bug',
     })
     await s.start('resume')
-    expect(s.band()).toBe('✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
     expect(s.prompts).toEqual([])
   })
 
@@ -708,7 +737,7 @@ describe('sessions and branches', () => {
       message({ role: 'user', content: 'hi' }),
       savedEntry({ checks: { ...UNCHECKED, 'code-review': true }, topic: null }),
     ])
-    expect(s.band()).toBe('✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
     await s.advance(IDLE_MS)
     expect(s.prompts).toEqual([])
   })

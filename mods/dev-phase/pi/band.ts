@@ -10,7 +10,7 @@ export type BandTheme = {
 
 export const bandLine = (theme: BandTheme, checks: DevChecks, note?: DevNote | null, width = Infinity): string => {
   const band = checkItems(checks)
-    .map(({ check, mark, color }) => `${theme.fg(color, mark)} ${check}`)
+    .map(({ label, mark, color }) => `${theme.fg(color, mark)} ${label}`)
     .join('  ')
   const text = noteText(note, noteSpace(width))
   return text === undefined ? band : `${band}  ${theme.fg('dim', text)}`

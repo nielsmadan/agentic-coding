@@ -10,14 +10,21 @@ export const UNCHECKED: DevChecks = { 'code-review': false, 'fixes-made': false,
 
 export const CHECKS = Object.keys(UNCHECKED) as readonly DevCheck[]
 
+const CHECK_LABELS: Record<DevCheck, string> = { 'code-review': 'cr', 'fixes-made': 'fm', qa: 'qa', 'qa-tour': 'qt' }
+
 const ADDRESSED: DevCheck = 'fixes-made'
 
 const SKILL_CHECKS = CHECKS.filter(check => check !== ADDRESSED)
 
-export type CheckItem = { check: DevCheck; mark: '✓' | '✗'; color: 'success' | 'error' }
+export type CheckItem = { check: DevCheck; label: string; mark: '✓' | '✗'; color: 'success' | 'error' }
 
 export const checkItems = (checks: DevChecks): CheckItem[] =>
-  CHECKS.map(check => (checks[check] ? { check, mark: '✓', color: 'success' } : { check, mark: '✗', color: 'error' }))
+  CHECKS.map(check => ({
+    check,
+    label: CHECK_LABELS[check],
+    mark: checks[check] ? '✓' : '✗',
+    color: checks[check] ? 'success' : 'error',
+  }))
 
 const NEW_WORK_SKILLS = new Set([
   'plan',
@@ -46,11 +53,11 @@ const NOTE_MIN_WIDTH = 12
 
 const NOTE_GAP = 2
 
-const BAND_WIDTH = CHECKS.reduce((width, check) => width + check.length + 2, 0) + NOTE_GAP * (CHECKS.length - 1)
+const BAND_WIDTH = CHECKS.reduce((width, check) => width + CHECK_LABELS[check].length + 2, 0) + NOTE_GAP * (CHECKS.length - 1)
 
 export const noteText = (note: DevNote | null | undefined, width: number): string | undefined => {
   if (note == null || width < NOTE_MIN_WIDTH) return undefined
-  const text = `${NOTE_MARK} ${note.checks.join(', ')}: ${note.reason}`
+  const text = `${NOTE_MARK} ${note.checks.map(check => CHECK_LABELS[check]).join(', ')}: ${note.reason}`
   return text.length <= width ? text : `${text.slice(0, width - 1)}…`
 }
 

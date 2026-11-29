@@ -2,7 +2,8 @@ import { appendFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { truncateToWidth } from '@earendil-works/pi-tui'
+import { isViewportTUI, truncateToWidth, VStack } from '@earendil-works/pi-tui'
+import type { Component, TUI } from '@earendil-works/pi-tui'
 
 import { createDevPhase } from './extension'
 
@@ -20,6 +21,34 @@ export default createDevPhase({
   abortController: () => new AbortController(),
   deadline: (signal, ms) => AbortSignal.any([signal as AbortSignal, AbortSignal.timeout(ms)]),
   truncate: (text, width) => truncateToWidth(text, width),
+  createPromptHeader(tui, preview) {
+    const renderer = tui as TUI
+    // Pi exposes the layout setter and keeps the current root on the renderer.
+    const currentRoot = () => (tui as { readonly layoutRoot?: Component }).layoutRoot
+    let original: Component | undefined
+    let wrapped: Component | undefined
+    return {
+      get isMounted() {
+        return wrapped !== undefined && currentRoot() === wrapped
+      },
+      mount() {
+        if (!isViewportTUI(renderer)) return
+        const root = currentRoot()
+        if (root === undefined || root === wrapped) return
+        original = root
+        wrapped = new VStack([
+          { component: preview, maxSize: 1, shrink: 0, visible: ({ height }) => height >= 5 },
+          { component: root, basis: 0, grow: 1, shrink: 1, minSize: 1 },
+        ])
+        renderer.setLayoutRoot(wrapped)
+      },
+      dispose() {
+        if (isViewportTUI(renderer) && wrapped !== undefined && currentRoot() === wrapped) {
+          renderer.setLayoutRoot(original)
+        }
+      },
+    }
+  },
   home: homedir(),
   debug,
 })

@@ -58,9 +58,10 @@ harnesses, but through Pi's own mechanisms rather than the generated permission/
 
 - **dev-phase** — the `dev-phase` mod's pi extension (`mods/dev-phase/pi/`, loaded through the
   `extensions` key in `loadout/settings/pi.json`; see the Mods paragraph in
-  [skills-and-integration.md](skills-and-integration.md)) draws the `code-review` / `fixes-made` /
-  `qa` / `qa-tour` checklist above the editor, and names the session after the feature unless you named it. It runs
-  in the terminal UI only, so subagents and `-p` runs neither draw nor classify. Classification
+  [skills-and-integration.md](skills-and-integration.md)) draws the `cr` / `fm` / `qa` / `qt`
+  checklist above the editor, pins the latest user prompt's first line in fullscreen, and names the
+  session after the feature unless you named it. It runs in the terminal UI only, so subagents
+  and `-p` runs neither draw nor classify. Classification
   sends a digest of the last 40 transcript rows, with secrets in shell commands masked, edited
   file paths shortened to `~` and `!!` commands left out, to the OpenRouter models
   `bin/extraction.py` pins. Without OpenRouter credentials, skills still tick their checks but

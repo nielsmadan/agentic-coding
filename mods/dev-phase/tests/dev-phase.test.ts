@@ -30,7 +30,7 @@ const EDIT = { tool: 'Edit', file_path: '/w/a.ts', old_string: 'a', new_string: 
 
 const ALL = { 'code-review': true, 'fixes-made': true, qa: true, 'qa-tour': true }
 
-const CROSSED = '✗ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour'
+const CROSSED = '✗ cr  ✗ fm  ✗ qa  ✗ qt'
 
 type World = {
   store?: Record<string, unknown>
@@ -90,7 +90,7 @@ async function rows($: Engine, surface: (typeof SURFACES)[number] = 'terminal'):
   const ui = await $.ui.mount({ ...BAND, surface })
   const found = await ui.findAll({ type: 'Text' })
   await ui.unmount()
-  const texts = found.map(element => element.text)
+  const texts = found.map(element => element.text).filter(text => !text?.startsWith('› '))
   return texts
     .flatMap((text, index) => (index % 2 === 0 ? [`${text}${texts[index + 1] ?? ''}`] : []))
     .join('  ')
@@ -104,6 +104,48 @@ async function settle(clock: { advance: (ms: number) => Promise<void> }): Promis
   await clock.advance(1)
   await clock.advance(1)
 }
+
+test('Claude shows the latest typed first line above the checklist and clears it with the session', async ($, on) => {
+  engine(on)
+  mock.session(on)
+  const submit = (kind: 'composer' | 'peer', text: string) =>
+    $.session.append({
+      door: 'prompt',
+      origin: { kind },
+      uuid: kind,
+      message: { type: 'user', role: 'user', content: [{ type: 'text', text }] },
+    })
+
+  await $.session.start(START)
+  await submit('composer', '  \nFix the résumé export\r\nKeep the CSV format')
+  await submit('peer', 'Background update')
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.findAll({ type: 'Text' }))[0]?.text).toBe('› Fix the résumé export')
+  await band.unmount()
+
+  await $.classic.SessionStart({ source: 'clear', session_id: 'sess-2' })
+  const clear = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await clear.findAll({ type: 'Text' })).map(element => element.text)).toEqual(
+    ['✗ ', 'cr', '✗ ', 'fm', '✗ ', 'qa', '✗ ', 'qt'],
+  )
+  await clear.unmount()
+})
+
+test('Claude restores the most recent user line from session history', async ($, on) => {
+  engine(on, {
+    turns: 1,
+    messages: [
+      { role: 'user', text: 'Saved request\nExtra detail', toolUses: [] },
+      { role: 'user', text: '', toolUses: [] },
+      { role: 'assistant', text: 'Done.', toolUses: [] },
+    ],
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.findAll({ type: 'Text' }))[0]?.text).toBe('› Saved request')
+  await ui.unmount()
+})
+
 test('a fresh session shows every check crossed on one line', async ($, on) => {
   engine(on)
   await $.session.start(START)
@@ -118,13 +160,13 @@ test('a checklist skill ticks its check in green and keeps it across a resume', 
   engine(on)
   await $.session.start(START)
   await $.skill.prompt({ skill: 'qa', text: 'qa' })
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✗ qt')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /✓/ }))?.props.color).toBe('success')
   await ui.unmount()
   await $.classic.SessionStart({ source: 'clear', session_id: 'sess-2' })
   await $.classic.SessionStart({ source: 'resume', session_id: 'sess-1' })
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✗ qt')
 })
 
 test('a reset shows why after the band, and running the check again clears it', async ($, on) => {
@@ -134,22 +176,22 @@ test('a reset shows why after the band, and running the check again clears it', 
   await $.tool.call(EDIT)
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: error-state rework')
+  await expectBand($, '✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: error-state rework')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /↺/ }))?.props.dimColor).toBe(true)
   await ui.unmount()
   await $.skill.prompt({ skill: 'qa', text: 'qa' })
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
 })
 
 test('a stored note comes back on resume, and a narrow band leaves it out', async ($, on) => {
   const note = { checks: ['code-review'], reason: 'moved to login bug', at: 1 }
   engine(on, { store: { 'session:sess-1': { ...NONE, qa: true }, 'note:sess-1': note } })
   await $.session.start(START)
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour  ↺ code-review: moved to login…')
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...BAND.props, bodyColumns: 56 } })
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✗ qt  ↺ cr: moved to login bug')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...BAND.props, bodyColumns: 35 } })
   const texts = (await ui.findAll({ type: 'Text' })).map(element => element.text)
-  expect(texts.at(-1)).toBe('qa-tour')
+  expect(texts.at(-1)).toBe('qt')
   await ui.unmount()
 })
 
@@ -157,7 +199,7 @@ test('each checklist skill ticks only its own check', async ($, on) => {
   engine(on)
   await $.skill.prompt({ skill: 'qa-tour', text: 'tour' })
   await $.skill.prompt({ skill: 'code-review', text: 'review' })
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✗ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✗ qa  ✓ qt')
 })
 
 test('a skill a subagent runs ticks nothing and asks nothing', async ($, on) => {
@@ -182,7 +224,7 @@ test('after a subagent finishes a skill, the main agent running it ticks it', as
   const subagentSkill = { tool: 'Skill', skill: 'plugin:code-review', agentId: 'sub-1' } as const
   await $.tool.call(subagentSkill)
   await $.skill.prompt({ skill: 'code-review', text: 'review' })
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✗ qa  ✗ qt')
 })
 
 test('a skill the main agent runs through the Skill tool ticks its check', async ($, on) => {
@@ -194,7 +236,7 @@ test('a skill the main agent runs through the Skill tool ticks its check', async
   await $.skill.prompt({ skill: 'qa', text: 'qa' })
   held.open()
   await call
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✗ qt')
 })
 
 test('an interrupted turn takes back the checks its skills newly set', async ($, on) => {
@@ -202,9 +244,9 @@ test('an interrupted turn takes back the checks its skills newly set', async ($,
   await $.session.start(START)
   await $.skill.prompt({ skill: 'code-review', text: 'review' })
   await $.skill.prompt({ skill: 'qa', text: 'qa' })
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✓ qa  ✗ qt')
   await $.turn.complete({ ...TURN, reason: 'aborted', isAborted: true })
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✗ qa  ✗ qt')
 })
 
 test("a verdict cannot cross a check its own turn ran, but crosses older ones", async ($, on) => {
@@ -216,7 +258,7 @@ test("a verdict cannot cross a check its own turn ran, but crosses older ones", 
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toHaveLength(1)
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour  ↺ qa: changes since')
+  await expectBand($, '✓ cr  ✗ fm  ✗ qa  ✗ qt  ↺ qa: changes since')
 })
 
 test('an idle session after an edit asks the fork, crosses what went stale and names the feature', async ($, on) => {
@@ -229,7 +271,7 @@ test('an idle session after an edit asks the fork, crosses what went stale and n
   expect(fork.prompts).toEqual([])
   await clock.advance(1)
   expect(fork.prompts).toEqual([expect.stringContaining('Set now: code-review, qa, qa-tour.')])
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: changes since')
+  await expectBand($, '✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
   const result = await $.classic.UserPromptSubmit({ prompt: 'go', session_id: 'sess-1' })
   expect(result.sessionTitle).toBe('dev-phase mod')
 })
@@ -240,7 +282,7 @@ test('a verdict that nothing went stale keeps every check', async ($, on) => {
   await $.tool.call(EDIT)
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
 })
 
 test('a planning skill asks the fork after its turn, which can start a new feature', async ($, on) => {
@@ -251,7 +293,7 @@ test('a planning skill asks the fork after its turn, which can start a new featu
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toHaveLength(1)
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour  ↺ code-review, qa, qa-tour: c…')
+  await expectBand($, '✗ cr  ✗ fm  ✗ qa  ✗ qt  ↺ cr, qa, qt: changes since')
   const result = await $.classic.UserPromptSubmit({ prompt: 'go', session_id: 'sess-1' })
   expect(result.sessionTitle).toBe('login bug')
 })
@@ -264,7 +306,7 @@ test('a checklist skill turn asks the fork so earlier checks are judged again', 
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toEqual([expect.stringContaining('Set now: code-review, qa.')])
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour  ↺ qa: changes since')
+  await expectBand($, '✓ cr  ✗ fm  ✗ qa  ✗ qt  ↺ qa: changes since')
 })
 
 test('re-running a ticked check keeps it through its own turn\'s verdict', async ($, on) => {
@@ -277,7 +319,7 @@ test('re-running a ticked check keeps it through its own turn\'s verdict', async
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toHaveLength(1)
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✓ qa  ✓ qt')
 })
 
 test('a code-review run crosses fixes-made, and a verdict that they were addressed ticks it', async ($, on) => {
@@ -285,11 +327,11 @@ test('a code-review run crosses fixes-made, and a verdict that they were address
   const clock = engine(on, { store: { 'session:sess-1': ALL }, fork: fork.reply })
   await $.session.start(START)
   await $.skill.prompt({ skill: 'code-review', text: 'review' })
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✓ qa  ✓ qt')
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toEqual([expect.stringContaining('ADDRESSED: <yes|no>')])
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
 })
 
 test('while findings are open, a turn without edits asks whether they were addressed', async ($, on) => {
@@ -299,16 +341,16 @@ test('while findings are open, a turn without edits asks whether they were addre
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toHaveLength(1)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✗ qa  ✗ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✗ qa  ✗ qt')
 })
 
 test('an interrupted code-review puts back findings it had marked addressed', async ($, on) => {
   engine(on, { store: { 'session:sess-1': ALL } })
   await $.session.start(START)
   await $.skill.prompt({ skill: 'code-review', text: 'review' })
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✓ qa  ✓ qt')
   await $.turn.complete({ ...TURN, reason: 'aborted', isAborted: true })
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
 })
 
 test('a turn with another skill and no edits asks nothing', async ($, on) => {
@@ -332,7 +374,7 @@ test('a reply before the idle wait moves the question to the next turn', async (
   await $.turn.complete({ ...TURN, turnId: 't2' })
   await clock.advance(IDLE)
   expect(fork.prompts).toHaveLength(1)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✗ qa  ✓ qa-tour  ↺ qa: changes since')
+  await expectBand($, '✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
 })
 
 test('an unanswered fork is asked again after the next turn', async ($, on) => {
@@ -342,11 +384,11 @@ test('an unanswered fork is asked again after the next turn', async ($, on) => {
   await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
   await $.turn.complete({ ...TURN, turnId: 't2' })
   await clock.advance(IDLE)
   expect(fork.prompts).toHaveLength(2)
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✓ qa-tour  ↺ code-review: changes since')
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✓ qt  ↺ cr: changes since')
 })
 
 test('with nothing to fork the log is judged by haiku', async ($, on) => {
@@ -366,7 +408,7 @@ test('with nothing to fork the log is judged by haiku', async ($, on) => {
   await clock.advance(IDLE)
   await settle(clock)
   expect(prompts).toEqual([expect.stringContaining('user: now the login bug')])
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour  ↺ code-review, qa, qa-tour: c…')
+  await expectBand($, '✗ cr  ✗ fm  ✗ qa  ✗ qt  ↺ cr, qa, qt: changes since')
 })
 
 test('only answered main-agent turns ask the fork', async ($, on) => {
@@ -453,7 +495,7 @@ test('a failed edit asks nothing', async ($, on) => {
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toEqual([])
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
 })
 
 test('a verdict that a checklist skill overtook is dropped', async ($, on) => {
@@ -472,7 +514,7 @@ test('a verdict that a checklist skill overtook is dropped', async ($, on) => {
   await $.skill.prompt({ skill: 'qa', text: 'qa' })
   held.open()
   await settle(clock)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
 })
 
 test('a turn that ends while the fork runs is asked about when it returns', async ($, on) => {
@@ -496,11 +538,11 @@ test('a turn that ends while the fork runs is asked about when it returns', asyn
   await clock.advance(IDLE)
   gates[0]?.open()
   await settle(clock)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
   gates[1]?.open()
   await settle(clock)
   expect(prompts).toHaveLength(2)
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✗ qa-tour  ↺ qa-tour: changes since')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✗ qt  ↺ qt: changes since')
 })
 
 test('stored checks show when the session starts and ask nothing', async ($, on) => {
@@ -517,7 +559,7 @@ test('stored checks show when the session starts and ask nothing', async ($, on)
   await $.session.start(START)
   await settle(clock)
   expect(models).toEqual([])
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✗ qa  ✓ qa-tour')
+  await expectBand($, '✗ cr  ✗ fm  ✗ qa  ✓ qt')
 })
 
 test('a session stored before the checklist starts crossed and asks nothing', async ($, on) => {
@@ -563,7 +605,7 @@ test('a resumed session with nothing stored is named by haiku once', async ($, o
 test('resuming another session in place shows its checks', async ($, on) => {
   engine(on, { store: { 'session:sess-2': { ...NONE, 'code-review': true } } })
   await $.classic.SessionStart({ source: 'resume', session_id: 'sess-2' })
-  await expectBand($, '✓ code-review  ✗ fixes-made  ✗ qa  ✗ qa-tour')
+  await expectBand($, '✓ cr  ✗ fm  ✗ qa  ✗ qt')
 })
 
 test('clearing the session crosses every check', async ($, on) => {
@@ -579,7 +621,7 @@ test('a forked session inherits the checks and feature', async ($, on) => {
   await $.classic.SessionStart({ source: 'fork', session_id: 'sess-2' })
   await $.classic.SessionStart({ source: 'clear', session_id: 'sess-3' })
   await $.classic.SessionStart({ source: 'resume', session_id: 'sess-2' })
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✗ qt')
   const result = await $.classic.UserPromptSubmit({ prompt: 'go', session_id: 'sess-2' })
   expect(result.sessionTitle).toBe('csv export')
 })
@@ -588,16 +630,16 @@ test('a session forked from one with nothing recorded loads what the fork has st
   engine(on, { store: { 'session:sess-2': { ...NONE, qa: true } } })
   await $.session.start(START)
   await $.classic.SessionStart({ source: 'fork', session_id: 'sess-2' })
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✗ qt')
 })
 
 test('starting a session prunes the least recently used sessions', async ($, on) => {
   const others = Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`session:s${index}`, ALL]))
   engine(on, { store: { 'session:sess-1': { ...NONE, qa: true }, ...others } })
   await $.session.start(START)
-  await expectBand($, '✗ code-review  ✗ fixes-made  ✓ qa  ✗ qa-tour')
+  await expectBand($, '✗ cr  ✗ fm  ✓ qa  ✗ qt')
   await $.classic.SessionStart({ source: 'resume', session_id: 's299' })
-  await expectBand($, '✓ code-review  ✓ fixes-made  ✓ qa  ✓ qa-tour')
+  await expectBand($, '✓ cr  ✓ fm  ✓ qa  ✓ qt')
   await $.classic.SessionStart({ source: 'resume', session_id: 's0' })
   await expectBand($, CROSSED)
 })

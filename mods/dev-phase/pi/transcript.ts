@@ -1,5 +1,6 @@
 import { asChecks, asNote, asTopic, UNCHECKED } from '../core/checklist'
 import type { DevState, DigestMessage, DigestToolUse } from '../core/checklist'
+import { promptPreview } from '../core/prompt-preview'
 
 export type PiEntry = { type: string; customType?: string; data?: unknown; message?: unknown }
 
@@ -74,6 +75,24 @@ const expandedSkill = (text: string): { skill: string; rest: string } | undefine
 
 export const skillFromUserMessage = (message: unknown): string | undefined =>
   isFields(message) && message.role === 'user' ? expandedSkill(textOf(message.content))?.skill : undefined
+
+export const userPromptPreview = (message: unknown): string | undefined => {
+  if (!isFields(message) || message.role !== 'user') return undefined
+  const text = textOf(message.content)
+  const skill = expandedSkill(text)
+  if (skill === undefined) return promptPreview(text)
+  return promptPreview(`/skill:${skill.skill} ${skill.rest}`)
+}
+
+export const latestPromptPreview = (entries: readonly PiEntry[]): string => {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]
+    if (entry?.type !== 'message') continue
+    const preview = userPromptPreview(entry.message)
+    if (preview !== undefined) return preview
+  }
+  return ''
+}
 
 const userMessage = (content: unknown): DigestMessage => {
   const text = textOf(content)

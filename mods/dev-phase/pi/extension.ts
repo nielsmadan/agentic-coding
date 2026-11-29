@@ -24,12 +24,14 @@ import {
   ENTRY_TYPE,
   hasHistory,
   lastAssistantStop,
+  latestPromptPreview,
   latestState,
   latestTitle,
   skillFromCommand,
   skillFromUserMessage,
   skillResolver,
   toDigestMessages,
+  userPromptPreview,
 } from './transcript'
 import type { PiCommand, PiEntry, SkillOf } from './transcript'
 
@@ -42,6 +44,7 @@ export type Deps<S extends Signal = Signal> = {
   abortController(): { signal: S; abort(): void }
   deadline(signal: S, ms: number): S
   truncate(text: string, width: number): string
+  createPromptHeader(tui: Repaint, preview: Widget): PromptHeader
   home: string
   debug(text: string): void
 }
@@ -60,7 +63,9 @@ type ModelRegistry<S> = {
 
 type Repaint = { requestRender(): void }
 
-type Widget = { render(width: number): string[]; invalidate(): void }
+type Widget = { render(width: number): string[]; invalidate(): void; dispose?(): void }
+
+type PromptHeader = { readonly isMounted: boolean; mount(): void; dispose(): void }
 
 export type PiContext<S extends Signal = Signal> = {
   mode: string
@@ -131,6 +136,7 @@ export const createDevPhase =
     let isActive = false
     let isDisposed = false
     let state = EMPTY
+    let preview = ''
     let saved: string | undefined
     let isUnsaved = false
     let lastTitle: string | undefined
@@ -310,6 +316,7 @@ export const createDevPhase =
 
     const hydrate = (branch: readonly PiEntry[], latest: DevState | undefined): void => {
       state = latest ?? EMPTY
+      preview = latestPromptPreview(branch)
       saved = latest === undefined ? undefined : JSON.stringify(latest)
       isUnsaved = false
       lastTitle = latestTitle(branch) ?? lastTitle
@@ -328,9 +335,17 @@ export const createDevPhase =
         WIDGET,
         (tui, theme) => {
           repaint = tui
+          const previewLines = (width: number): string[] =>
+            preview === '' ? [] : [theme.fg('dim', deps.truncate(preview, width))]
+          const header = deps.createPromptHeader(tui, { render: previewLines, invalidate: () => undefined })
+          header.mount()
           return {
-            render: width => [deps.truncate(bandLine(theme, state.checks, state.note, width), width)],
-            invalidate: () => undefined,
+            render: width => {
+              const band = deps.truncate(bandLine(theme, state.checks, state.note, width), width)
+              return header.isMounted ? [band] : [...previewLines(width), band]
+            },
+            invalidate: header.mount,
+            dispose: header.dispose,
           }
         },
         { placement: 'aboveEditor' },
@@ -361,7 +376,13 @@ export const createDevPhase =
     })
 
     on('message_end', e => {
-      if (isActive) onSkill(skillFromUserMessage(e.message))
+      if (!isActive) return
+      const nextPreview = userPromptPreview(e.message)
+      if (nextPreview !== undefined && nextPreview !== preview) {
+        preview = nextPreview
+        repaint?.requestRender()
+      }
+      onSkill(skillFromUserMessage(e.message))
     })
 
     on('agent_start', () => {

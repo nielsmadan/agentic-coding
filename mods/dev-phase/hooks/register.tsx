@@ -33,6 +33,7 @@ import {
   withCheck,
   withoutNoted,
 } from '../core/checklist'
+import { promptPreview } from '../core/prompt-preview'
 
 type Dollar = EngineInterface
 type Ask = { sessionId: string; generation: number; serial: number; held: readonly DevCheck[] }
@@ -53,6 +54,7 @@ type Tracker = {
 const checksAtom = atom({ plugin: 'dev-phase', key: 'checks' } as const, UNCHECKED)
 const topicAtom = atom({ plugin: 'dev-phase', key: 'topic' } as const, null)
 const noteAtom = atom({ plugin: 'dev-phase', key: 'note' } as const, null)
+const previewAtom = atom({ plugin: 'dev-phase', key: 'preview' } as const, '')
 
 const KEPT_SESSIONS = 300
 
@@ -214,6 +216,13 @@ function resetTurn(tracker: Tracker): void {
   tracker.turnChecks = new Map()
 }
 
+async function restorePreview($: Dollar): Promise<void> {
+  const prompt = (await $.session.messages()).findLast(
+    message => message.role === 'user' && !message.toolResults?.length && message.text.trim() !== '',
+  )
+  await update($, previewAtom, () => promptPreview(prompt?.text ?? ''))
+}
+
 function skillCount(tracker: Tracker, skill: string): number {
   return tracker.subagentSkills.get(bareName(skill)) ?? 0
 }
@@ -233,6 +242,17 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     tracker.serial += 1
     return next(e)
+  })
+
+  on('session.append', { door: 'prompt' }, async ($, e, next) => {
+    const result = await next(e)
+    if (e.agentId !== undefined || (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge')) return result
+    const message = result.message
+    if (message?.role !== 'user' || message.isMeta) return result
+    const firstText = message.content.find(block => block.type === 'text' && typeof block.text === 'string')
+    const preview = promptPreview(typeof firstText?.text === 'string' ? firstText.text : '')
+    await update($, previewAtom, () => preview)
+    return result
   })
 
   on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
@@ -308,7 +328,9 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     const sessionId = await $.session.id()
-    await hydrate($, tracker, sessionId, (await $.session.turns()) > 0)
+    const hasHistory = (await $.session.turns()) > 0
+    if (hasHistory) await restorePreview($)
+    await hydrate($, tracker, sessionId, hasHistory)
     await prune($, sessionId)
     return next(e)
   })
@@ -320,13 +342,16 @@ export const register: Register = on => {
         await update($, checksAtom, () => UNCHECKED)
         await update($, topicAtom, () => null)
         await update($, noteAtom, () => null)
+        await update($, previewAtom, () => '')
         break
       case 'resume':
         resetTurn(tracker)
+        await restorePreview($)
         await hydrate($, tracker, e.session_id, true)
         break
       case 'fork': {
         resetTurn(tracker)
+        await restorePreview($)
         const inherited = await read($, checksAtom)
         const inheritedTopic = await read($, topicAtom)
         if (inheritedTopic === null && sameChecks(inherited, UNCHECKED)) {
@@ -354,15 +379,23 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const note = noteText(await read($, noteAtom), noteSpace(e.props.bodyColumns))
+    const preview = e.props.view?.agentId === undefined ? await read($, previewAtom) : ''
     return (
-      <Box width={e.props.bodyColumns} gap={2}>
-        {checkItems(await read($, checksAtom)).map(({ check, mark, color }) => (
-          <Box key={check}>
-            <Text color={color}>{`${mark} `}</Text>
-            <Text>{check}</Text>
-          </Box>
-        ))}
-        {note === undefined ? null : <Text dimColor>{note}</Text>}
+      <Box width={e.props.bodyColumns} flexDirection="column">
+        {preview === '' ? null : (
+          <Text dimColor wrap="truncate-end" maxLines={1}>
+            {preview}
+          </Text>
+        )}
+        <Box gap={2}>
+          {checkItems(await read($, checksAtom)).map(({ check, label, mark, color }) => (
+            <Box key={check}>
+              <Text color={color}>{`${mark} `}</Text>
+              <Text>{label}</Text>
+            </Box>
+          ))}
+          {note === undefined ? null : <Text dimColor>{note}</Text>}
+        </Box>
       </Box>
     )
   })
