@@ -13,6 +13,7 @@ loadout/kits/
   instructions/<name>.md
   permissions/<name>.toml
   mcp/<name>.toml
+  partials/<name>.md
   skills/<name>/SKILL.md
 ```
 
@@ -21,6 +22,10 @@ Entries are names without extensions, resolved within the corresponding catalog 
 paths, symlinks, duplicate references, missing parts, and unknown categories are errors.
 Edit the shared part to change its consumers; edit the manifest to change what a kit
 selects. A manifest and legacy directory with the same kit name are ambiguous and refused.
+
+Kit skills resolve Markdown includes in `loadout/kits/partials/`. Linked kits read
+the catalog partials. Vendoring copies every referenced partial once, including files
+shared by several selected kits. See [shared skill text](skills-and-integration.md#shared-skill-text).
 
 `mobile.toml` selects shared `agent-device` instructions and shell permission. `flutter.toml`
 selects those same mobile parts plus Flutter instructions, MCP servers and permissions, and

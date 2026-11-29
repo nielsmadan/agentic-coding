@@ -13,19 +13,23 @@ import os
 import re
 import sys
 from dataclasses import asdict, dataclass
+from importlib import import_module
 from pathlib import Path
 
 import yaml
 
 REPO = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO))
+skill_text = import_module("publish.skill_text")
+
 SKILL_ROOTS = (
     ("global", REPO / "loadout/skills"),
     ("kit", REPO / "loadout/kits/skills"),
     ("repo-local", REPO / ".claude/skills"),
 )
+MANAGED_SKILL_ROOTS = tuple(root for scope, root in SKILL_ROOTS if scope != "repo-local")
 HARNESS_KEYS = ("claude", "codex", "opencode", "pi")
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
 WINDOWS_PATH_RE = re.compile(r"\b[\w-]+\\[\w-]+\\?[\w-]*\.(?:py|md|sh|js|ts|json)\b")
 DATED_RE = re.compile(
@@ -73,18 +77,6 @@ def split_frontmatter(text: str) -> tuple[str | None, str, int]:
     if end is None:
         return None, text, 1
     return "\n".join(lines[1:end]), "\n".join(lines[end + 1:]), end + 2
-
-
-def unfenced_lines(body: str, first_line: int) -> list[tuple[int, str]]:
-    result: list[tuple[int, str]] = []
-    fenced = False
-    for offset, line in enumerate(body.split("\n")):
-        if FENCE_RE.match(line):
-            fenced = not fenced
-            continue
-        if not fenced:
-            result.append((first_line + offset, line))
-    return result
 
 
 def description_variants(meta: dict) -> list[tuple[str, dict]]:
@@ -154,9 +146,19 @@ def check_description(skill: Skill, meta: dict) -> list[Finding]:
 
 def check_body(skill: Skill, known_skills: frozenset[str]) -> list[Finding]:
     _, body, first_line = split_frontmatter(skill.text)
-    lines = body.strip("\n").split("\n")
-    words = len(body.split())
-    visible = unfenced_lines(body, first_line)
+    visible, _ = skill_text.unfenced_lines(body, first_line)
+    expanded = body
+    if skill.scope != "repo-local":
+        folders = skill_text.partial_folders(skill.path.parent, MANAGED_SKILL_ROOTS)
+        partials = skill_text.referenced_partials(visible, folders)
+        if partials:
+            expanded = "\n".join(
+                partials[number].read_text(encoding="utf-8", errors="replace").removesuffix("\n")
+                if number in partials else line
+                for number, line in enumerate(body.split("\n"), first_line)
+            )
+    lines = expanded.strip("\n").split("\n")
+    words = len(expanded.split())
     headings = {line.strip().lstrip("#").strip().lower() for _, line in visible if line.startswith("## ")}
     prefixed = sorted({
         number
@@ -185,7 +187,8 @@ def check_body(skill: Skill, known_skills: frozenset[str]) -> list[Finding]:
 
 def link_targets(text: str) -> set[str]:
     _, body, first_line = split_frontmatter(text)
-    visible = "\n".join(line for _, line in unfenced_lines(body, first_line))
+    lines, _ = skill_text.unfenced_lines(body, first_line)
+    visible = "\n".join(line for _, line in lines)
     return {match.group(1).removeprefix("./") for match in LINK_RE.finditer(visible)
             if not re.match(r"^[a-z]+:", match.group(1))}
 

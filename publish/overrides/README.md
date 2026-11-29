@@ -18,9 +18,12 @@ identical to the original. The skill must be listed in a `[groups]` entry in
 Its local counterpart may be gitignored or absent from a fresh clone, provided
 the complete public override is present.
 
-The override replaces the whole directory. Include every required reference,
-script, asset, and license or third-party notice. Files from the local version
-are not merged into it. Fixes shared by both versions must be applied to both.
+The override supplies the complete skill directory. Include every required reference,
+script, asset, and license or third-party notice.
+
+For shared Markdown, put `--8<-- "name.md"` on its own line in `SKILL.md`. The
+publisher looks in `publish/partials/`, `loadout/partials/`, then
+`loadout/kits/partials/`. A single edit reaches every variant that uses the partial.
 
 Tracked files in either source tree are public. An override changes what gets
 installed from the skills collection; it does not hide a committed local source.
@@ -33,7 +36,7 @@ uv run --no-project --with-requirements publish/requirements.txt \
 python3 -m unittest publish.test_sync
 ```
 
-Source checks scan the version selected for publication. The publisher also
+Source checks scan the selected version and its referenced partials. The publisher also
 validates the rendered instructions and supporting files. An incomplete override
 or one without a matching publish group fails the checks; it does not silently
 fall back to the local version. Symlinked overrides are rejected.

@@ -14,27 +14,7 @@ those.
 Complements `review-<language>` skills (which review the code) and `review-interfaces` (which
 reviews function and module signatures, not the CLI surface). Don't repeat either.
 
-## Review grading
-
-Use only these finding priorities, in descending order:
-
-- **Critical Issues (Must Fix):** a verified path causes data loss, a security failure, a materially
-  wrong operation, or makes a core workflow unusable without reasonable recovery.
-- **Improvements (Should Fix):** an ordinary supported workflow demonstrably fails or repeatedly
-  imposes substantial friction, or a concrete design defect creates meaningful maintenance cost.
-- **Suggestions (Nice to Have):** a worthwhile improvement with small practical impact, including
-  optional polish, local simplification, and rare recoverable edge cases.
-
-Grade the demonstrated consequence, realistic reachability, and available recovery against project
-priorities. A category, missing convention, hypothetical future problem, or confidence that a claim
-is true does not set its priority. Do not assign automatic severity floors or ceilings. Keep
-unverified claims in validation gaps, outside the graded finding count; distinguish suggestions
-from defects. For plans, trace the consequence if implemented and state the assumptions.
-
-Use the short labels **Must Fix**, **Should Fix**, and **Nice to Have** in summaries and ledgers.
-Keep effort, verification status, user-facing change size, and tool/vendor diagnostic ratings
-separate. When called by `code-review`, return its requested evidence and impact fields; the parent
-owns scoring and final triage. Otherwise apply this rubric directly. Omit empty priority sections.
+--8<-- "review-grading.md"
 
 ## Relationship to the toolchain (read first)
 
@@ -97,9 +77,7 @@ A probe you could not run (no build, no fixture data) is reported as *not run*, 
 | Flag | Scope | Method |
 |------|-------|--------|
 | (none) | Context-related code | Files from the current conversation context, plus the CLI entry point and argument definitions regardless of scope — a diff to one subcommand is reviewed against the whole interface it joins. |
-| `--staged` | Staged changes | `git diff --cached --name-only` |
-| `--unpushed` | Files changed across unpushed commits | `git diff --name-only $(git rev-list HEAD --not --remotes \| tail -1)^..HEAD` |
-| `--changed` | Unstaged changes | `git diff --name-only` |
+--8<-- "review-scope-diff-rows.md"
 | `--all` | Whole CLI surface + **§P project-level checks** | Entry point, argument definitions, every subcommand handler, output and prompt helpers |
 | `--multi` | Add external opinions | Combines with any scope above; invokes `second-opinion --quick` |
 
@@ -364,8 +342,7 @@ ran actually failed.}
 
 ```
 
-If `--multi` was used, append one subsection per advisor that responded (titled with the advisor's
-name as reported by `second-opinion`), then a **Cross-Model Agreement** subsection.
+--8<-- "review-advisor-output.md"
 
 ## Examples
 

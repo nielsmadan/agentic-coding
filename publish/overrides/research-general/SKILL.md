@@ -72,11 +72,7 @@ When in doubt, use Standard. **Stop at diminishing returns** — if three agents
 
 Pick the relevant agents from the table below and launch each batch together as runtime capacity allows. Include the settled brief and each worker's factual question in every prompt. Workers return new scope blockers to you instead of interviewing the user. Each agent captures source metadata: URL, date, source type, author/publisher, and (where it applies) sample/methodology, primary-vs-secondary, and **affiliate or sponsorship disclosure**.
 
-**Dispatch research workers with read/search/fetch tools and no file edits.** Disable delegation tools for ordinary workers where supported; read-only access alone does not prevent delegation, and available tools vary by harness. If a branch needs a coordinator, its brief must name the subtasks, bound all descendants, and define when to stop. Include those descendants in the main agent's allocation.
-
-**One focused assignment per worker.** Give it a concrete question and a stopping condition. Coordinators receive an explicit decomposition; workers do the assigned research themselves.
-
-**The table is a menu.** Pick the smallest useful set of complementary perspectives. Briefly state a larger decomposition, including any nesting, and queue work within the runtime concurrency limit. Additional agents do not require approval solely because of their count.
+--8<-- "research-worker-dispatch.md"
 
 | Agent | Spawn when | Search strategy |
 |-------|------------|-----------------|
@@ -130,7 +126,7 @@ If a topic area has fewer than 2 sources or the core question is unanswered: ide
 
 **Max 1 cycle.** If the gap persists, mark as low confidence in the synthesis.
 
-**Reuse the allocation.** Reuse a worker when practical, and keep follow-ups focused on the named gap. Include descendants and advisor calls in the same task accounting; a new round does not reset a spending limit. Stop when further sources only repeat the findings.
+--8<-- "research-worker-followups.md"
 
 ### Step 8: Adversarial Critique (Standard only)
 

@@ -2,32 +2,13 @@
 
 ## Review grading
 
-Use only these finding priorities, in descending order:
-
-- **Critical Issues (Must Fix):** a verified path causes data loss, a security failure, a materially
-  wrong operation, or makes a core workflow unusable without reasonable recovery.
-- **Improvements (Should Fix):** an ordinary supported workflow demonstrably fails or repeatedly
-  imposes substantial friction, or a concrete design defect creates meaningful maintenance cost.
-- **Suggestions (Nice to Have):** a worthwhile improvement with small practical impact, including
-  optional polish, local simplification, and rare recoverable edge cases.
-
-Grade the demonstrated consequence, realistic reachability, and available recovery against project
-priorities. A category, missing convention, hypothetical future problem, or confidence that a claim
-is true does not set its priority. Do not assign automatic severity floors or ceilings. Keep
-unverified claims in validation gaps, outside the graded finding count; distinguish suggestions from
-defects. For plans, trace the consequence if implemented and state the assumptions.
-
-Use the short labels **Must Fix**, **Should Fix**, and **Nice to Have** in summaries and ledgers.
-Keep effort, verification status, user-facing change size, and tool/vendor diagnostic ratings
-separate. When called by `code-review`, return its requested evidence and impact fields; the parent
-owns scoring and final triage. Otherwise apply this rubric directly. Omit empty priority sections.
+[Shared review grading rubric](../loadout/kits/partials/review-grading.md)
 
 ## Application
 
-Every skill that prioritizes review findings carries the same self-contained rubric. Keep its
-`Review grading` section identical to the block above when changing policy, including project-kit
-skills and the repository-local skill reviewer. This avoids a runtime dependency on another skill
-being installed. Domain checklists and examples supply evidence, not competing severity scales.
+Loadout expands the rubric into global and kit skills that prioritize review findings. The
+repository-local `skill-review` reads the same file directly. Edit the shared file to change
+the policy. Keep evidence requirements and domain checklists with the skills that use them.
 
 `review-plan` does not carry the rubric. A plan has no verified paths or demonstrated failures to
 grade, so it sorts findings by plan disposition instead: Rework, Amend, Decide, Watch.

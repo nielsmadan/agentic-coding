@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "loadout/skills/**"
+      - "loadout/partials/**"
       - "loadout/kits/skills/**"
+      - "loadout/kits/partials/**"
       - "publish/**"
 
 permissions: {}

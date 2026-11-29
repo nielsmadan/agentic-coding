@@ -34,7 +34,7 @@ class SkillFixture:
         scope: str = "kit",
     ):
         self.path = Path(CLEANUP.enter_context(tempfile.TemporaryDirectory())) / dirname
-        self.path.mkdir()
+        self.path.mkdir(parents=True)
         (self.path / "SKILL.md").write_text(text)
         for rel, content in (files or {}).items():
             (self.path / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -92,6 +92,19 @@ class FrontmatterTests(unittest.TestCase):
 
 
 class BodyTests(unittest.TestCase):
+    def test_size_check_counts_text_in_a_partial(self):
+        body = "Example.\n" * 501
+        inline = SkillFixture(frontmatter() + BODY + "\n" + body)
+        included = SkillFixture(
+            frontmatter() + BODY + '\n--8<-- "shared.md"\n', dirname="skills/demo"
+        )
+        partial = included.path.parent.parent / "partials" / "shared.md"
+        partial.parent.mkdir()
+        partial.write_text(body)
+
+        self.assertEqual(included.lint(), inline.lint())
+        self.assertIn(("warn", "size"), included.checks())
+
     def test_harness_prefix_outside_fences_is_reported_once_with_lines(self):
         text = frontmatter() + BODY + "\nRun /commit then $commit.\n\n```\n/commit\n```\n"
         prefixed = [f for f in SkillFixture(text).lint() if f.check == "harness-prefix"]

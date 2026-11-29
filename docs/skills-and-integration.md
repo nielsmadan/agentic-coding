@@ -50,6 +50,20 @@ Supporting files (`references/`, `scripts/`) are copied byte-for-byte with their
 mode preserved, so an executable script stays executable. `__pycache__` and other
 build artifacts are skipped.
 
+### Shared skill text
+
+Use Loadout 0.13.0 or later to expand shared Markdown in `SKILL.md`. Put the
+include on its own line with the partial's filename in double quotes.
+
+```markdown
+--8<-- "review-grading.md"
+```
+
+Global skills look in `loadout/partials/`, then `loadout/kits/partials/`.
+Use the kit directory for text shared with kit skills. Keep each skill's scope
+defaults and domain rules beside its includes. Loadout expands the includes into
+the installed instructions.
+
 ### Multi-harness skills
 
 A skill whose text must differ per harness marks the differing parts inline. Two
@@ -260,9 +274,9 @@ directories in `publish/overrides/<name>/` when present, into
 Cursor plugin marketplace and `npx skills` collection. A workflow in that repo runs it on an
 hourly cron, which GitHub fires only a few times a day, so
 `.github/workflows/publish-skills.yml` here also starts it on every push to `main` that
-touches a skill or `publish/`. That dispatch needs the `SKILLS_SYNC_TOKEN` secret (a
-fine-grained token with Actions read and write on `nielsmadan/skills`); without it the
-workflow warns and the cron publishes.
+touches a skill, a shared partial, or `publish/`. Set `SKILLS_SYNC_TOKEN` to a
+fine-grained token with Actions read and write on `nielsmadan/skills`. Without the
+secret, the workflow warns and the cron publishes.
 `publish/skills.toml` classifies every skill into a README group under `[groups]` (published), into `private` (in the repo but unpublished), or into `local` (gitignored — never pushed, this repo being public), fail-closed:
 the pre-commit hook runs `--check-manifest --check-sources --check-render` on every
 commit, so an unclassified skill, a personal string (`~/ac`, `/Users/nielsmadan`, …) in a
@@ -278,9 +292,10 @@ Python — only `--out` and `--check-render` need it; the other checks and the t
 (`python3 -m unittest publish.test_sync`) run without it. The Codex and Cursor manifests
 carry a version whose patch `build()` bumps whenever the rendered skills or README change,
 because Codex reinstalls a plugin only on a version change; raise `PLUGIN_VERSION` for a
-major or minor release. Source checks scan
-the selected public variant. Overrides must name a published skill and contain
-`SKILL.md`; invalid overrides fail rather than falling back. Supporting files come
+major or minor release. Source checks scan the selected public variant and its
+referenced partials before harness filtering. The render check also rejects
+unexpanded includes outside code fences. Overrides must name a published skill
+and contain `SKILL.md`. Invalid overrides fail the build. Supporting files come
 entirely from the selected directory. See
 [`publish/overrides/README.md`](../publish/overrides/README.md) for the workflow.
 

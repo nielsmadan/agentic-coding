@@ -17,6 +17,11 @@ import tomllib
 from pathlib import Path
 from typing import Callable, Protocol, Sequence
 
+if __package__:
+    from . import skill_text
+else:
+    import skill_text
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = REPO_ROOT / "publish" / "skills.toml"
 SKILLS_ROOT = REPO_ROOT / "loadout" / "skills"
@@ -241,19 +246,13 @@ def guard_errors(name: str, text: str, private: list[str]) -> list[str]:
 
 
 def marker_errors(name: str, text: str) -> list[str]:
-    # skill-creator documents the ::: syntax inside a ```markdown fence; only a
-    # marker outside any fence means rendering failed to strip it.
-    in_fence = False
-    for line in text.split("\n"):
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
-            continue
-        if not in_fence and line.startswith(":::"):
+    lines, unclosed_fence = skill_text.unfenced_lines(skill_text.markdown_body(text))
+    for _, line in lines:
+        if line.startswith(":::"):
             return [f"{name}: still contains ::: harness markers after rendering"]
-    if in_fence:
-        # fail closed: an odd fence count blinds this scan (and loadout's
-        # stripper shares the same toggle), so refuse rather than trust it
+        if line.lstrip().startswith(skill_text.PARTIAL_MARKER):
+            return [f"{name}: still contains a partial include after rendering"]
+    if unclosed_fence:
         return [f"{name}: unbalanced code fence — marker check unreliable"]
     return []
 
@@ -320,18 +319,27 @@ def render_tree(
     names: list[str],
     skills: Sequence[SkillLike],
     render: Callable[[SkillLike, str], str],
-) -> None:
+) -> list[str]:
     """Rebuild <out>/skills/ only. Never touch the output root — .github/ lives there."""
     destination = out / "skills"
+    wanted = set(names)
+    rendered = [
+        (skill, swap_banner(render(skill, HARNESS)))
+        for skill in skills
+        if skill.name in wanted
+    ]
+    errors = [
+        error
+        for skill, document in rendered
+        for error in marker_errors(skill.name, document)
+    ]
+    if errors:
+        return errors
     if destination.exists():
         shutil.rmtree(destination)
-    wanted = set(names)
-    for skill in skills:
-        if skill.name not in wanted:
-            continue
+    for skill, document in rendered:
         skill_out = destination / skill.name
         skill_out.mkdir(parents=True)
-        document = swap_banner(render(skill, HARNESS))
         (skill_out / "SKILL.md").write_text(document, encoding="utf-8")
         source_dir = skill.document.parent
         for relative in skill.supporting:
@@ -353,11 +361,16 @@ def render_tree(
             target = skill_out / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+    return []
 
 
-def load_loadout() -> tuple[Callable, Callable]:
+def load_loadout(
+    skills_roots: Sequence[Path] = SKILL_ROOTS,
+) -> tuple[Callable, Callable]:
     try:
-        from loadout.skills import discover_skills, render_skill
+        from loadout.errors import LoadoutError
+        from loadout.partials import cached_partial_reader
+        from loadout.skills import Skill, discover_skills, render_skill
     # ImportError, not ModuleNotFoundError: the shadowing case this message
     # describes imports the namespace package fine and fails on the symbols.
     except ImportError:
@@ -368,7 +381,20 @@ def load_loadout() -> tuple[Callable, Callable]:
             "Note: run this file as a script path, not with -m, or the loadout/ "
             "config directory shadows the package."
         )
-    return discover_skills, render_skill
+    read_partial = cached_partial_reader()
+
+    def discover(root: Path) -> Sequence[Skill]:
+        return discover_skills(
+            root, partial_folders=skill_text.partial_folders(root, skills_roots)
+        )
+
+    def render(skill: Skill, harness: str) -> str:
+        try:
+            return render_skill(skill, harness, read_partial=read_partial)
+        except LoadoutError as error:
+            raise ValueError(str(error)) from error
+
+    return discover, render
 
 
 MARKETPLACE_NAME = "nlsmdn"
@@ -627,8 +653,7 @@ def source_errors(
     skills_roots: Sequence[Path] = SKILL_ROOTS,
     repo_root: Path = REPO_ROOT,
 ) -> list[str]:
-    """Scan source skill files for personal strings only — markers and private
-    references are legal in source."""
+    """Scan skill source files and their referenced partials for personal strings."""
     publish, _, _, _ = load_manifest(manifest_path)
     _, sources, errors = resolve_sources(publish, manifest_path, skills_roots)
     if errors:
@@ -637,15 +662,23 @@ def source_errors(
         f"{name}: no such skill directory"
         for name in sorted(set(publish) - set(sources))
     )
-    for name, source in sorted(sources.items()):
-        for path in sorted(source.rglob("*")):
-            if not path.is_file():
-                continue
-            content = path.read_text(encoding="utf-8", errors="ignore")
-            relative = path.relative_to(repo_root)
-            for match in PERSONAL.finditer(content):
-                line = _line_of(content, match.start())
-                errors.append(f"{relative}:{line}: personal string {match.group(0)!r}")
+    paths = {
+        path
+        for source in sources.values()
+        for path in source.rglob("*")
+        if path.is_file() and path.suffix not in (".pyc", ".pyo")
+    }
+    for source in sources.values():
+        text = (source / "SKILL.md").read_text(encoding="utf-8", errors="ignore")
+        visible, _ = skill_text.unfenced_lines(skill_text.markdown_body(text))
+        folders = skill_text.partial_folders(source.parent, skills_roots)
+        paths.update(skill_text.referenced_partials(visible, folders).values())
+    for path in sorted(paths):
+        content = path.read_text(encoding="utf-8", errors="ignore")
+        relative = path.relative_to(repo_root)
+        for match in PERSONAL.finditer(content):
+            line = _line_of(content, match.start())
+            errors.append(f"{relative}:{line}: personal string {match.group(0)!r}")
     return errors
 
 
@@ -654,7 +687,7 @@ def build(
     *,
     manifest_path: Path = MANIFEST_PATH,
     skills_roots: Sequence[Path] = SKILL_ROOTS,
-    loader: Loader = load_loadout,
+    loader: Loader | None = None,
 ) -> tuple[list[str], list[str]]:
     """Render everything into `out`. Returns (errors, warnings)."""
     publish, private, local, groups = load_manifest(manifest_path)
@@ -663,7 +696,9 @@ def build(
     unpublished = private + local
     if errors:
         return errors, []
-    discover_skills, render_skill = loader()
+    discover_skills, render_skill = (
+        load_loadout(skills_roots) if loader is None else loader()
+    )
     readme_path = out / "README.md"
     before = published_digest(
         out / "skills",
@@ -677,9 +712,11 @@ def build(
         if sources.get(skill.name) == skill.document.parent
     ]
     try:
-        render_tree(out, publish, skills, render_skill)
+        errors = render_tree(out, publish, skills, render_skill)
     except ValueError as error:
         return [str(error)], []
+    if errors:
+        return errors, []
     descriptions: dict[str, str] = {}
     warnings: list[str] = []
     for name in sorted(publish):
@@ -691,7 +728,6 @@ def build(
         descriptions[name] = parse_frontmatter(text).get("description", "")
         if PROVENANCE not in text:
             errors.append(f"{name}: missing provenance header")
-        errors.extend(marker_errors(name, text))
     if errors:
         # do not write a README/manifests that claim a skill set the render
         # did not produce
@@ -706,7 +742,7 @@ def build(
     return errors, warnings
 
 
-def check_render(*, loader: Loader = load_loadout) -> list[str]:
+def check_render(*, loader: Loader | None = None) -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
         errors, _ = build(Path(tmp), loader=loader)
     return errors

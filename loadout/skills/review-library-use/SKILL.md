@@ -13,27 +13,7 @@ uses — the correct-usage rules, API contracts, and footguns captured in the re
 `library-docs` distills "how to use this version correctly"; this skill checks the code
 actually does.
 
-## Review grading
-
-Use only these finding priorities, in descending order:
-
-- **Critical Issues (Must Fix):** a verified path causes data loss, a security failure, a materially
-  wrong operation, or makes a core workflow unusable without reasonable recovery.
-- **Improvements (Should Fix):** an ordinary supported workflow demonstrably fails or repeatedly
-  imposes substantial friction, or a concrete design defect creates meaningful maintenance cost.
-- **Suggestions (Nice to Have):** a worthwhile improvement with small practical impact, including
-  optional polish, local simplification, and rare recoverable edge cases.
-
-Grade the demonstrated consequence, realistic reachability, and available recovery against project
-priorities. A category, missing convention, hypothetical future problem, or confidence that a claim
-is true does not set its priority. Do not assign automatic severity floors or ceilings. Keep
-unverified claims in validation gaps, outside the graded finding count; distinguish suggestions
-from defects. For plans, trace the consequence if implemented and state the assumptions.
-
-Use the short labels **Must Fix**, **Should Fix**, and **Nice to Have** in summaries and ledgers.
-Keep effort, verification status, user-facing change size, and tool/vendor diagnostic ratings
-separate. When called by `code-review`, return its requested evidence and impact fields; the parent
-owns scoring and final triage. Otherwise apply this rubric directly. Omit empty priority sections.
+--8<-- "review-grading.md"
 
 ## Relationship to the other reviewers (read first)
 Deliberately **non-overlapping**:
@@ -60,13 +40,11 @@ JS-SDK method that doesn't exist in the Java SDK, etc.
 | Flag | Scope | Method |
 |------|-------|--------|
 | (none) | Context-related code | Files from the current conversation. If none, ask the user to specify files or use `--staged`/`--changed`/`--all`. |
-| `--staged` | Staged changes | `git diff --cached --name-only` |
-| `--unpushed` | Unpushed-commit changes | `git diff --name-only $(git rev-list HEAD --not --remotes \| tail -1)^..HEAD` |
-| `--changed` | Unstaged changes | `git diff --name-only` |
+--8<-- "review-scope-diff-rows.md"
 | `--all` | Full codebase | `git ls-files` |
 | `--multi` | Add external opinions | Combines with any scope; invokes `second-opinion --quick` |
 
-`--unpushed` derives its range from `git rev-list HEAD --not --remotes` (oldest unpushed commit's parent → HEAD). If nothing is unpushed, or there's no remote/upstream (or the range walks back to the root commit), stop and ask the user to pick another scope.
+--8<-- "review-scope-unpushed.md"
 
 ## Workflow
 

@@ -283,6 +283,17 @@ class MarkerTest(unittest.TestCase):
         text = "```\nsafe\n```\n::: claude\n"
         self.assertTrue(sync.marker_errors("demo", text))
 
+    def test_partial_include_example_inside_a_fence_is_allowed(self):
+        text = '````markdown\n```markdown\n--8<-- "example.md"\n```\n````\n'
+        self.assertEqual(sync.marker_errors("demo", text), [])
+
+    def test_partial_include_after_a_closed_fence_is_an_error(self):
+        text = '```markdown\n--8<-- "example.md"\n```\n\n--8<-- "unresolved.md"\n'
+        self.assertEqual(
+            sync.marker_errors("demo", text),
+            ["demo: still contains a partial include after rendering"],
+        )
+
 
 class TreeGuardTest(unittest.TestCase):
     def _write_skill(self, skills_dir, name):
@@ -418,6 +429,37 @@ class RenderTest(unittest.TestCase):
             copied = out / "skills" / "demo" / "scripts" / "run.sh"
             self.assertTrue(copied.is_file())
             self.assertTrue(copied.stat().st_mode & 0o111)
+
+    def test_render_failure_preserves_the_previous_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            previous = out / "skills" / "demo" / "SKILL.md"
+            previous.parent.mkdir(parents=True)
+            previous.write_text("Previous render\n", encoding="utf-8")
+            skill = FakeSkill("demo", Path(tmp) / "src" / "demo" / "SKILL.md", ())
+            render = unittest.mock.Mock(side_effect=ValueError("missing partial"))
+
+            with self.assertRaisesRegex(ValueError, "missing partial"):
+                sync.render_tree(out, ["demo"], [skill], render)
+
+            self.assertEqual(previous.read_text(encoding="utf-8"), "Previous render\n")
+
+    def test_unresolved_partial_preserves_the_previous_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            previous = out / "skills" / "demo" / "SKILL.md"
+            previous.parent.mkdir(parents=True)
+            previous.write_text("Previous render\n", encoding="utf-8")
+            skill = FakeSkill("demo", Path(tmp) / "src" / "demo" / "SKILL.md", ())
+
+            errors = sync.render_tree(
+                out, ["demo"], [skill], lambda s, h: '--8<-- "unresolved.md"\n'
+            )
+
+            self.assertEqual(
+                errors, ["demo: still contains a partial include after rendering"]
+            )
+            self.assertEqual(previous.read_text(encoding="utf-8"), "Previous render\n")
 
     def test_load_loadout_reports_shadowed_package_as_guidance(self):
         # The namespace-package shadow raises plain ImportError ("cannot import
@@ -703,6 +745,82 @@ class SourceErrorsTest(unittest.TestCase):
             self.assertTrue(
                 any("demo/refs/notes.md:3: personal string" in e for e in errors)
             )
+
+    def test_compiled_bytecode_does_not_trip_the_source_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest, skills_root = self._setup(tmp, ["demo"])
+            skill_dir = skills_root / "demo"
+            cache = skill_dir / "scripts" / "__pycache__"
+            cache.mkdir(parents=True)
+            (skill_dir / "SKILL.md").write_text("clean\n", encoding="utf-8")
+            (cache / "demo.cpython-313.pyc").write_bytes(b"/Users/nielsmadan/x\x00")
+
+            self.assertEqual(
+                sync.source_errors(
+                    manifest_path=manifest,
+                    skills_roots=[skills_root],
+                    repo_root=manifest.parent,
+                ),
+                [],
+            )
+
+    def test_source_scan_checks_the_resolved_partial_and_skips_fenced_examples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest, skills_root = self._setup(tmp, ["demo"])
+            skill_dir = skills_root / "demo"
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text(
+                '````markdown\n```markdown\n--8<-- "example.md"\n```\n````\n\n'
+                '--8<-- "scope.md"\n',
+                encoding="utf-8",
+            )
+            partials = manifest.parent / "kits" / "partials"
+            partials.mkdir(parents=True)
+            (partials / "scope.md").write_text(
+                "::: codex\nUse ~/ac.\n:::\n", encoding="utf-8"
+            )
+            (partials / "example.md").write_text("Use ~/wrksp.\n", encoding="utf-8")
+
+            self.assertEqual(
+                sync.source_errors(
+                    manifest_path=manifest,
+                    skills_roots=[skills_root],
+                    repo_root=manifest.parent,
+                ),
+                ["kits/partials/scope.md:2: personal string '~/ac'"],
+            )
+
+    def test_source_scan_skips_partials_loadout_would_refuse(self):
+        for obstruction in ("symlinked kit root", "invalid first choice"):
+            with (
+                self.subTest(obstruction=obstruction),
+                tempfile.TemporaryDirectory() as tmp,
+            ):
+                manifest, skills_root = self._setup(tmp, ["demo"])
+                skill_dir = skills_root / "demo"
+                skill_dir.mkdir()
+                (skill_dir / "SKILL.md").write_text(
+                    '--8<-- "scope.md"\n', encoding="utf-8"
+                )
+                kit_root = manifest.parent / "kits"
+                if obstruction == "symlinked kit root":
+                    target = manifest.parent / "linked"
+                    target.mkdir()
+                    kit_root.symlink_to(target)
+                else:
+                    (manifest.parent / "partials" / "scope.md").mkdir(parents=True)
+                partial = kit_root / "partials" / "scope.md"
+                partial.parent.mkdir(parents=True)
+                partial.write_text("Use ~/ac.\n", encoding="utf-8")
+
+                self.assertEqual(
+                    sync.source_errors(
+                        manifest_path=manifest,
+                        skills_roots=[skills_root],
+                        repo_root=manifest.parent,
+                    ),
+                    [],
+                )
 
     def test_markers_and_private_references_in_source_are_not_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
