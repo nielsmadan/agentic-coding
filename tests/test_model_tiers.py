@@ -12,6 +12,7 @@ source .airc.d/07-model-tiers.zsh
 source .airc.d/claude.zsh
 source .airc.d/codex.zsh
 source .airc.d/pi.zsh
+_codex_command() { reply=(codex); }
 _agent_raw_dir() { return 1; }
 _agent_unsandboxed_profile() { return 1; }
 _agent_sandboxed() { printf '%s\0' "$AGENT_HARNESS" "$@"; }
