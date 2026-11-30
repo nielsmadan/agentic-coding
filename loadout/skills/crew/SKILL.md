@@ -222,8 +222,9 @@ On `brief <path>`:
    - Run the check command, read its exit code directly (not through a pipe), and confirm the
      new tests actually ran.
    - Commit once per item in the repo's convention.
-4. **Review the batch** with `code-review` over `<base>..HEAD` (`--quick` for one or two small
-   items). Fold each fix into the commit of the item it belongs to.
+4. **Review the batch** with `code-review --fix` over `<base>..HEAD` (`--quick` for one or two
+   small items), so it fixes its findings without waiting on a prompt. Fold each fix into the
+   commit of the item it belongs to, and put its `Not fixed` list in the report.
 5. **Rebase and re-check:** `crew sync --rebase`, then the check command again. Exit 5 is a
    conflict: resolve it with `resolve-conflicts`, then `git rebase --continue`. If the
    conflict means another worker's change contradicts this batch, abort the rebase and

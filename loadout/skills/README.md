@@ -81,11 +81,12 @@ Clean up comments and mechanical loose ends automatically (via `review-tidy --fi
 - `--consistency` - Review consistency with existing codebase patterns only; included in the default comprehensive fan-out
 - `--defensive` - Review defensive-programming gaps only; included in the default comprehensive fan-out
 - `--multi` - Also get a review from Codex
+- `--fix` - Skip the fix-scope prompt and fix everything (Critical, Should Fix and Nice to Have), declining with a reason any finding whose premise fails or that needs the user's decision. With `--re`, re-reviews the fixes once
 - `--readonly` - Change no file: the cleanup only reports, nothing is auto-applied, and the run ends with draft PR comments for the author instead of a fix prompt. For other people's PRs
 
-**Examples:** `/code-review --quick`, `/code-review src/api/ --multi`, `/code-review 123 --readonly`
+**Examples:** `/code-review --quick`, `/code-review src/api/ --multi`, `/code-review --fix --re`, `/code-review 123 --readonly`
 
-Ends with a selectable fix-scope prompt (Critical only / Critical + Should Fix / everything incl. Nice to Have / don't fix) whenever the review found anything actionable, except under `--readonly`.
+Ends with a selectable fix-scope prompt (Critical only / Critical + Should Fix / everything incl. Nice to Have / don't fix) whenever the review found anything actionable, except under `--readonly` and `--fix`.
 
 ---
 

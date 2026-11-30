@@ -50,7 +50,7 @@ The argument is the task. If blank, infer the task from the current conversation
   the remaining text is the task. It combines with `--review` in either order.
 - `--review` — after the plan is drafted, run `review-plan` (multi-agent) on it and
   fold the findings in before presenting for go-ahead. `review-plan` is already
-  multi-agent; there is no separate `--multi`. The final `code-review --multi`
+  multi-agent; there is no separate `--multi`. The final `code-review --multi --fix --re`
   runs regardless of this flag when implementing; `--plan-only` stops before it.
 - `--complete` — the work was already discussed and implemented in this session
   without the skill. Skip planning, the gate and implementation (Steps 1–5) and run
@@ -217,18 +217,16 @@ QA when consumer behavior changed.
 
 ### Step 7: Review once, fix, and verify
 
-Run `code-review --multi` over the complete task diff, including new files and any
+Run `code-review --multi --fix --re` over the complete task diff, including new files and any
 changes already committed during the task. Give it an explicit scope so unrelated
 work in the checkout stays outside the review. This is mandatory, even without
-`--review`; do not substitute `--quick`. Run one full code review only. After the
-fixes below, run `code-review --re` once in the same session: it reviews only
-what changed since the review, so the fix code does not go unreviewed. Fix what it
-finds without a further re-review.
+`--review`; do not substitute `--quick`. Run one full code review only. `--fix`
+fixes every finding, including lower-severity ones, without the fix prompt, and
+`--re` then reviews only what the fixes changed, once, and fixes what that finds.
 
-Fix every valid finding, including lower-severity ones, without another approval
-round. Record a concrete reason for any finding rejected as incorrect or
-inapplicable; do not silently defer valid findings. Run the project's formatter
-and relevant checks after fixes. Resolve all valid findings and check failures.
+Check the `Not fixed` list it ends with: each declined finding needs a concrete
+reason (incorrect, inapplicable, or a decision for the user); do not silently defer
+valid findings. Run the project's formatter and relevant checks after fixes. Resolve all valid findings and check failures.
 A genuine blocker must be reported explicitly; do not describe blocked work as
 complete.
 
@@ -288,7 +286,7 @@ User: "Plan adding a `--json` flag to export."
 
 Actions: the task and repo settle what is wanted, so skip `blind-spots` → the session (or, below Opus, one read-only subagent) drafts the approach → run a baseline export smoke test → present the plan including
 readiness, QA, review, and docs → wait for approval → implement in the main session →
-`qa --fix` → one `code-review --multi` → fix findings → `code-review --re` of the fixes → verify → repeat QA only
+`qa --fix` → one `code-review --multi --fix --re` (fixes findings, re-reviews the fixes) → verify → repeat QA only
 if the fixes substantially changed code → update usage docs and examples → `commit`
 → report changes, QA, each review finding's resolution, checks, docs, and commits.
 
@@ -302,7 +300,7 @@ answers, with the font-type choice left as an open question for the gate.
 User, after discussing and making a change without the skill: "/plan --complete"
 
 Actions: reconstruct requirements and scope from the conversation → state them
-→ `qa --fix` → one `code-review --multi` → fix findings → `code-review --re` →
+→ `qa --fix` → one `code-review --multi --fix --re` →
 verify → update docs → `commit` → `squash-commits <base>` if the ad-hoc work had
 already committed → report.
 
