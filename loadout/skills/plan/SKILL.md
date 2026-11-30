@@ -1,14 +1,15 @@
 ---
 name: plan
-description: Lightweight planning workflow — run one short `blind-spots` round only when what the user wants is unclear, then plan read-only in-session when already on Opus or stronger, otherwise delegate planning to an Opus subagent (or adopt a plan already agreed in the conversation). With --plan-only, save the plan to a Markdown file and stop. With --complete, skip planning for work already done ad hoc and run only the finishing steps (QA, review, docs, commit, squash). Otherwise implement in auto mode after a single go-ahead gate, run QA and one `code-review --multi`, fix findings, repeat QA only after substantial code changes, update docs, and commit the task's work. The middle tier between "just do it" (tiny tasks) and `longshot` (multi-hour features). Never enters plan mode, so it sidesteps the plan-mode permission prompts. Use when the user invokes /plan, or wants a plan for a medium-sized task before implementing.
+description: Lightweight planning workflow — run one short `blind-spots` round only when what the user wants is unclear, then plan read-only in-session when already on Opus or stronger, otherwise delegate planning to an Opus subagent (or adopt a plan already agreed in the conversation). With --plan-only, save the plan to a Markdown file and stop. With --complete, skip planning for work already done ad hoc and run only the finishing steps (QA, review, docs, commit, squash). Otherwise check readiness, get one go-ahead, implement in auto mode, run QA and one `code-review --multi`, fix findings, repeat QA only after substantial code changes, update docs, and commit the task's work. The middle tier between "just do it" (tiny tasks) and `longshot` (multi-hour features). Never enters plan mode, so it sidesteps the plan-mode permission prompts. Use when the user invokes /plan, or wants a plan for a medium-sized task before implementing.
 argument-hint: '[--plan-only] [--review] [--complete] <task, or blank to infer from conversation>'
 effort: xhigh
 ---
 
 # Plan (middle tier)
 
-Produce a concrete implementation plan for a medium-sized task, then implement it
-after one approval gate, or save it to a file and stop with `--plan-only`.
+Produce a concrete implementation plan for a medium-sized task, verify readiness,
+then implement it after one approval gate. With `--plan-only`, save the plan to a
+file and stop.
 Deliberately lighter than `longshot` (no full up-front
 interview, per-task implementer subagents or rulings ledger) and
 heavier than just editing — the space where a plan helps but full ceremony is overkill.
@@ -170,8 +171,8 @@ surface unresolved disagreements as open questions for the gate.
 
 Write the final plan to the path selected above. Make it self-contained: include
 the task statement, relevant requirements from the conversation, and the full
-plan skeleton. Include the QA, review, verification, documentation, and commit
-steps described in Step 4 as proposed future work, honoring the user's limits.
+plan skeleton. Include readiness, QA, review, verification, documentation, and
+commit steps from Step 4 as proposed future work, honoring the user's limits.
 Keep unresolved questions in the file and mark which ones block implementation.
 
 Exploration and optional review remain read-only; the plan file and its parent
@@ -180,9 +181,11 @@ then return its path with a brief summary and any blocking questions. Do not
 print the full plan inline, request implementation approval, or continue to
 Steps 4–9. A later request to implement the saved plan is a separate instruction.
 
-### Step 4: Present and STOP
+### Step 4: Check readiness and present for approval
 
-Print the plan inline, cleanly formatted, with the **Assumptions & open questions**
+--8<-- "implementation-readiness.md"
+
+Print the plan and readiness results inline, with the **Assumptions & open questions**
 called out so the user can resolve them. If the Approach is marked "Close call", add
 one line offering to run `brainstorm` on that fork before going ahead. Run it only on
 the user's yes, in its embedded mode, then revise the plan around the chosen approach
@@ -192,9 +195,9 @@ plan; the go-ahead covers these finishing steps too, including staging and commi
 task's work on the current branch. Honor any explicit limit the user gives, such as "don't
 commit".
 
-**Hard gate:** do NOT begin implementing. Wait for an explicit go-ahead ("go", "yes",
-"proceed", or edits). This stop is load-bearing — in auto mode nothing else prevents
-you from barreling into implementation.
+**Hard gate:** wait for an explicit go-ahead ("go", "yes", "proceed") before beginning
+implementation. If the user revises the plan, repeat any affected readiness checks
+before presenting it again.
 
 ### Step 5: Implement on go-ahead
 
@@ -283,8 +286,8 @@ finishing steps.
 
 User: "Plan adding a `--json` flag to export."
 
-Actions: the task and repo settle what is wanted, so skip `blind-spots` → the session (or, below Opus, one read-only subagent) drafts the approach → present the plan including
-QA, review, and docs → wait for approval → implement in the main session →
+Actions: the task and repo settle what is wanted, so skip `blind-spots` → the session (or, below Opus, one read-only subagent) drafts the approach → run a baseline export smoke test → present the plan including
+readiness, QA, review, and docs → wait for approval → implement in the main session →
 `qa --fix` → one `code-review --multi` → fix findings → `code-review --re` of the fixes → verify → repeat QA only
 if the fixes substantially changed code → update usage docs and examples → `commit`
 → report changes, QA, each review finding's resolution, checks, docs, and commits.
