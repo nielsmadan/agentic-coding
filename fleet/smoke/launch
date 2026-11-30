@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+import json
+import os
+import sys
+from pathlib import Path
+from uuid import UUID
+
+HOMES = {
+    "claude": "CLAUDE_CONFIG_DIR",
+    "codex": "CODEX_HOME",
+    "pi": "PI_CODING_AGENT_DIR",
+}
+PROCESS_KEYS = {
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "PATH",
+    "SHELL",
+    "TERM",
+    "LANG",
+    "TMPDIR",
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "BELLHOP_RUNTIME_DIR",
+    "BELLHOP_HOOKLINESINKER",
+}
+
+
+def command(harness, model, effort, prompt, tail, home, config):
+    if not prompt.is_absolute() or prompt.is_symlink() or not prompt.is_file():
+        raise ValueError("prompt must be an absolute path to a regular file")
+    if not model or not effort or model.startswith("-") or effort.startswith("-"):
+        raise ValueError("invalid model or effort")
+    if harness == "claude":
+        if (
+            len(tail) not in (4, 6)
+            or tail[0] != "--session-id"
+            or tail[2] != "--mcp-config"
+            or not Path(tail[3]).is_absolute()
+            or (len(tail) == 6 and tail[4] != "--")
+        ):
+            raise ValueError("expected a Claude session ID and relay from bellhop")
+        UUID(tail[1])
+        relay = Path(tail[3])
+        if not relay.is_file() or relay.is_symlink():
+            raise ValueError("expected a regular bellhop relay configuration")
+        if json.loads(relay.read_text(encoding="utf-8")) != {
+            "mcpServers": {"bellhop": {"command": "bellhop", "args": ["_relay"]}}
+        }:
+            raise ValueError("unexpected bellhop relay configuration")
+        if not config.is_absolute() or not all(
+            (config / f).is_file() for f in ("hooks.json", "hello.json")
+        ):
+            raise ValueError(
+                "missing Enki test configuration; start the round trip with fleet/smoke/enki"
+            )
+        if any(Path.cwd().iterdir()):
+            raise ValueError("Claude needs an empty smoke workspace")
+        tail = [*tail[:4], str(config / "hello.json"), *tail[4:]]
+        flags = [
+            "--permission-mode",
+            "manual",
+            "--setting-sources",
+            "local",
+            "--strict-mcp-config",
+            "--disable-slash-commands",
+            "--tools",
+            "",
+            "--allowedTools=mcp__smoke__ready,mcp__smoke__hello",
+            "--settings",
+            str(config / "hooks.json"),
+            "--model",
+            model,
+            "--effort",
+            effort,
+            "--append-system-prompt-file",
+            str(prompt),
+        ]
+    elif harness == "pi":
+        if (
+            len(tail) not in (2, 3)
+            or tail[0] != "--session-id"
+            or (len(tail) == 3 and tail[2].startswith(("-", "@")))
+        ):
+            raise ValueError(
+                "expected a Pi session ID and optional message from bellhop"
+            )
+        extensions = home / "extensions"
+        relay = extensions / "bellhop.ts"
+        status = extensions / "hooklinesinker-pi.ts"
+        for path in (relay, status):
+            if not path.is_file():
+                raise ValueError(f"missing smoke-home integration: {path}")
+        flags = [
+            "--no-tools",
+            "--no-mcp",
+            "--no-extensions",
+            "-e",
+            str(relay),
+            "-e",
+            str(status),
+            "--model",
+            model,
+            "--thinking",
+            effort,
+            "--append-system-prompt",
+            str(prompt),
+        ]
+    elif tail[:1] == ["app-server"]:
+        if (
+            len(tail) != 3
+            or tail[1] != "--listen"
+            or not tail[2].startswith("unix:///")
+        ):
+            raise ValueError("expected app-server --listen unix:///path")
+        settings = {
+            "sandbox_mode": "read-only",
+            "approval_policy": "never",
+            "features.shell_tool": False,
+            "model": model,
+            "model_reasoning_effort": effort,
+            "developer_instructions": prompt.read_text(encoding="utf-8"),
+        }
+        flags = [
+            arg
+            for k, v in settings.items()
+            for arg in ("-c", f"{k}={json.dumps(v, ensure_ascii=False)}")
+        ]
+    elif (
+        len(tail) == 3
+        and tail[0] == "--remote"
+        and tail[1].startswith("unix:///")
+        and not tail[2].startswith("-")
+    ):
+        flags = []
+    else:
+        raise ValueError(
+            "expected a local Codex server or remote UI command from bellhop"
+        )
+    return [harness, *flags, *tail]
+
+
+def main(args, env):
+    harness = Path(args[0]).name.removeprefix("fleet-")
+    if harness not in HOMES or len(args) < 4:
+        raise ValueError(
+            "usage: fleet-{claude,codex,pi} MODEL EFFORT PROMPT_FILE [bellhop arguments]"
+        )
+    key = HOMES[harness]
+    home = Path(env.get(key, ""))
+    if not home.is_absolute() or not home.is_dir():
+        raise ValueError(f"{key} must name an existing absolute smoke-home directory")
+    config = Path(env.get("XDG_CONFIG_HOME", "")) / "enki-smoke"
+    argv = command(harness, args[1], args[2], Path(args[3]), args[4:], home, config)
+    child_env = {
+        k: v for k, v in env.items() if k in PROCESS_KEYS or k.startswith("LC_")
+    }
+    if harness == "claude":
+        for provider_key in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"):
+            if env.get(provider_key):
+                child_env[provider_key] = env[provider_key]
+                break
+        else:
+            raise ValueError("missing CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY")
+    os.execvpe(harness, argv, {**child_env, key: str(home)})
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv, os.environ)
+    except (ValueError, OSError) as exc:
+        sys.exit(f"{Path(sys.argv[0]).name}: {exc}")

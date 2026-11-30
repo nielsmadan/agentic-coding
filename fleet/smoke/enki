@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import secrets
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+from pathlib import Path
+
+from hello import AGENT, OPERATOR, answer, challenge
+
+HERE = Path(__file__).resolve().parent
+FIRST = (
+    "Launch verification only. Use mcp__smoke__ready to register, then end this turn. "
+    "When the separate Callboard ping arrives, use mcp__smoke__hello once to answer it. "
+    "Do not do any other work."
+)
+
+
+def program(name):
+    path = shutil.which(str(name))
+    if not path:
+        raise ValueError(f"executable not found: {name}")
+    return str(Path(path).absolute())
+
+
+def write(path, content, executable=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    if executable:
+        path.chmod(0o700)
+
+
+def checked_json(cmd, env, timeout=15):
+    p = subprocess.run(
+        [*cmd, "--json"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+    try:
+        payload = json.loads(p.stdout)
+    except ValueError as exc:
+        raise RuntimeError(f"{cmd[0]}: no JSON response (exit {p.returncode})") from exc
+    if p.returncode or payload.get("status") != "ok":
+        err = payload.get("error", {})
+        raise RuntimeError(f"{cmd[0]}: {err.get('message', err.get('code', 'failed'))}")
+    return payload
+
+
+def prepare(run, home, model, slimemold, nonce, parent):
+    work, claude = home / "work", home / "claude"
+    if not claude.is_dir():
+        raise ValueError(f"expected an onboarded smoke CLAUDE_CONFIG_DIR at {claude}")
+    if not work.is_dir() or any(work.iterdir()):
+        raise ValueError(f"expected an existing, empty smoke workspace at {work}")
+    config = run / "config"
+    smoke = config / "enki-smoke"
+    runtime = run / "runtime"
+    runtime.mkdir()
+    for binary in ("bellhop", "callboard", "claude", "tmux", "sops"):
+        program(binary)
+    hls = run / "bin/hls"
+    xdg = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
+    restore = [f"export {k}={shlex.quote(parent[k])}" for k in xdg if parent.get(k)]
+    write(
+        hls,
+        "\n".join(
+            [
+                "#!/bin/sh",
+                "unset " + " ".join(xdg),
+                "unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN",
+                *restore,
+                f'exec {shlex.quote(program("hooklinesinker"))} "$@"',
+                "",
+            ]
+        ),
+        True,
+    )
+    hooks = {
+        event: [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "timeout": 5,
+                        "command": f"{shlex.quote(str(hls))} ingest --agent claude --event {event}",
+                    }
+                ]
+            }
+        ]
+        for event in ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")
+    }
+    write(smoke / "hooks.json", json.dumps({"hooks": hooks}))
+    write(
+        smoke / "hello.json",
+        json.dumps(
+            {
+                "mcpServers": {
+                    "smoke": {
+                        "command": sys.executable,
+                        "args": ["-I", "-S", str(HERE / "hello.py"), nonce],
+                    }
+                }
+            }
+        ),
+    )
+    keyed = [
+        HERE.parents[1] / "bin/sops-exec",
+        "/usr/bin/env",
+        sys.executable,
+        "-I",
+        "-S",
+        HERE / "fleet-claude",
+    ]
+    write(
+        run / "bin/fleet-claude",
+        "#!/bin/sh\nset -eu\nexport AGENT_REQUIRE_SECRETS=1\nexec "
+        + shlex.join(list(map(str, keyed)))
+        + ' "$@"\n',
+        True,
+    )
+    layers = {
+        "AGENTS.md": "This is a launch verification session.",
+        "stewards/AGENTS.md": "Only answer the fixed Callboard exchange.",
+        "stewards/enki/AGENTS.md": "Your test name is Enki.",
+    }
+    for name, content in layers.items():
+        write(run / "definitions" / name, content + "\n")
+    write(
+        run / "definitions/stewards/enki/agent.toml",
+        f'harness = "claude"\nmodel = {json.dumps(model)}\neffort = "medium"\n',
+    )
+    target = config / "bellhop/config.toml"
+    write(target, f'tmux_socket = "{run}/tmux.sock"\nruntime_dir = "{runtime}"\n')
+    paths = {
+        "agents_dir": run / "definitions",
+        "prompt_dir": run / "prompts",
+        "wrapper_dir": run / "bin",
+        "bellhop_config": target,
+        "default_cwd": work,
+    }
+    write(
+        config / "slimemold/config.toml",
+        "".join(f"{k} = {json.dumps(str(v))}\n" for k, v in paths.items())
+        + f"[homes]\nclaude = {json.dumps(str(claude))}\n",
+    )
+    keys = (
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "TERM",
+        "LANG",
+        "TMPDIR",
+        "SOPS_SECRETS",
+        "SOPS_AGE_KEY_FILE",
+        "PI_SESSION_ID",
+        "CLAUDE_CODE_SESSION_ID",
+        "CODEX_THREAD_ID",
+    )
+    env = {k: parent[k] for k in keys if k in parent}
+    env.update(
+        XDG_CONFIG_HOME=str(config),
+        XDG_DATA_HOME=str(run / "data"),
+        XDG_STATE_HOME=str(run / "state"),
+        BELLHOP_RUNTIME_DIR=str(runtime),
+        BELLHOP_HOOKLINESINKER=str(hls),
+    )
+    subprocess.run([slimemold, "sync"], env=env, check=True, timeout=15)
+    entry = tomllib.loads(target.read_text())["agents"]["enki"]
+    expected = (
+        "\n\n".join(f"# {name}\n\n{content}" for name, content in layers.items()) + "\n"
+    )
+    if Path(entry["command"][3]).read_text() != expected:
+        raise ValueError("sync did not assemble all three prompt layers in order")
+    return env
+
+
+def until(label, query, seconds=40):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if value := query():
+            return value
+        time.sleep(0.4)
+    raise TimeoutError(f"timed out waiting for {label}")
+
+
+def reply_id(messages, parent, body):
+    replies = [m for m in messages if m["parent_id"] == parent]
+    if not replies:
+        return None
+    if len(replies) != 1 or replies[0]["sender"] != AGENT or replies[0]["body"] != body:
+        raise ValueError(
+            "expected exactly one fixed reply from the test agent to the challenge ID"
+        )
+    return replies[0]["id"]
+
+
+def cleanup(socket):
+    tmux = ["tmux", "-S", str(socket)]
+
+    def alive():
+        p = subprocess.run(
+            [*tmux, "has-session", "-t", "=enki"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if p.returncode and not any(
+            s in p.stderr.lower()
+            for s in (
+                "no server running",
+                "no such file",
+                "can't find session",
+                "no sessions",
+            )
+        ):
+            raise RuntimeError(f"could not verify tmux teardown: {p.stderr.strip()}")
+        return p.returncode == 0
+
+    if alive():
+        subprocess.run([*tmux, "kill-session", "-t", "=enki"], check=True, timeout=5)
+    until("private tmux session to stop", lambda: not alive(), 5)
+
+
+def exchange(run, env, nonce, human):
+    def bh(*args, **kwargs):
+        return checked_json(["bellhop", *args], env, **kwargs)
+
+    if human and not sys.stdin.isatty():
+        raise ValueError("--human requires a terminal")
+    if human:
+        p = subprocess.run(
+            ["bellhop", "whoami", "--json"],
+            check=False,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        error = json.loads(p.stdout).get("error", {})
+        if not (
+            p.returncode
+            and error.get("code") == "caller_unknown"
+            and error.get("message")
+            == "the caller is not inside a session hooklinesinker knows"
+        ):
+            raise ValueError("--human is only for a person outside an agent session")
+    checked_json(["callboard", "join", OPERATOR, *(["--human"] if human else [])], env)
+
+    def cb(*args):
+        return checked_json(
+            ["callboard", *(["--as", OPERATOR] if human else []), *args],
+            env,
+            timeout=25,
+        )
+
+    sid = None
+    try:
+        bh(
+            "launch",
+            "enki",
+            "--prompt",
+            FIRST,
+            "--cause",
+            "fixed Callboard round trip",
+            timeout=105,
+        )
+        session = next(
+            (
+                s
+                for s in bh("sessions")["sessions"]
+                if s["agent"] == "enki" and s["reachable"]
+            ),
+            None,
+        )
+        if not session:
+            raise ValueError("bellhop did not list a reachable Enki")
+        sid = session["session_id"]
+        print(f"Enki live: {sid} ({session['route']})", flush=True)
+        until(
+            "Enki to join Callboard",
+            lambda: any(
+                p["handle"] == AGENT and p["route"] in ("enki", sid)
+                for p in cb("who")["participants"]
+            ),
+        )
+        parent = cb("dm", AGENT, challenge(nonce))["message"]["id"]
+        print(f"Callboard challenge: {parent}", flush=True)
+
+        def history():
+            return cb("history", "@" + AGENT)["messages"]
+
+        until(
+            "a reply to the challenge",
+            lambda: reply_id(history(), parent, answer(nonce)),
+        )
+    finally:
+        signal.alarm(0)
+        cleanup(run / "tmux.sock")
+    until(
+        "Enki to leave bellhop sessions",
+        lambda: not any(s["session_id"] == sid for s in bh("sessions")["sessions"]),
+        8,
+    )
+    reply = reply_id(history(), parent, answer(nonce))
+    receipts = cb("receipts", parent)["receipts"]
+    if not reply or not any(
+        r["recipient"] == AGENT
+        and r["ping_state"] in ("confirmed", "read")
+        and r["bellhop_id"]
+        for r in receipts
+    ):
+        raise ValueError("no confirmed delivery and matching reply after teardown")
+    return {
+        "session_id": sid,
+        "challenge_id": parent,
+        "reply_id": reply,
+        "reply": answer(nonce),
+        "stopped": True,
+    }
+
+
+def interrupt(signum, frame):
+    raise InterruptedError(f"test interrupted (signal {signum})")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Verify one Enki Callboard exchange in a private bellhop/tmux session."
+    )
+    parser.add_argument(
+        "--smoke-home",
+        type=Path,
+        default=Path.home() / "fleet/smoke/enki",
+        help="parent of the dedicated claude/ and empty work/ directories",
+    )
+    parser.add_argument(
+        "--slimemold",
+        default="slimemold",
+        help="slimemold executable (default: from PATH)",
+    )
+    parser.add_argument("--model", default="claude-fable-5-2")
+    parser.add_argument(
+        "--human",
+        action="store_true",
+        help="run from a person's terminal instead of an agent session",
+    )
+    args = parser.parse_args()
+    slimemold = program(args.slimemold)
+    os.umask(0o077)
+    run = Path(tempfile.mkdtemp(dir="/tmp", prefix="enki-smoke-"))
+    print(f"Private run directory: {run}", flush=True)
+    for sig in (signal.SIGTERM, signal.SIGALRM):
+        signal.signal(sig, interrupt)
+    signal.alarm(180)
+    try:
+        nonce = secrets.token_hex(8)
+        env = prepare(
+            run,
+            args.smoke_home.expanduser().resolve(),
+            args.model,
+            slimemold,
+            nonce,
+            os.environ,
+        )
+        result = exchange(run, env, nonce, args.human)
+        write(run / "result.json", json.dumps(result, indent=2) + "\n")
+        print(
+            f"PASS: {result['reply_id']} answered {result['challenge_id']} exactly once. Enki stopped."
+        )
+    finally:
+        signal.alarm(0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Enki smoke: {exc}")
