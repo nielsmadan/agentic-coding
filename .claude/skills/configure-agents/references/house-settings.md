@@ -72,5 +72,5 @@ Devin (1b1d519, fdb2cb9, 5bfae48) and Cursor (09dc19b, bfb3608, 7fd7e24, bd1f62a
 - `loadout.toml`, `loadout/settings/<agent>.json` (+ generated `.owned`), `loadout/hooks/<agent>.json`
 - `loadout/juggler/hooks/hooklinesinker-<agent>.json` (and `studio-agents.toml` if the fleet runs it)
 - `bin/agent-sandbox-status` and its test, when the hook needs a different output format
-- `loadout/skills/check-agent-logs/scripts/search_agent_logs.py` and its test; `skill-usage` tests; `bin/term-peek` `AGENTS`
+- `skill-usage` (`agent_stores.py`, `skill_usage.py` and their tests); `bin/term-peek` `AGENTS`; session search through slimetrail needs the harness supported upstream
 - `AGENTS.md` structure and sandbox sections

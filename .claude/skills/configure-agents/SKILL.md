@@ -130,9 +130,11 @@ effort, context bar, then quota. Choose by what the harness offers:
 
 ### Step 8: Integrations
 
-Teach the repo's tools about the new harness: session search in
-`loadout/skills/check-agent-logs/scripts/search_agent_logs.py`, `skill-usage`,
-and `AGENTS` in `bin/term-peek`. Update `AGENTS.md`'s structure and sandbox
+Teach the repo's tools about the new harness: `skill-usage`
+(`scripts/agent_stores.py` and the detectors in `skill_usage.py`) and `AGENTS` in
+`bin/term-peek`. Session search and `time-reconstruct` go through the `slimetrail`
+CLI, so a harness it does not read yet needs support added in the slimetrail repo
+(its `add-harness` skill covers that); ask the user before starting on it. Update `AGENTS.md`'s structure and sandbox
 sections. List anything you skip, with the reason.
 
 ### Step 9: Verify and report

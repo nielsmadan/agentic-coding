@@ -16,15 +16,11 @@ from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
 REPO = Path(__file__).resolve().parents[4]
-_SEARCH_PATH = REPO / "loadout/skills/check-agent-logs/scripts/search_agent_logs.py"
-_SPEC = importlib.util.spec_from_file_location("search_agent_logs", _SEARCH_PATH)
-sal = importlib.util.module_from_spec(_SPEC)
+_SPEC = importlib.util.spec_from_file_location("agent_stores", Path(__file__).with_name("agent_stores.py"))
+stores = importlib.util.module_from_spec(_SPEC)
 # dataclasses resolves string annotations through sys.modules during exec.
-sys.modules["search_agent_logs"] = sal
-# A .pyc beside the loadout source trips the publish scan for personal strings.
-_WROTE_BYTECODE, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-_SPEC.loader.exec_module(sal)
-sys.dont_write_bytecode = _WROTE_BYTECODE
+sys.modules["agent_stores"] = stores
+_SPEC.loader.exec_module(stores)
 
 AGENTS = ("claude", "codex", "devin", "droid", "opencode", "pi")
 USER, MODEL = "user", "model"
@@ -123,10 +119,10 @@ def pi_skills(record: dict) -> list[tuple[str, str]]:
 
 def devin_skills(message: dict) -> list[tuple[str, str]]:
     if message.get("role") == "user":
-        typed = sal.devin_typed_prompt(message)
+        typed = stores.devin_typed_prompt(message)
         command = SLASH_COMMAND.match(typed)
-        expanded = command and sal.flatten_content(message.get("content")) != typed
-        human = sal.devin_source(message) == "user"
+        expanded = command and stores.flatten_content(message.get("content")) != typed
+        human = stores.devin_source(message) == "user"
         return [(skill_name(command.group(1)), USER)] if expanded and human else []
     calls = message.get("tool_calls") if message.get("role") == "assistant" else None
     return [(skill_name(str(c["arguments"]["skill"])), MODEL) for c in calls or []
@@ -177,17 +173,17 @@ DETECTORS = {"claude": claude_skills, "codex": codex_skills, "droid": droid_skil
 def jsonl_events(agent: str, path: Path, options) -> list[Event]:
     session, cwd = path.stem, None
     events: list[Event] = []
-    for record in sal.jsonl_records(path):
+    for record in stores.jsonl_records(path):
         header = JSONL_HEADERS.get(agent, lambda r: None)(record)
         if header:
             session, cwd = header.session or session, header.cwd
-            if not sal.cwd_in_scope(cwd, options):
+            if not stores.cwd_in_scope(cwd, options):
                 return []
         if agent == "claude":
             cwd = cwd or record.get("cwd")
         events.extend(Event(agent, session, cwd, record.get("timestamp"), skill, trigger)
                       for skill, trigger in DETECTORS[agent](record))
-    if agent == "claude" and not sal.cwd_in_scope(cwd, options):
+    if agent == "claude" and not stores.cwd_in_scope(cwd, options):
         return []
     return dedupe_reads(events)
 
@@ -195,24 +191,24 @@ def jsonl_events(agent: str, path: Path, options) -> list[Event]:
 def jsonl_paths(agent: str, roots, options) -> Iterator[Path]:
     if agent == "claude":
         for root in (roots.claude_projects, roots.claude_archive):
-            yield from sal.claude_candidate_paths(root, options)
+            yield from stores.claude_candidate_paths(root, options)
         return
     root = {"codex": roots.codex_sessions, "droid": roots.droid_sessions,
             "pi": roots.pi_sessions}[agent]
     if root.is_dir():
-        yield from (p for p in root.rglob("*.jsonl") if sal.recent_enough(p, options.cutoff))
+        yield from (p for p in root.rglob("*.jsonl") if stores.recent_enough(p, options.cutoff))
 
 
 def opencode_events(roots, options) -> list[Event]:
     if not roots.opencode_db.is_file():
         return []
-    connection = sal.open_opencode(roots.opencode_db)
+    connection = stores.open_readonly(roots.opencode_db)
     try:
         sessions = {
             row["id"]: row["directory"]
             for row in connection.execute("SELECT id, directory, time_updated FROM session")
             if (options.cutoff is None or row["time_updated"] / 1000 >= options.cutoff)
-            and sal.cwd_in_scope(row["directory"], options)
+            and stores.cwd_in_scope(row["directory"], options)
         }
         events = []
         for row in connection.execute(
@@ -227,7 +223,7 @@ def opencode_events(roots, options) -> list[Event]:
             except json.JSONDecodeError:
                 continue
             events.extend(Event("opencode", row["sid"], sessions[row["sid"]],
-                                sal.iso_from_millis(row["created"]), skill, trigger)
+                                stores.iso_from_millis(row["created"]), skill, trigger)
                           for skill, trigger in opencode_skills(part))
         return events
     finally:
@@ -237,15 +233,15 @@ def opencode_events(roots, options) -> list[Event]:
 def devin_events(roots, options) -> list[Event]:
     if not roots.devin_db.is_file():
         return []
-    connection = sal.open_devin(roots.devin_db)
+    connection = stores.open_readonly(roots.devin_db)
     try:
         events = []
-        for row in sal.devin_session_rows(connection, options.cutoff):
+        for row in stores.devin_session_rows(connection, options.cutoff):
             session, cwd = str(row["id"]), row["working_directory"]
-            if not sal.cwd_in_scope(cwd, options):
+            if not stores.cwd_in_scope(cwd, options):
                 continue
-            messages = sal.devin_messages(connection, session, row["main_chain_id"])
-            events.extend(Event("devin", session, cwd, sal.devin_timestamp(message, fallback),
+            messages = stores.devin_messages(connection, session, row["main_chain_id"])
+            events.extend(Event("devin", session, cwd, stores.devin_timestamp(message, fallback),
                                 skill, trigger)
                           for message, fallback in messages
                           for skill, trigger in devin_skills(message))
@@ -356,12 +352,11 @@ def main(argv: list[str] | None = None, roots=None, now: float | None = None) ->
     args = build_parser().parse_args(argv)
     agents = [a for a in AGENTS if getattr(args, a)] or list(AGENTS)
     now = time.time() if now is None else now
-    options = sal.SearchOptions(
+    options = stores.Scope(
         cwd=os.getcwd(), scope=args.scope, app=args.app,
         cutoff=now - args.days * 86400 if args.days else None,
-        context=0, max_snippets=0,
     )
-    events, missing = collect(agents, roots or sal.Roots.from_environment(), options)
+    events, missing = collect(agents, roots or stores.Roots.from_environment(), options)
     skipped = set() if args.include_automation else {
         (e.agent, e.session) for e in events if is_automation(e.cwd)}
     events = [e for e in events if (e.agent, e.session) not in skipped]

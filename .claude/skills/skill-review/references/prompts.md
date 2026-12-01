@@ -12,7 +12,7 @@ Its edit history (newest first):
 {git_log}
 
 For each session below, read the transcript with
-  python3 {repo}/loadout/skills/check-agent-logs/scripts/search_agent_logs.py --read {ref}
+  slimetrail read {ref}
 (add --offset N to continue a truncated read; use --mode log only if the
 answer is in tool output). Sessions: {refs}
 

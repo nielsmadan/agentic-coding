@@ -6,8 +6,8 @@ description: Report which skills are used, how often, and by which agent (Claude
 # Skill Usage
 
 Count skill invocations across every agent's session logs and report usage per skill,
-per agent, and who triggered it. The script reuses `check-agent-logs`' log locations
-and project scoping, but reads each record's structure instead of matching text, so a
+per agent, and who triggered it. The script reads each agent's raw session store
+(`scripts/agent_stores.py`) and each record's structure instead of matching text, so a
 skill merely *mentioned* (a file listing, an edit to `loadout/skills/`) never counts.
 
 ## Instructions
@@ -57,8 +57,8 @@ python3 .claude/skills/skill-usage/scripts/skill_usage.py --skill commit --days 
 ```
 
 Lists each invocation with time, `agent:session` ref, trigger, and cwd. Pass a ref to
-`check-agent-logs` (`search_agent_logs.py --read AGENT:SESSION_ID`) to see how the skill
-was used there.
+`slimetrail read AGENT:SESSION_ID` (see `check-agent-logs`) to see how the skill was
+used there.
 
 ### 4. Report
 

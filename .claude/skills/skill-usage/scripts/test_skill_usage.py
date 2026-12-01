@@ -167,11 +167,10 @@ class EndToEndTests(unittest.TestCase):
     def test_report_counts_claude_and_codex_and_excludes_automation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            roots = su.sal.Roots(claude_projects=root / "claude", claude_archive=root / "archive",
-                                 codex_sessions=root / "codex", cursor_projects=root / "cursor",
-                                 cursor_chats=root / "cursor-chats", devin_db=root / "devin.db",
-                                 droid_sessions=root / "droid",
-                                 opencode_db=root / "oc.db", pi_sessions=root / "pi")
+            roots = su.stores.Roots(claude_projects=root / "claude", claude_archive=root / "archive",
+                                    codex_sessions=root / "codex", devin_db=root / "devin.db",
+                                    droid_sessions=root / "droid",
+                                    opencode_db=root / "oc.db", pi_sessions=root / "pi")
             proj = roots.claude_projects / "-p"
             proj.mkdir(parents=True)
             (proj / "s1.jsonl").write_text(json.dumps(claude_meta(f"{HOME}/.claude/skills/commit")) + "\n")
@@ -197,11 +196,10 @@ class EndToEndTests(unittest.TestCase):
     def test_report_counts_devin_kept_chains_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            roots = su.sal.Roots(claude_projects=root / "claude", claude_archive=root / "archive",
-                                 codex_sessions=root / "codex", cursor_projects=root / "cursor",
-                                 cursor_chats=root / "cursor-chats", devin_db=root / "devin.db",
-                                 droid_sessions=root / "droid", opencode_db=root / "oc.db",
-                                 pi_sessions=root / "pi")
+            roots = su.stores.Roots(claude_projects=root / "claude", claude_archive=root / "archive",
+                                    codex_sessions=root / "codex", devin_db=root / "devin.db",
+                                    droid_sessions=root / "droid", opencode_db=root / "oc.db",
+                                    pi_sessions=root / "pi")
             make_devin_db(roots.devin_db, f"{HOME}/proj")
 
             out = io.StringIO()
