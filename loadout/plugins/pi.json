@@ -12,6 +12,9 @@
     },
     "mouthfeel": {
       "source": "dev-packages/mouthfeel"
+    },
+    "pi-compact-tools": {
+      "source": "npm:pi-compact-tools@0.18.0"
     }
   }
 }
