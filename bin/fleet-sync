@@ -32,3 +32,5 @@ esac
 env "${FLEET_ENV[@]}" XDG_CONFIG_HOME="$FLEET_HOME/config" \
   "$AC_ROOT/sync.sh" --profile studio-agents
 "$AC_ROOT/bin/fleet-codex-trust" "$FLEET_HOME/codex/config.toml" "$(dirname "$FLEET_HOME")/repos"
+# bellhop delivers to Pi through its extension; exporting on every sync keeps it at the deployed version.
+bellhop integration export pi --to "$FLEET_HOME/pi/agent/extensions"

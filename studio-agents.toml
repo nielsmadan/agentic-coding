@@ -19,8 +19,9 @@ extends = "studio"
 remove = ["devin", "droid", "opencode"]
 
 # A child's [[source]] list replaces the parent's, so studio.toml's sources are
-# restated before the fleet's, all but ac-juggler: Juggler shows only Niels's
-# sessions, so the fleet gets no hooklinesinker hooks or adapters.
+# restated before the fleet's. The fleet keeps ac-juggler's hooklinesinker hooks
+# and Pi adapter: bellhop reaches a session only through that store, which also
+# feeds Juggler, so fleet sessions show there too.
 [[source]]
 name = "ac"
 path = "loadout"
@@ -32,6 +33,11 @@ use = ["mcp", "skills"]
 
 [source.overrides]
 skills = ["web-fetch"]
+
+[[source]]
+name = "ac-juggler"
+path = "loadout/juggler-studio"
+use = ["hooks", "module-config"]
 
 [[source]]
 name = "ac-studio-agents"
@@ -49,14 +55,14 @@ substitute = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", "w
 
 [claude]
 settings    = ["claude", "claude-studio-agents"]
-hooks       = ["claude"]
+hooks       = ["claude", "hooklinesinker-claude"]
 permissions = []
 plugins     = ["claude", "unsandboxed", "studio", "studio-agents"]
 substitute  = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", web-fetching = "web-fetching.studio", git-policy = "unattended.studio-agents", agent-dispatch = "agent-dispatch.autonomous" }
 
 [codex]
 defaults    = ["codex", "codex-studio-agents"]
-hooks       = ["codex"]
+hooks       = ["codex", "hooklinesinker-codex"]
 permissions = []
 
 [skills.guide]
