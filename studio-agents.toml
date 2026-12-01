@@ -60,7 +60,7 @@ hooks       = ["codex"]
 permissions = []
 
 [skills.guide]
-agents = []
+harnesses = []
 
 [skills.qa-tour]
-agents = []
+harnesses = []

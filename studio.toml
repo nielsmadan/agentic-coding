@@ -72,8 +72,8 @@ preserve = ["extensionChangelogVersions", "deviceId", "defaultProvider", "defaul
 plugins = ["pi", "unsandboxed"]
 
 [skills.nono-sandbox]
-agents = []
+harnesses = []
 
 # The notes vault stays off the Studio, so there is nothing for it to search.
 [skills.check-notes]
-agents = []
+harnesses = []
