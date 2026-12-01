@@ -28,6 +28,7 @@ droid under the caller's profile and droid reads and writes all over that tree; 
 `auth.v2.loginkeychain`, droid's stored login, is denied.
 `~/.cursor` is there read+write for the same cross-agent reason, minus `~/.cursor/extensions`: that directory belongs to the Cursor IDE, which runs its extensions unsandboxed, and the CLI never reads it.
 Every agent also gets read+write on `~/.local/state/bellhop` and `~/.local/share/callboard` and read on their `~/.config` directories, so sandboxed sessions can message each other through callboard and run `bellhop codex`; that lets any of them put text into any session bellhop reaches and read every stored message.
+`~/.local/share/slimetrail` is read+write and `~/.config/slimetrail` read for every agent, so `slimetrail` searches and refreshes its shared session index from inside the sandbox; any agent can therefore rewrite or delete that index, including results the user's own unsandboxed searches return.
 The per-agent files hold only what one agent needs:
 
 | profile | extra grant | why |

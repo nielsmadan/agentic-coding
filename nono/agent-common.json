@@ -60,6 +60,7 @@
       "$HOME/.local/state/loadout/stealth-locks",
       "$HOME/.local/state/bellhop",
       "$HOME/.local/share/callboard",
+      "$HOME/.local/share/slimetrail",
       "$HOME/.local/state/watchman",
       "$HOME/.factory",
       "$HOME/.cursor"
@@ -70,6 +71,7 @@
       "$HOME/.opencode",
       "$HOME/.config/bellhop",
       "$HOME/.config/callboard",
+      "$HOME/.config/slimetrail",
       "$HOME/Library/Developer/Xcode",
       "$HOME/Library/Application Support/CleanShot/media",
       "$HOME/Library/Fonts",
