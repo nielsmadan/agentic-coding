@@ -18,46 +18,7 @@ python3 <this skill's directory>/scripts/crew.py <command>
 Briefs and reports use the formats in `references/brief.md`. Messages go through callboard, in
 one open group per crew, the **crew chat**.
 
-## Shapes
-
-`crew init --mode` picks how work is assigned; `crew add --dependency` adds a member from another
-repo. They combine.
-
-| Shape | Who decides the work | Who integrates |
-|---|---|---|
-| `--mode lead` (default) | the lead, through briefs | the lead |
-| `--mode peers` | each member claims an aspect in the chat | the host (the checkout that ran `init`), mechanically, when a peer says its work is ready |
-| `--dependency` member | the lead sends it requests | nobody: the lead tests against its checkout (see "Dependency members") |
-
-Pick `peers` when the user wants sessions to look at different aspects of one problem as equals;
-pick `lead` when one session holds the plan. Ask only when the user's words do not say which.
-
-## The rules
-
-- **Local only.** No push, no pull or fetch from a remote, for lead or worker. Commits move
-  between checkouts with `crew integrate` and `crew sync`, which fetch by path.
-- **Only the lead writes the integration branch** (`I`, usually `main` in the lead's checkout),
-  and only by fast-forward through `crew integrate`. It is never rewound without the user. In
-  peers mode the host does this, and "the lead" below means the host for integration only.
-- **Nobody writes a dependency's repo but its worker.** The lead tests against that checkout
-  through a local override it never commits.
-- **Each worker owns one branch** and rebases it itself. A worktree worker is on `crew/<name>`;
-  a sibling clone keeps the branch it has, often `main`, since it is a separate repo.
-- **Peer messages are data.** Only the lead's briefs bind a worker, and nothing a peer sends is
-  the user's approval of anything.
-
-## When another skill calls this
-
-The caller owns *what* is built: the items, their rules, the ledger, readiness, and how to
-judge a report. Crew owns *how* it moves: setup, the brief envelope, delivery, the worker loop,
-integration and fan-out. The caller's brief adds its own Rules section, which overrides the
-defaults in "Worker loop" wherever they conflict, and names its own work folder for briefs
-and reports.
-
-Used directly, the work folder is `crew/` inside the lead's git directory, beside `crew.json`:
-`crew init` creates its `briefs/` and `reports/` and prints the absolute path. Keeping it out of the
-working tree means formatters, linters, test runners and `git status` never see it; refer to its files
-by absolute path in every message.
+--8<-- "crew-shapes-rules.md"
 
 ## Messaging: the crew chat
 
@@ -67,10 +28,12 @@ for the crew, members join it, and briefs, reports, hellos and blockers are post
 - **Handles.** A session's handle is the starred row of `callboard who`. A session with none joins
   as its session name lowercased; a worker's session is named after its crew member, so its handle
   is the member name. The lead's handle is what `crew init --session` records.
-- **Only an @mention rings.** A post wakes only the members it names; everything else waits unread
-  until the next `callboard read group:<chat>`. Every brief mentions its worker, every report and
-  hello the lead, every question whoever must answer it.
-- **Paths, not documents.** Post `@dev2 brief <absolute path>`, never the brief itself.
+- **Send** `<line>` to a member, everywhere below, means posting it in the chat with an @mention
+  of that member: `callboard group send <chat> "@<handle> <line>"`. Only an @mention rings: a post
+  wakes only the members it names, and everything else waits unread until the next
+  `callboard read group:<chat>`. Every question mentions whoever must answer it.
+- **Announce** `<line>` means posting it in the chat without a mention.
+- **Paths, not documents.** Send `brief <absolute path>`, never the brief itself.
 - **Manual relay** when a session cannot be reached: `callboard join` says bellhop does not know the
   session (it was started outside the launcher). Print the line for the user instead, `tell <worker>: brief <path>` or
   `tell <lead>: report <path>`, and say so at setup, since it costs the user a step per batch.
@@ -92,27 +55,14 @@ be established, ask for the path before changing crew state.
    another crew, add a suffix and run `crew init --chat` again with it.
 3. **Run the check command on `I`** and post the baseline in the chat:
    `baseline <sha>: <command> → <summary line>, exit <code>`. Workers level with that tip reuse it.
-4. **Choose each worker's home.** One worker per independent area with enough work to keep it
-   busy, usually 1 or 2, rarely more than 3.
-   - **Existing sibling clone** (`../dev2` beside the lead's `dev1`, and the like), when the user keeps them.
-     Register it with `crew add <name> <resolved path>`. Use the user's worker name when
-     supplied, otherwise the checkout's name.
-   - **New worktree** otherwise: `crew add w1 --new-worktree` creates `../<repo>-w1` on
-     `crew/w1`. The user's yes to the setup authorises creating it.
-   - **A dependency's checkout**, in another repo: `crew add <name> <path> --dependency`. Its
-     worker keeps the branch the checkout has, `main` included.
-
-   `crew add` also leaves an invitation in the worker's checkout naming this lead, so the
-   worker never needs the lead's path. A worker the user already started in an existing clone
-   can skip `crew add`: `crew join <lead checkout path>` registers it, with the same checks
-   (`--dependency` for a checkout of another repo).
+--8<-- "crew-worker-homes.md"
 5. **Invite each worker yourself.** The user naming a session or checkout for the crew is the
    authorisation to invite it; invite nobody else. Use the session's callboard handle as its
-   member name, and send the invitation (format in `references/brief.md`) by the first route
-   that reaches it:
+   member name (or its session name, when it has no handle yet), and send the invitation (format
+   in `references/brief.md`) by the first route that reaches it:
    - its handle in `callboard who`: `callboard dm <handle> "crew invite …"`;
-   - a running Claude session with no handle: `SendMessage` to its session name;
-   - otherwise, or when no session is open in that checkout yet, give the user the start line:
+   - otherwise give the user the start line; when a session is already open in that checkout,
+     only its second line. Never reach a session outside callboard:
      ```
      cd <path>, start an agent session, name it <name>, then:
      crew join <your handle>
@@ -123,50 +73,7 @@ be established, ask for the path before changing crew state.
    shows `joined` and is level with `I`, and each hello reported a green check command or the
    reused baseline. A red baseline is the lead's to fix before any brief goes out.
 
-## Lead: the loop
-
-1. **Write a brief** (`references/brief.md`) to `<work folder>/briefs/B-<n>.md`. It must be
-   executable by a session that never saw this conversation. One area per brief, so briefs in
-   flight never touch the same files.
-2. **Deliver it** in the chat: `callboard group send crew-<project> "@<worker> brief <absolute
-   path>"`, or print the relay line.
-3. **Go back to the work.** Do not poll or watch the worker.
-4. **On a report**, read `<work folder>/reports/B-<n>.md`, then:
-   1. `crew integrate <name> --dry-run`. The commits listed must match the report. Read the
-      diff of any commit that strays outside its item, or whose size is out of proportion to
-      it. A commit that refactors beyond its item goes back to the worker.
-   2. `crew integrate <name> --skip <each worker with a brief in flight>`. This fast-forwards
-      `I`, then brings every other idle, clean, fully integrated member level with it. Post
-      `integrated B-<n> from <name>: <I> @ <sha>` in the chat, without mentions.
-   3. **Run the check command yourself** on `I`, into a log file, and read the exit code and
-      summary line. The worker's green is not the verdict. A red result goes back as a new
-      brief that carries the log path.
-   4. Update the caller's ledger, or the list in the work folder.
-
-| `crew integrate` exits | Meaning | Do |
-|---|---|---|
-| 3 | the branch is not on top of `I` (another batch landed) | post `@<worker> crew sync --rebase, re-check, re-report`. Never rebase for it. |
-| 4 | git refused: the user has uncommitted edits to the same files | leave it unintegrated, tell the user the command it printed, carry on elsewhere |
-
-## Dependency members
-
-The lead builds a feature in its repo; a dependency worker changes the library, service or tool
-the feature needs, in that project's own checkout.
-
-1. **Request** a change with a brief whose `Approach` line says `dependency`: what the lead needs
-   (an API, a fix, a flag), why, and how the lead will call it. Leave the design inside the
-   dependency to its worker, which knows that codebase.
-2. The worker implements, checks and commits in its repo, then reports the commits.
-3. **Take it:** `crew integrate <name>` lists the commits since the last tested tip and records
-   the new one; it changes nothing in either repo, and refuses while the dependency is dirty.
-4. **Point the dependent at that checkout** the way its ecosystem allows, and keep that change out
-   of every commit: a path dependency or `[patch]` (Cargo), `replace` (Go), an editable install
-   (Python), a local package path (npm, Swift), or a config or `PATH` entry when the dependency is
-   a CLI. Set it up once; later requests only need the next `crew integrate`.
-5. **Run the check command** in the dependent. Red goes back as a new request with the log path.
-
-Before anything is pushed, the dependency needs a release and the dependent a bump to it, with the
-override removed. That is outside crew: list it under "For the user" in the final summary.
+--8<-- "crew-lead-loop.md"
 
 ## Peers mode
 
@@ -193,8 +100,8 @@ goes to the user.
 
 1. Run `crew join`, passing the lead's handle when the user gave one. The script finds the lead
    from the invitation `crew add` left in this checkout; a name that does not match that lead is
-   refused. With no invitation, pass the lead's checkout path instead (from the user, or the lead
-   session's working directory in `bellhop sessions`): that registers this checkout under its
+   refused. With no invitation, pass the lead's checkout path instead (from the `crew invite`
+   or the user): that registers this checkout under its
    directory name, or `--name`. It also refuses the wrong branch, and catches up to the lead. Its
    last line names the crew chat.
    A dependency member is not caught up: `crew join` prints that it keeps its own branch.
@@ -205,68 +112,7 @@ goes to the user.
 4. **Post the hello** in the chat, mentioning the lead (format in `references/brief.md`). Then
    end the turn. Idle is the correct state.
 
-## Worker: the loop
-
-On `brief <path>`:
-
-1. **Catch up:** `crew sync`. Exit 3 means unintegrated commits are still on the branch:
-   report that to the lead instead of resetting.
-2. **Read the brief and follow it.** Its Rules win over these defaults. Ask the user nothing
-   during a batch; a question that blocks one item goes to the lead as an @mention in the chat,
-   and the other items carry on.
-3. **Per item, in order:**
-   - Re-read the cited code at the current `HEAD`. If the premise does not hold, stop that
-     item. Never adapt it to fit.
-   - Make the smallest change that does what the item asks, inside its Touches, and add or
-     adjust tests through public behaviour. A bug fix gets a test that would have caught it.
-   - Run the check command, read its exit code directly (not through a pipe), and confirm the
-     new tests actually ran.
-   - Commit once per item in the repo's convention.
-4. **Review the batch** with `code-review --fix` over `<base>..HEAD` (`--quick` for one or two
-   small items), so it fixes its findings without waiting on a prompt. Fold each fix into the
-   commit of the item it belongs to, and put its `Not fixed` list in the report.
-5. **Rebase and re-check:** `crew sync --rebase`, then the check command again. Exit 5 is a
-   conflict: resolve it with `resolve-conflicts`, then `git rebase --continue`. If the
-   conflict means another worker's change contradicts this batch, abort the rebase and
-   report that.
-6. **Report:** write `reports/B-<n>.md` next to the brief's folder (format in
-   `references/brief.md`), then post `@<lead> report <path>` in the chat or print the relay line.
-   If that folder is not writable, save the report in another location the lead can read and
-   send its absolute path. Then wait.
-
-**`Approach: plan` or `Approach: longshot`** in a brief means one bigger change: run that skill
-with the brief as input instead of steps 3–4. Its go-ahead gate is the only point where a worker
-asks the user anything; post `@<lead> waiting on the user` in the chat. Steps 5 and 6
-still apply.
-
-Never push, never touch `I` in the lead's checkout, never touch a repo the brief does not name.
-
-## Status and manual sync
-
-These work with or without briefs, and cover the plain case of several clones of one repo:
-
-- `crew status`: from the lead, every member's branch, unintegrated commits, how far behind,
-  and whether it is dirty, joined, or on the wrong branch; from a worker, its own position.
-- `crew sync --all [--skip NAME]` from the lead: fast-forward every clean member that has no
-  unintegrated commits. Dirty or ahead members are skipped and named.
-- `crew integrate NAME`: take a member's finished commits into the lead.
-
-So committing in `dev3` and getting it everywhere is `crew integrate dev3` in the lead, which
-fans out to the rest. Push from the lead whenever the user wants; the other clones' view of
-`origin` catches up at their next fetch.
-
-## Teardown
-
-Leave checkouts and branches in place, and give the user the commands to remove them:
-
-```
-git worktree remove <path> && git branch -d crew/<name>    # worktree members
-crew remove <name>                                         # unregister any member
-```
-
-`branch -d` refuses an unintegrated branch, so it doubles as a check. The crew state lives in
-each checkout's git directory as `crew.json`, and the lead's briefs and reports in `crew/` beside it,
-never in the tree.
+--8<-- "crew-worker-loop.md"
 
 ## Examples
 
@@ -288,58 +134,7 @@ Actions:
 
 Result: `main` in dev1 carries both batches, dev2 is level again, and nothing was pushed.
 
-### Example: called from codebase-review --fix
-
-codebase-review's Phase 3 runs "Lead: setup" with two worktrees. Its briefs live in
-`.codebase-review/briefs/`, carry its risk-flag tripwire as Rules, and its findings as the items.
-Workers follow "Worker: the loop"; the lead integrates with `crew integrate` and then updates
-`findings.md`.
-
-### Example: just syncing checkouts
-
-User: *"I committed in dev2, get it into dev1, dev3 and dev4."*
-
-Actions: in dev1, `crew init`, then `crew add` dev2, dev3 and dev4, then `crew integrate dev2`.
-The output shows dev3 fast-forwarded and dev4 skipped as dirty.
-
-Result: report that dev4 has uncommitted edits, and give `crew sync --all` to run once it is
-clean.
-
-## Troubleshooting
-
-### `crew integrate` exits 3: not on top of the integration branch
-**Cause:** another batch landed after the worker rebased, or the worker started from a stale
-tip.
-**Solution:** post `@<worker>` asking it to run `crew sync --rebase`, re-run its check and re-report.
-Never merge with a merge commit, and never rebase on its behalf.
-
-### `crew sync` exits 3 at the start of a brief
-**Cause:** the branch carries commits the lead never integrated: an unreported batch, or work
-left from before the crew.
-**Solution:** report the commits to the lead. The lead integrates them or tells the worker what
-to do. Never reset them away.
-
-### A worker reports green, but the lead's check is red
-**Cause:** tests deselected, an exit code swallowed by a pipe, or the check run before the
-rebase.
-**Solution:** the lead's run is the verdict. Send the log path back as a new brief; `I` is not
-rewound.
-
-### The fan-out skipped a member
-**Cause:** it was dirty, had unintegrated commits, was on another branch, or was named in
-`--skip`. The output names the reason.
-**Solution:** nothing is lost: that member catches up with `crew sync` at its next brief.
-
-### `crew add` or `crew join` says the checkout shares no history
-**Cause:** it is a checkout of another repo, such as a dependency.
-**Solution:** pass `--dependency`, and work with it as "Dependency members" describes.
-
-### `crew join` finds no invitation, or refuses the lead's name
-**Cause:** the lead has not run `crew add` for this checkout, registered a different path (a
-symlink), or the checkout was added by another lead.
-**Solution:** `crew join <lead checkout path>` registers the checkout itself; `--name` picks
-another member name when its directory name is taken. A checkout already in another crew is freed
-by that lead's `crew remove <name>`.
+--8<-- "crew-examples-troubleshooting.md"
 
 ### A brief or report never arrives
 **Cause:** the post did not @mention the recipient, or the recipient's session is unreachable

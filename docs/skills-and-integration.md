@@ -162,11 +162,17 @@ Three pieces here use it:
   each callboard release, and only once that release is installed, or agents learn a command
   the binary lacks. It renders to Claude, Codex and Pi only, the harnesses bellhop reaches, and
   is private in `publish/skills.toml`.
-- The `callboard` instruction fragment (Claude, Codex and Pi lists in `loadout.toml`) says to
-  message agents through callboard and never through `bellhop send`, to join when the first task
+- The `callboard` instruction fragment (Claude, Codex and Pi lists in `loadout.toml`) sets the
+  rule that all agent-to-agent communication goes through callboard (never `bellhop send`,
+  Codex's `send_message_to_thread` or Claude's `SendMessage`), says to join when the first task
   starts, names the standing sessions and what to contact each for, and describes project
   channels.
 - `crew` runs its traffic in an open `crew-<project>` group; `crew init --chat` records the name.
+  The published crew is `publish/overrides/crew/`, which uses each harness's own session
+  messaging (`SendMessage`, Codex threads) or manual relay instead. Everything but messaging,
+  setup, peers mode, joining and the formats in `references/brief.md` comes from
+  `loadout/partials/crew-*.md`, so edit those once for both. The override's `scripts/` are copies
+  of the local ones; `publish/test_sync.py` fails until they match again.
 
 A project channel exists only when someone creates it, so `~/wrksp/all` and `_scratch` never get
 one. Create it as a human member, which keeps the group alive after every agent's session ends:

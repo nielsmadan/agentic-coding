@@ -1515,6 +1515,15 @@ class RealTreeTest(unittest.TestCase):
     def test_check_flags_compose(self):
         self.assertEqual(sync.main(["--check-manifest", "--check-sources"]), 0)
 
+    def test_public_crew_ships_the_local_scripts(self):
+        root = Path(__file__).resolve().parent.parent
+        for script in ("crew.py", "test_crew.py"):
+            with self.subTest(script=script):
+                self.assertEqual(
+                    (root / "publish/overrides/crew/scripts" / script).read_bytes(),
+                    (root / "loadout/skills/crew/scripts" / script).read_bytes(),
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
