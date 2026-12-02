@@ -39,8 +39,8 @@ local = ["time-reconstruct"]
     "review-typescript", "codebase-review-typescript",
 ]
 "Planning & research" = [
-    "blind-spots", "brainstorm", "code-guide", "evaluate-tech", "ideation", "longshot",
-    "plan", "release-review", "research-general", "research-tech",
+    "blind-spots", "brainstorm", "chipshot", "code-guide", "evaluate-tech", "ideation", "longshot",
+    "release-review", "research-general", "research-tech",
     "review-plan", "review-product",
 ]
 "Testing & debugging" = [

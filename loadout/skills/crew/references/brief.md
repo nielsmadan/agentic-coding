@@ -17,7 +17,7 @@ Worker: <name> · Checkout: <absolute path> · Branch: <branch>
 Chat: group:<chat> (or manual relay) · Lead: @<lead handle> · Worker: @<worker handle>
 Base: <I> must contain <sha>. Run `crew sync` first.
 Check command: <cmd> · Commit convention: <the repo's, e.g. feat/fix/chore, no scopes, no body>
-Approach: <per-item loop | plan | longshot | dependency>
+Approach: <per-item loop | chipshot | longshot | dependency>
 Report: <work folder>/reports/B-<n>.md, then post `@<lead handle> report <that path>` in the chat
 
 ## Rules

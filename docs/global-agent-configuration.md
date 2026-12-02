@@ -47,7 +47,7 @@ harnesses, but through Pi's own mechanisms rather than the generated permission/
   test later versions before changing the pin. Language-server binaries must be installed on
   PATH separately. `loadout/module-config/pi/supi/config.json` disables the automatic repository
   overview. Project-specific server overrides belong in `.pi/supi/config.json` in trusted projects.
-- **Planning** — use `/skill:plan` for our plan/approval/implementation workflow. The plan-mode
+- **Planning** — use `/skill:chipshot` for our plan/approval/implementation workflow. The plan-mode
   extension is not loaded, so planning relies on the skill's instructions rather than tool restrictions.
 - **Model picker** — `loadout/settings/pi.json` sets `enabledModels`, a glob allowlist
   (`provider/id`, minimatch, same format as Pi's `--models` flag) that scopes the `/model` default
