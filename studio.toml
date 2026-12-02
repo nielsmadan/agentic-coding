@@ -68,7 +68,7 @@ substitute = { secrets = "secrets.studio", sandbox = "sandbox.studio", web-fetch
 
 [pi]
 settings = "pi"
-preserve = ["extensionChangelogVersions", "deviceId", "defaultProvider", "defaultModel", "defaultThinkingLevel"]
+preserve = ["extensionChangelogVersions", "deviceId", "defaultProvider", "defaultModel", "defaultThinkingLevel", "hideThinkingBlock"]
 plugins = ["pi", "unsandboxed"]
 
 [skills.nono-sandbox]
