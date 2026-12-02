@@ -56,8 +56,19 @@ def checked_json(cmd, env, timeout=15):
     return payload
 
 
-def prepare(run, home, model, slimemold, nonce, parent):
-    work, claude = home / "work", home / "claude"
+def keyed_claude():
+    return [
+        str(HERE.parents[1] / "bin/sops-exec"),
+        "/usr/bin/env",
+        sys.executable,
+        "-I",
+        "-S",
+        str(HERE / "fleet-claude"),
+    ]
+
+
+def prepare(run, home, model, slimemold, nonce, parent, fleet_home=None):
+    work, claude = home / "work", fleet_home or home / "claude"
     if not claude.is_dir():
         raise ValueError(f"expected an onboarded smoke CLAUDE_CONFIG_DIR at {claude}")
     if not work.is_dir() or any(work.iterdir()):
@@ -99,28 +110,50 @@ def prepare(run, home, model, slimemold, nonce, parent):
         ]
         for event in ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")
     }
-    write(smoke / "hooks.json", json.dumps({"hooks": hooks}))
-    write(
-        smoke / "hello.json",
-        json.dumps(
-            {
-                "mcpServers": {
-                    "smoke": {
-                        "command": sys.executable,
-                        "args": ["-I", "-S", str(HERE / "hello.py"), nonce],
-                    }
+    services = {
+        "smoke": {
+            "command": sys.executable,
+            "args": ["-I", "-S", str(HERE / "hello.py"), nonce],
+        }
+    }
+    if fleet_home:
+        native = json.loads((claude / "settings.json").read_text(encoding="utf-8"))
+        if native.get("permissions", {}).get("defaultMode") != "bypassPermissions":
+            raise ValueError(
+                "the supplied Claude home does not have the expected fleet permission mode"
+            )
+        if not any(
+            "hooklinesinker ingest" in h.get("command", "")
+            for g in native.get("hooks", {}).get("SessionStart", [])
+            for h in g.get("hooks", [])
+        ):
+            raise ValueError(
+                "no native hooklinesinker SessionStart hook in the fleet home"
+            )
+        services["bellhop"] = {"command": program("bellhop"), "args": ["_relay"]}
+        private = {
+            "XDG_CONFIG_HOME": str(config),
+            "XDG_DATA_HOME": str(run / "data"),
+            "XDG_STATE_HOME": str(run / "state"),
+            "BELLHOP_RUNTIME_DIR": str(runtime),
+            "BELLHOP_HOOKLINESINKER": str(hls),
+        }
+        services = {
+            name: {**server, "env": private} for name, server in services.items()
+        }
+        write(
+            smoke / "fleet.json",
+            json.dumps(
+                {
+                    "home": str(claude),
+                    "xdg": {k: parent[k] for k in xdg if parent.get(k)},
                 }
-            }
-        ),
-    )
-    keyed = [
-        HERE.parents[1] / "bin/sops-exec",
-        "/usr/bin/env",
-        sys.executable,
-        "-I",
-        "-S",
-        HERE / "fleet-claude",
-    ]
+            ),
+        )
+    else:
+        write(smoke / "hooks.json", json.dumps({"hooks": hooks}))
+    write(smoke / "hello.json", json.dumps({"mcpServers": services}))
+    keyed = keyed_claude()
     write(
         run / "bin/fleet-claude",
         "#!/bin/sh\nset -eu\nexport AGENT_REQUIRE_SECRETS=1\nexec "
@@ -353,11 +386,43 @@ def main():
     )
     parser.add_argument("--model", default="claude-fable-5-2")
     parser.add_argument(
+        "--fleet-home",
+        type=Path,
+        help="use this rendered Claude home's own hooks and permission mode for the fixed exchange",
+    )
+    parser.add_argument(
         "--human",
         action="store_true",
         help="run from a person's terminal instead of an agent session",
     )
+    parser.add_argument(
+        "--onboard",
+        action="store_true",
+        help="open only the fleet first-run UI in a person's terminal",
+    )
     args = parser.parse_args()
+    if args.onboard:
+        if not (
+            sys.stdin.isatty()
+            and sys.stdout.isatty()
+            and args.fleet_home
+            and args.fleet_home.is_dir()
+        ):
+            raise ValueError("--onboard needs a terminal and --fleet-home DIR")
+        work = args.smoke_home.expanduser().resolve() / "work"
+        if not work.is_dir() or any(work.iterdir()):
+            raise ValueError(f"expected an empty smoke workspace at {work}")
+        os.chdir(work)
+        argv = [*keyed_claude(), "--onboard"]
+        os.execve(
+            argv[0],
+            argv,
+            {
+                **os.environ,
+                "CLAUDE_CONFIG_DIR": str(args.fleet_home.resolve()),
+                "AGENT_REQUIRE_SECRETS": "1",
+            },
+        )
     slimemold = program(args.slimemold)
     os.umask(0o077)
     run = Path(tempfile.mkdtemp(dir="/tmp", prefix="enki-smoke-"))
@@ -374,6 +439,7 @@ def main():
             slimemold,
             nonce,
             os.environ,
+            args.fleet_home.expanduser().resolve() if args.fleet_home else None,
         )
         result = exchange(run, env, nonce, args.human)
         write(run / "result.json", json.dumps(result, indent=2) + "\n")

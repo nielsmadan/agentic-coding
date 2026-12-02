@@ -50,27 +50,28 @@ def command(harness, model, effort, prompt, tail, home, config):
             "mcpServers": {"bellhop": {"command": "bellhop", "args": ["_relay"]}}
         }:
             raise ValueError("unexpected bellhop relay configuration")
-        if not config.is_absolute() or not all(
-            (config / f).is_file() for f in ("hooks.json", "hello.json")
+        fleet = (config / "fleet.json").is_file()
+        if (
+            not config.is_absolute()
+            or not (config / "hello.json").is_file()
+            or not (fleet or (config / "hooks.json").is_file())
         ):
             raise ValueError(
                 "missing Enki test configuration; start the round trip with fleet/smoke/enki"
             )
         if any(Path.cwd().iterdir()):
             raise ValueError("Claude needs an empty smoke workspace")
-        tail = [*tail[:4], str(config / "hello.json"), *tail[4:]]
+        tail = [*tail[: 3 if fleet else 4], str(config / "hello.json"), *tail[4:]]
         flags = [
-            "--permission-mode",
-            "manual",
+            *([] if fleet else ["--permission-mode", "manual"]),
             "--setting-sources",
-            "local",
+            "user" if fleet else "local",
             "--strict-mcp-config",
             "--disable-slash-commands",
             "--tools",
             "",
             "--allowedTools=mcp__smoke__ready,mcp__smoke__hello",
-            "--settings",
-            str(config / "hooks.json"),
+            *([] if fleet else ["--settings", str(config / "hooks.json")]),
             "--model",
             model,
             "--effort",
@@ -144,7 +145,8 @@ def command(harness, model, effort, prompt, tail, home, config):
 
 def main(args, env):
     harness = Path(args[0]).name.removeprefix("fleet-")
-    if harness not in HOMES or len(args) < 4:
+    onboarding = harness == "claude" and args[1:] == ["--onboard"]
+    if harness not in HOMES or (not onboarding and len(args) < 4):
         raise ValueError(
             "usage: fleet-{claude,codex,pi} MODEL EFFORT PROMPT_FILE [bellhop arguments]"
         )
@@ -153,11 +155,36 @@ def main(args, env):
     if not home.is_absolute() or not home.is_dir():
         raise ValueError(f"{key} must name an existing absolute smoke-home directory")
     config = Path(env.get("XDG_CONFIG_HOME", "")) / "enki-smoke"
-    argv = command(harness, args[1], args[2], Path(args[3]), args[4:], home, config)
+    if onboarding:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()) or any(
+            Path.cwd().iterdir()
+        ):
+            raise ValueError(
+                "onboarding requires an interactive terminal and an empty workspace"
+            )
+        argv = [
+            "claude",
+            "--setting-sources",
+            "user",
+            "--strict-mcp-config",
+            "--disable-slash-commands",
+            "--tools",
+            "",
+        ]
+    else:
+        argv = command(harness, args[1], args[2], Path(args[3]), args[4:], home, config)
     child_env = {
         k: v for k, v in env.items() if k in PROCESS_KEYS or k.startswith("LC_")
     }
     if harness == "claude":
+        if not onboarding and (config / "fleet.json").is_file():
+            spec = json.loads((config / "fleet.json").read_text(encoding="utf-8"))
+            if spec["home"] != str(home):
+                raise ValueError("fleet home changed since sync")
+            for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
+                child_env.pop(name, None)
+                if name in spec["xdg"]:
+                    child_env[name] = spec["xdg"][name]
         for provider_key in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"):
             if env.get(provider_key):
                 child_env[provider_key] = env[provider_key]

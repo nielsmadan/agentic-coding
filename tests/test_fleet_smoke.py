@@ -116,6 +116,39 @@ print(json.dumps({"argv": sys.argv[1:], "pid": os.getpid(), "keys": sorted(k for
         )
         self.assertEqual(result["keys"], ["ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"])
 
+    def test_claude_fleet_home_supplies_its_own_hooks_and_permission_mode(self):
+        (self.assets / "fleet.json").write_text(
+            json.dumps({"home": str(self.home), "xdg": {}})
+        )
+        (self.assets / "hooks.json").unlink()
+        tail = ["--session-id", SESSION, "--mcp-config", str(self.relay), "--", MESSAGE]
+        result = self.capture("claude", *tail)
+        self.assertEqual(
+            result["argv"],
+            [
+                "--setting-sources",
+                "user",
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+                "--tools",
+                "",
+                "--allowedTools=mcp__smoke__ready,mcp__smoke__hello",
+                "--model",
+                "provider/model",
+                "--effort",
+                "high",
+                "--append-system-prompt-file",
+                str(self.prompt),
+                "--session-id",
+                SESSION,
+                "--mcp-config",
+                str(self.assets / "hello.json"),
+                "--",
+                MESSAGE,
+            ],
+        )
+        self.assertEqual(result["keys"], ["ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"])
+
     def test_claude_rejects_additional_servers_in_the_relay_file(self):
         self.relay.write_text(
             json.dumps({"mcpServers": {"unrelated": {"command": "other-program"}}})
