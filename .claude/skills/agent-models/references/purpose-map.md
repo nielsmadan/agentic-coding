@@ -76,5 +76,5 @@ the public skill carries its own ids.
 ### 7. Page and file extraction
 
 `jina-fetch` and `distill` → `DEFAULT_MODEL` / `FALLBACK_MODEL` in `bin/extraction.py`;
-the pi dev-phase classifier → `MODELS` in `mods/dev-phase/pi/extension.ts`. Note when
+the pi workbench checklist classifier → `MODELS` in `mods/workbench/pi/checklist.ts`. Note when
 the two disagree.

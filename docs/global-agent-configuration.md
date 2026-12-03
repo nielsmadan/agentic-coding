@@ -56,17 +56,17 @@ harnesses, but through Pi's own mechanisms rather than the generated permission/
   the `agent-models` skill rewrites it. **Do not** edit `~/.pi/agent/models-store.json` — that is a
   fetched catalog cache Pi overwrites on `pi update`.
 
-- **dev-phase** — the `dev-phase` mod's pi extension (`mods/dev-phase/pi/`, loaded through the
+- **workbench** — the `workbench` mod's pi extension (`mods/workbench/pi/`, loaded through the
   `extensions` key in `loadout/settings/pi.json`; see the Mods paragraph in
   [skills-and-integration.md](skills-and-integration.md)) draws the `cr` / `fm` / `qa` / `qt`
-  checklist above the editor, pins the latest user prompt's first line in fullscreen, and names the
-  session after the feature unless you named it. It runs in the terminal UI only, so subagents
+  checklist and the session's callboard handle and channel above the editor, pins the latest user
+  prompt's first line in fullscreen, and names the session after the feature unless you named it. It runs in the terminal UI only, so subagents
   and `-p` runs neither draw nor classify. Classification
   sends a digest of the last 40 transcript rows, with secrets in shell commands masked, edited
   file paths shortened to `~` and `!!` commands left out, to the OpenRouter models
   `bin/extraction.py` pins. Without OpenRouter credentials, skills still tick their checks but
-  nothing names the session or unsets a check. `PI_DEV_PHASE_DEBUG=1` logs failures to
-  `dev-phase.log` in the agent dir.
+  nothing names the session or unsets a check. `PI_WORKBENCH_DEBUG=1` logs failures to
+  `workbench.log` in the agent dir.
 
 **`~/.pi/agent/settings.json` is generated, not symlinked** — that changed when pi settings moved
 into loadout. Pi still writes `lastChangelogVersion` and any `/settings` / `/model` change back into

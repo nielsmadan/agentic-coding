@@ -44,7 +44,7 @@ describe('skillEffect', () => {
   })
 
   test('planning skills dirty the turn without a check, under a plugin prefix too', () => {
-    expect(skillEffect('plan')).toEqual({ check: undefined, isDirtying: true })
+    expect(skillEffect('chipshot')).toEqual({ check: undefined, isDirtying: true })
     expect(skillEffect('superpowers:brainstorming')).toEqual({ check: undefined, isDirtying: true })
   })
 

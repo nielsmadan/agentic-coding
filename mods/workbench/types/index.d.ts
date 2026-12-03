@@ -10,6 +10,12 @@ export type DevState = { checks: DevChecks; topic: DevTopic | null; note?: DevNo
 
 declare module 'claude-code' {
   interface PluginState {
-    'dev-phase': DevState & { preview: string }
+    workbench: {
+      checks: DevChecks
+      topic: DevTopic | null
+      note: DevNote | null
+      preview: string
+      callboard: string
+    }
   }
 }

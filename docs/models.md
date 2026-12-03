@@ -12,7 +12,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | Claude Max subscription | Claude Code login | `claude`, its tiers, `advisor-claude`, `cmdgen-claude` |
 | Claude API credit from the Max plan | `ANTHROPIC_COUNT_TOKENS_KEY`, mapped to `ANTHROPIC_API_KEY` inside pi only | `picc` |
 | ChatGPT subscription | Codex login, pi's `openai` login, Devin's ChatGPT connection | `codex`, its tiers, `pix`, `advisor-codex`, `cmdgen-codex`, the GPT lead in `devinx` when ChatGPT billing is enabled |
-| OpenRouter balance | `OPENROUTER_API_KEY` | pi's OpenRouter extras, OpenCode, `clor`, `ocs`, `advisor-opencode`, `cmdgen-opencode`, `jina-fetch`, `distill`, dev-phase on pi |
+| OpenRouter balance | `OPENROUTER_API_KEY` | pi's OpenRouter extras, OpenCode, `clor`, `ocs`, `advisor-opencode`, `cmdgen-opencode`, `jina-fetch`, `distill`, the workbench checklist on pi |
 | Factory | `FACTORY_API_KEY` | `droid`, `advisor-droid` |
 | Cursor subscription | Cursor login | `cursor-agent` / `agent` |
 | Vercel Token Pass ($150/month, featured open-weight models only) | `AI_GATEWAY_API_KEY` (Token Pass–restricted) | plain `pi`, `advisor-pi` |
@@ -54,5 +54,5 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `cxcli` | ChatGPT subscription | GPT-5.6 Luna (low) | `pratfall/config.toml` |
 | `occli` | OpenRouter | GPT-6 Luna | `pratfall/config.toml` |
 | `jina-fetch`, `distill` | the GX10's vLLM, then OpenRouter | Qwen3.8-Flash-Next on the GX10 (`GX10_BASE_URL`, `GX10_API_KEY`) for public pages up to 85K chars and for all private input; otherwise DeepSeek V4.1 Flash 1017, fallback Gemini 3.1 Flash Lite. `distill` input is private unless `--public` | `bin/extraction.py` |
-| dev-phase classifier, pi | OpenRouter | same pair as extraction | `mods/dev-phase/pi/extension.ts` |
-| dev-phase classifier, Claude Code | the session's own account | a fork of the session; `haiku` (low) for transcript-log classification | `mods/dev-phase/hooks/register.tsx` |
+| workbench checklist classifier, pi | OpenRouter | same pair as extraction | `mods/workbench/pi/checklist.ts` |
+| workbench checklist classifier, Claude Code | the session's own account | a fork of the session; `haiku` (low) for transcript-log classification | `mods/workbench/hooks/checklist.tsx` |

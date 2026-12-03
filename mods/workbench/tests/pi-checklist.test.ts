@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { IDLE_MS, UNCHECKED } from '../core/checklist'
-import { createDevPhase } from '../pi/extension'
-import type { Deps, Pi, PiContext } from '../pi/extension'
+import { createChecklist } from '../pi/checklist'
+import type { Deps, Pi, PiContext } from '../pi/checklist'
 import type { BandTheme } from '../pi/band'
 import type { PiEntry } from '../pi/transcript'
 
@@ -21,7 +21,7 @@ type World = {
 const COMMIT_SKILL = '/u/.pi/agent/skills/commit/SKILL.md'
 const REVIEW_SKILL = '/u/.pi/agent/skills/code-review/SKILL.md'
 const QA_SKILL = '/u/.pi/agent/skills/qa/SKILL.md'
-const PLAN_SKILL = '/u/.pi/agent/skills/plan/SKILL.md'
+const PLAN_SKILL = '/u/.pi/agent/skills/chipshot/SKILL.md'
 
 const said = (text: string): Reply => ({ stopReason: 'stop', content: [{ type: 'text', text }] })
 const failed: Reply = { stopReason: 'error', content: [], errorMessage: 'overloaded' }
@@ -118,10 +118,10 @@ function session(world: World = {}) {
       { name: 'skill:commit', source: 'skill', sourceInfo: { path: COMMIT_SKILL } },
       { name: 'skill:code-review', source: 'skill', sourceInfo: { path: REVIEW_SKILL } },
       { name: 'skill:qa', source: 'skill', sourceInfo: { path: QA_SKILL } },
-      { name: 'skill:plan', source: 'skill', sourceInfo: { path: PLAN_SKILL } },
+      { name: 'skill:chipshot', source: 'skill', sourceInfo: { path: PLAN_SKILL } },
     ],
   }
-  createDevPhase(deps)(pi)
+  createChecklist(deps)(pi)
 
   const emit = async (event: string, payload: object = {}): Promise<void> => {
     await handlers.get(event)?.(payload as never, ctx)
@@ -216,7 +216,7 @@ describe('skills', () => {
     const s = session()
     await s.start()
     expect(s.band()).toBe(CROSSED)
-    expect(s.widgets).toEqual(['dev-phase'])
+    expect(s.widgets).toEqual(['workbench-checklist'])
     await s.advance(IDLE_MS)
     expect(s.prompts).toEqual([])
   })
@@ -572,7 +572,7 @@ describe('model replies', () => {
     await s.run(() => s.tool('edit', { path: '/u/w/b.ts' }))
     await s.advance(IDLE_MS)
     expect(s.notices).toEqual([
-      'dev-phase: no credentials for openrouter/deepseek/deepseek-v4.1-flash-1017; feature names and check resets are off',
+      'workbench: no credentials for openrouter/deepseek/deepseek-v4.1-flash-1017; feature names and check resets are off',
     ])
   })
 })

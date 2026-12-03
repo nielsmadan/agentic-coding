@@ -4,7 +4,7 @@
     "+codemode"
   ],
   "extensions": [
-    "mods/dev-phase/pi/index.ts"
+    "mods/workbench/pi/index.ts"
   ],
   "enabledModels": [
     "openai/gpt-6.2-astra",

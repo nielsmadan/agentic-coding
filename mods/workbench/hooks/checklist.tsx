@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { Args, On } from 'claude-code'
 
 import type { DevCheck, DevChecks, DevNote, DevState, DevTopic } from '../types'
 import {
@@ -8,7 +8,6 @@ import {
   asTopic,
   awaitsAddressing,
   bareName,
-  checkItems,
   checksKey,
   digest,
   digestPrompt,
@@ -18,8 +17,6 @@ import {
   MAX_TOKENS,
   MODEL_TIMEOUT_MS,
   noteKey,
-  noteSpace,
-  noteText,
   recordBefore,
   restoreChecks,
   retitle,
@@ -33,14 +30,14 @@ import {
   withCheck,
   withoutNoted,
 } from '../core/checklist'
-import { promptPreview } from '../core/prompt-preview'
+import { debug } from './state'
+import type { Dollar } from './state'
 
-type Dollar = EngineInterface
 type Ask = { sessionId: string; generation: number; serial: number; held: readonly DevCheck[] }
 type TurnContext = DevState & { answer: string }
 type Pending = { ask: Ask; turn: TurnContext }
 type Outcome = 'settled' | 'retry'
-type Tracker = {
+export type Tracker = {
   isDirty: boolean
   isForking: boolean
   queued: Pending | undefined
@@ -51,16 +48,11 @@ type Tracker = {
   turnChecks: Map<DevCheck, boolean>
 }
 
-const checksAtom = atom({ plugin: 'dev-phase', key: 'checks' } as const, UNCHECKED)
-const topicAtom = atom({ plugin: 'dev-phase', key: 'topic' } as const, null)
-const noteAtom = atom({ plugin: 'dev-phase', key: 'note' } as const, null)
-const previewAtom = atom({ plugin: 'dev-phase', key: 'preview' } as const, '')
+const checksAtom = atom({ plugin: 'workbench', key: 'checks' } as const, UNCHECKED)
+const topicAtom = atom({ plugin: 'workbench', key: 'topic' } as const, null)
+const noteAtom = atom({ plugin: 'workbench', key: 'note' } as const, null)
 
 const KEPT_SESSIONS = 300
-
-function debug($: Dollar, text: string): void {
-  $.ui.log(`dev-phase: ${text}`, { to: 'debug' })
-}
 
 async function isCurrentSession($: Dollar, sessionId: string): Promise<boolean> {
   return (await $.session.id()) === sessionId
@@ -216,43 +208,25 @@ function resetTurn(tracker: Tracker): void {
   tracker.turnChecks = new Map()
 }
 
-async function restorePreview($: Dollar): Promise<void> {
-  const prompt = (await $.session.messages()).findLast(
-    message => message.role === 'user' && !message.toolResults?.length && message.text.trim() !== '',
-  )
-  await update($, previewAtom, () => promptPreview(prompt?.text ?? ''))
-}
-
 function skillCount(tracker: Tracker, skill: string): number {
   return tracker.subagentSkills.get(bareName(skill)) ?? 0
 }
 
-export const register: Register = on => {
-  const tracker: Tracker = {
-    isDirty: false,
-    isForking: false,
-    queued: undefined,
-    generation: 0,
-    serial: 0,
-    subagentSkills: new Map(),
-    classifiedFromLog: undefined,
-    turnChecks: new Map(),
-  }
+export const newTracker = (): Tracker => ({
+  isDirty: false,
+  isForking: false,
+  queued: undefined,
+  generation: 0,
+  serial: 0,
+  subagentSkills: new Map(),
+  classifiedFromLog: undefined,
+  turnChecks: new Map(),
+})
 
+export function registerChecklist(on: On, tracker: Tracker): void {
   on('turn.start', async ($, e, next) => {
     tracker.serial += 1
     return next(e)
-  })
-
-  on('session.append', { door: 'prompt' }, async ($, e, next) => {
-    const result = await next(e)
-    if (e.agentId !== undefined || (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge')) return result
-    const message = result.message
-    if (message?.role !== 'user' || message.isMeta) return result
-    const firstText = message.content.find(block => block.type === 'text' && typeof block.text === 'string')
-    const preview = promptPreview(typeof firstText?.text === 'string' ? firstText.text : '')
-    await update($, previewAtom, () => preview)
-    return result
   })
 
   on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
@@ -287,34 +261,6 @@ export const register: Register = on => {
     return ran
   })
 
-  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const ran = await next(e)
-    if (isCheckpoint(e.command)) markDirty(tracker)
-    return ran
-  })
-
-  on('turn.complete', async ($, e, next) => {
-    const done = await next(e)
-    if (e.agentId !== undefined) return done
-    const ran = tracker.turnChecks
-    tracker.turnChecks = new Map()
-    const sessionId = await $.session.id()
-    const checks = await read($, checksAtom)
-    if (e.reason !== 'answer') {
-      const restored = restoreChecks(checks, ran)
-      if (!sameChecks(restored, checks)) await saveChecks($, sessionId, restored)
-      return done
-    }
-    if (!tracker.isDirty && !awaitsAddressing(checks)) return done
-    tracker.isDirty = false
-    const pending: Pending = {
-      ask: { sessionId, generation: tracker.generation, serial: tracker.serial, held: [...ran.keys()] },
-      turn: { checks, topic: await read($, topicAtom), answer: e.answer },
-    }
-    $.clock.after(IDLE_MS, () => runClassification($, tracker, pending))
-    return done
-  })
-
   on('classic.UserPromptSubmit', async ($, e, next) => {
     const result = await next(e)
     if (result.sessionTitle !== undefined) return result
@@ -325,78 +271,71 @@ export const register: Register = on => {
     await saveTopic($, e.session_id, { ...topic, titled: title })
     return { ...result, sessionTitle: title }
   })
+}
 
-  on('session.start', async ($, e, next) => {
-    const sessionId = await $.session.id()
-    const hasHistory = (await $.session.turns()) > 0
-    if (hasHistory) await restorePreview($)
-    await hydrate($, tracker, sessionId, hasHistory)
-    await prune($, sessionId)
-    return next(e)
-  })
+export function onBash(tracker: Tracker, command: string): void {
+  if (isCheckpoint(command)) markDirty(tracker)
+}
 
-  on('classic.SessionStart', async ($, e, next) => {
-    switch (e.source) {
-      case 'clear':
-        resetTurn(tracker)
-        await update($, checksAtom, () => UNCHECKED)
-        await update($, topicAtom, () => null)
-        await update($, noteAtom, () => null)
-        await update($, previewAtom, () => '')
-        break
-      case 'resume':
-        resetTurn(tracker)
-        await restorePreview($)
+export async function onTurnComplete($: Dollar, tracker: Tracker, e: Args<'turn.complete'>): Promise<void> {
+  if (e.agentId !== undefined) return
+  const ran = tracker.turnChecks
+  tracker.turnChecks = new Map()
+  const sessionId = await $.session.id()
+  const checks = await read($, checksAtom)
+  if (e.reason !== 'answer') {
+    const restored = restoreChecks(checks, ran)
+    if (!sameChecks(restored, checks)) await saveChecks($, sessionId, restored)
+    return
+  }
+  if (!tracker.isDirty && !awaitsAddressing(checks)) return
+  tracker.isDirty = false
+  const pending: Pending = {
+    ask: { sessionId, generation: tracker.generation, serial: tracker.serial, held: [...ran.keys()] },
+    turn: { checks, topic: await read($, topicAtom), answer: e.answer },
+  }
+  $.clock.after(IDLE_MS, () => runClassification($, tracker, pending))
+}
+
+export async function onSessionStart($: Dollar, tracker: Tracker): Promise<void> {
+  const sessionId = await $.session.id()
+  const hasHistory = (await $.session.turns()) > 0
+  await hydrate($, tracker, sessionId, hasHistory)
+  await prune($, sessionId)
+}
+
+export async function onClassicSessionStart($: Dollar, tracker: Tracker, e: Args<'classic.SessionStart'>): Promise<void> {
+  switch (e.source) {
+    case 'clear':
+      resetTurn(tracker)
+      await update($, checksAtom, () => UNCHECKED)
+      await update($, topicAtom, () => null)
+      await update($, noteAtom, () => null)
+      break
+    case 'resume':
+      resetTurn(tracker)
+      await hydrate($, tracker, e.session_id, true)
+      break
+    case 'fork': {
+      resetTurn(tracker)
+      const inherited = await read($, checksAtom)
+      const inheritedTopic = await read($, topicAtom)
+      if (inheritedTopic === null && sameChecks(inherited, UNCHECKED)) {
         await hydrate($, tracker, e.session_id, true)
         break
-      case 'fork': {
-        resetTurn(tracker)
-        await restorePreview($)
-        const inherited = await read($, checksAtom)
-        const inheritedTopic = await read($, topicAtom)
-        if (inheritedTopic === null && sameChecks(inherited, UNCHECKED)) {
-          await hydrate($, tracker, e.session_id, true)
-          break
-        }
-        if (inheritedTopic !== null) {
-          await put($, topicKey(e.session_id), { name: inheritedTopic.name, at: inheritedTopic.at })
-        }
-        await put($, checksKey(e.session_id), inherited)
-        const inheritedNote = await read($, noteAtom)
-        if (inheritedNote !== null) await put($, noteKey(e.session_id), inheritedNote)
-        break
       }
-      case 'startup':
-      case 'compact':
-        break
-      default:
-        debug($, `unknown SessionStart source: ${String(e.source)}`)
+      if (inheritedTopic !== null) {
+        await put($, topicKey(e.session_id), { name: inheritedTopic.name, at: inheritedTopic.at })
+      }
+      await put($, checksKey(e.session_id), inherited)
+      const inheritedNote = await read($, noteAtom)
+      if (inheritedNote !== null) await put($, noteKey(e.session_id), inheritedNote)
+      break
     }
-    return next(e)
-  })
-
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    const note = noteText(await read($, noteAtom), noteSpace(e.props.bodyColumns))
-    const preview = e.props.view?.agentId === undefined ? await read($, previewAtom) : ''
-    return (
-      <Box width={e.props.bodyColumns} flexDirection="column">
-        {preview === '' ? null : (
-          <Text dimColor wrap="truncate-end" maxLines={1}>
-            {preview}
-          </Text>
-        )}
-        <Box gap={2}>
-          {checkItems(await read($, checksAtom)).map(({ check, label, mark, color }) => (
-            <Box key={check}>
-              <Text color={color}>{`${mark} `}</Text>
-              <Text>{label}</Text>
-            </Box>
-          ))}
-          {note === undefined ? null : <Text dimColor>{note}</Text>}
-        </Box>
-      </Box>
-    )
-  })
+    case 'startup':
+    case 'compact':
+      break
+    default:
+      debug($, `unknown SessionStart source: ${String(e.source)}`)
+  }
 }

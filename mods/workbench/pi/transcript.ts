@@ -8,6 +8,7 @@ export type PiCommand = { name: string; source: string; sourceInfo?: { path?: st
 
 export type SkillOf = (path: string) => string | undefined
 
+// Existing pi sessions keep their checklist under this key.
 export const ENTRY_TYPE = 'dev-phase'
 
 const SKILL_COMMAND = 'skill:'

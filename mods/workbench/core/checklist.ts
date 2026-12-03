@@ -27,7 +27,7 @@ export const checkItems = (checks: DevChecks): CheckItem[] =>
   }))
 
 const NEW_WORK_SKILLS = new Set([
-  'plan',
+  'chipshot',
   'longshot',
   'brainstorm',
   'brainstorming',
@@ -239,7 +239,7 @@ ${REASON_FORMAT}`
 export const forkPrompt = (
   state: DevState,
   answer: string,
-): string => `[dev-phase] A status display is asking a side question. Do not continue the work and do not call tools; just answer.
+): string => `[workbench] A status display is asking a side question. Do not continue the work and do not call tools; just answer.
 
 Which feature, bug or task is this session working on, and do its review checks still hold?
 

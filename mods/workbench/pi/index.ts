@@ -5,16 +5,19 @@ import { join } from 'node:path'
 import { isViewportTUI, truncateToWidth, VStack } from '@earendil-works/pi-tui'
 import type { Component, TUI } from '@earendil-works/pi-tui'
 
-import { createDevPhase } from './extension'
+import { createCallboard } from './callboard'
+import type { CallboardPi } from './callboard'
+import { createChecklist } from './checklist'
+import type { Pi } from './checklist'
 
-const LOG = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent'), 'dev-phase.log')
+const LOG = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent'), 'workbench.log')
 
 const debug = (text: string): void => {
-  if (process.env.PI_DEV_PHASE_DEBUG !== '1') return
-  void appendFile(LOG, `${new Date().toISOString()}  dev-phase: ${text}\n`).catch(() => undefined)
+  if (process.env.PI_WORKBENCH_DEBUG !== '1') return
+  void appendFile(LOG, `${new Date().toISOString()}  workbench: ${text}\n`).catch(() => undefined)
 }
 
-export default createDevPhase({
+const checklist = createChecklist({
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
   now: () => Date.now(),
@@ -52,3 +55,10 @@ export default createDevPhase({
   home: homedir(),
   debug,
 })
+
+const callboard = createCallboard({ truncate: (text, width) => truncateToWidth(text, width), debug })
+
+export default (pi: Pi<AbortSignal> & CallboardPi): void => {
+  checklist(pi)
+  callboard(pi)
+}

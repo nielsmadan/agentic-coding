@@ -106,7 +106,7 @@ type Reply = { kind: 'answered'; text: string } | { kind: 'failed'; reason: stri
 
 type Outcome = 'settled' | 'retry'
 
-const WIDGET = 'dev-phase'
+const WIDGET = 'workbench-checklist'
 const DIGEST_ENTRIES = 400
 
 // Same picks as bin/extraction.py; the agent-models skill updates both.
@@ -128,7 +128,7 @@ const replyText = (reply: ModelReply): string =>
     .map(block => block.text ?? '')
     .join('')
 
-export const createDevPhase =
+export const createChecklist =
   <S extends Signal>(deps: Deps<S>) =>
   (pi: Pi<S>): void => {
     const shutdown = deps.abortController()
@@ -282,7 +282,7 @@ export const createDevPhase =
           if (!hasWarned) {
             hasWarned = true
             context.ui.notify(
-              `dev-phase: no credentials for ${MODELS[0].join('/')}; feature names and check resets are off`,
+              `workbench: no credentials for ${MODELS[0].join('/')}; feature names and check resets are off`,
               'warning',
             )
           }

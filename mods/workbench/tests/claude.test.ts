@@ -7,7 +7,7 @@ import { IDLE_MS as IDLE, UNCHECKED as NONE } from '../core/checklist'
 const SURFACES = ['terminal', 'desktop'] as const
 
 const BAND = {
-  plugin: 'dev-phase',
+  plugin: 'workbench',
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
@@ -53,6 +53,8 @@ function engine(on: On, world: World = {}) {
   on('session.turns', () => ({ value: world.turns ?? 0 }))
   on('session.messages', () => ({ value: world.messages ?? [] }))
   on('ui.log', () => ({ value: undefined }))
+  on('session.root', () => ({ value: '/w' }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } as never }))
   on('model.fork', async ($, e) => ({
     value: (await (world.fork ?? (() => answered('FEATURE: none\nSTALE: none')))(e.prompt)) as never,
   }))
@@ -289,7 +291,7 @@ test('a planning skill asks the fork after its turn, which can start a new featu
   const fork = recorder([answered('FEATURE: login bug\nSTALE: code-review, qa, qa-tour')])
   const clock = engine(on, { store: { 'session:sess-1': ALL }, fork: fork.reply })
   await $.session.start(START)
-  await $.skill.prompt({ skill: 'plan', text: 'plan the login fix' })
+  await $.skill.prompt({ skill: 'chipshot', text: 'plan the login fix' })
   await $.turn.complete(TURN)
   await clock.advance(IDLE)
   expect(fork.prompts).toHaveLength(1)
