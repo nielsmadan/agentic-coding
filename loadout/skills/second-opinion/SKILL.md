@@ -1,14 +1,14 @@
 ---
 name: second-opinion
-description: Get external AI opinions on a problem or question. Use when you want diverse perspectives from the agent CLIs you are not running (Claude, Codex, Pi, OpenCode, Droid).
-compatibility: Requires pratfall (`prat`) 0.9.1 or newer on PATH plus at least one of claude, codex, pi, opencode or droid besides the one you are running as. The Pi advisor needs a Vercel AI Gateway key in `AI_GATEWAY_API_KEY`; the OpenCode advisor needs `OPENROUTER_API_KEY`.
+description: Get external AI opinions on a problem or question. Use when you want diverse perspectives from the agent CLIs you are not running (Claude, Codex, Pi, OpenCode, Droid, Devin).
+compatibility: Requires pratfall (`prat`) 0.9.1 or newer on PATH plus at least one of claude, codex, pi, opencode, droid or devin besides the one you are running as. The Pi advisor needs a Vercel AI Gateway key in `AI_GATEWAY_API_KEY`; the OpenCode advisor needs `OPENROUTER_API_KEY`.
 argument-hint: '[--quick] [--timeout=SECONDS] [--words=500] <question or context>'
 effort: high
 ---
 
 # Second Opinion Command
 
-Get input from the available independent advisors on the current problem or question. Consult the advisor CLIs you are *not* — from `claude`, `codex`, `pi`, `opencode` and `droid`, skip whichever one you are running as, and query the rest. By default, iterates if responses lack confidence.
+Get input from the available independent advisors on the current problem or question. Consult the advisor CLIs you are *not* — from `claude`, `codex`, `pi`, `opencode`, `droid` and `devin`, skip whichever one you are running as, and query the rest. By default, iterates if responses lack confidence.
 
 ## Usage
 
@@ -31,12 +31,13 @@ Get input from the available independent advisors on the current problem or ques
 ## Gotchas
 - `.second-opinion.md` is written to the project directory and is NOT gitignored by default. If cleanup is skipped (error, timeout), it can be accidentally committed.
 - The advisor CLIs must be installed. If one is missing or fails, the command continues with the others and that advisor's input is simply absent from the synthesis.
-- **The advisors are meant to read the code** — that's the point. Claude, Pi, OpenCode and Droid run with read-only tool sets, so they can read/explore the repo but cannot modify it. Codex has no read-only mode that works inside the nono sandbox, so it runs without one and nono is its boundary; the prompt still tells it not to modify files. Point them at the relevant files in the prompt; reading them stays fast (~15–25s).
-- **Every advisor runs through [pratfall](https://github.com/nielsmadan/pratfall) (`prat`).** It normalizes the prompt file, timeout and output across the five CLIs, so this skill does not repeat each one's flags. `prat` execs the real binary off PATH, so no `command` prefix is needed.
+- **The advisors are meant to read the code** — that's the point. Claude, Pi, OpenCode and Droid run with read-only tool sets, so they can read/explore the repo but cannot modify it. Codex has no read-only mode that works inside the nono sandbox, so it runs without one and nono is its boundary; Devin's profile sets none either. The prompt tells both not to modify files. Point them at the relevant files in the prompt; reading them stays fast (~15–25s).
+- **Every advisor runs through [pratfall](https://github.com/nielsmadan/pratfall) (`prat`).** It normalizes the prompt file, timeout and output across the six CLIs, so this skill does not repeat each one's flags. `prat` execs the real binary off PATH, so no `command` prefix is needed.
 - **Still close stdin with `</dev/null` on every advisor command.** prat prepends redirected stdin to the `-f` prompt, so an open-but-silent stdin makes it block *before launching the agent* — and `--timeout` does not fire there, so the call hangs until the Bash tool kills it. Measured: the same command answers in ~13s with `</dev/null` and hangs indefinitely without it.
-- **The read-only guards are not in this file.** They live in the `advisor-*` profiles in `~/.config/pratfall/config.toml` (`native_args`), because a flag the skill has to retype is a flag the skill can drop. Read that file before changing an advisor, and never invoke a bare `prat cc` / `prat cx` / `prat pi` / `prat oc` / `prat dr` here — `prat cx` in particular renders a plain `codex exec` with **no** sandbox.
+- **The read-only guards are not in this file.** They live in the `advisor-*` profiles in `~/.config/pratfall/config.toml` (`native_args`), because a flag the skill has to retype is a flag the skill can drop. Read that file before changing an advisor, and never invoke a bare `prat cc` / `prat cx` / `prat pi` / `prat oc` / `prat dr` / `prat dv` here — `prat cx` in particular renders a plain `codex exec` with **no** sandbox.
 - **If the Claude advisor reports `Not logged in · Please run /login`, prefix that one command with `sops-exec`.** `prat` execs the real binary, and Claude Code does not pass its own credential down to subprocesses, so a nested `claude` finds nothing. The other advisors inherit theirs from the session environment and need no prefix. This only bites when `/second-opinion` runs *from* a Claude Code session — where the Claude advisor is skipped anyway.
 - **The advisor's identity is the model, not the CLI.** The Pi and OpenCode profiles pin models from two different labs, so their opinions stay independent of each other.
+- **Devin needs its own install granted.** Only the `devin-local` nono profile grants Devin's binary and config, so from any other sandboxed session the advisor fails with `operation not permitted: devin`. Report it as unavailable and continue with the others.
 - **Pi** warns `Model "…" not found for provider "vercel-ai-gateway". Using custom model id.` when the model is newer than its cached catalog, then works normally — that warning is not a failure.
 - **The Pi advisor** bills through Vercel Token Pass (`vercel-ai-gateway/` models), **the OpenCode advisor** through OpenRouter (`openrouter/` models). `opencode/*` is OpenCode Zen, which is pay-as-you-go and has no payment method. The profile's `--agent plan` is not enough on its own — plan mode can still delegate, which is why the command below also sets `OPENCODE_CONFIG_CONTENT`. prat profiles have no `env` field, so it stays inline.
 - **Headless gotcha:** OpenCode evaluates each part of a compound (`;`/`&&`/`|`) bash command separately and takes the least-permitted verdict; with stdin closed there's no TTY to answer an `ask` prompt, so the whole call is auto-rejected and the run terminates before producing any prose. The classic trigger is a benign `echo ---` separator inside an otherwise-allowed read chain. The prompt template already tells the advisor to avoid chaining; if a run still dies with no output, suspect a chained command hitting an un-allowlisted token.
@@ -122,9 +123,14 @@ prat advisor-pi -f .second-opinion.md </dev/null
 OPENCODE_CONFIG_CONTENT='{"agent":{"plan":{"permission":{"task":"deny"}}}}' prat advisor-opencode -f .second-opinion.md </dev/null
 ```
 
-**Droid:** the profile pins Gemini 4 Argon at high effort and permits only file reading and search:
+**Droid:** the profile permits only file reading and search:
 ```bash
 prat advisor-droid -f .second-opinion.md </dev/null
+```
+
+**Devin:**
+```bash
+prat advisor-devin -f .second-opinion.md </dev/null
 ```
 
 Use the profiles as configured, including in `--quick` mode. Change an advisor's
@@ -227,7 +233,7 @@ change it there rather than here. A user-supplied `--timeout` is passed to prat 
 | Output files | None | rounds/, synthesis.md |
 | Purpose | Quick check | Deep analysis |
 | Speed | ~1-3 min | 5-30 min |
-| Read-only | Enforced for Claude, Pi, OpenCode, Droid; Codex by prompt, inside nono | Configurable |
+| Read-only | Enforced for Claude, Pi, OpenCode, Droid; Codex (inside nono) and Devin by prompt | Configurable |
 
 ## Examples
 

@@ -39,7 +39,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `picc` | Anthropic API credit | Sonnet 5.5 (high) | `.airc.d/pi.zsh` |
 | `opencode`, `oc` | OpenRouter | Muse Ember; GPT-6.1 Sol selectable | `loadout/settings/opencode.json` |
 | `ocs` | OpenRouter | Kimi K3.1 Pro | `.airc.d/opencode.zsh` |
-| `droid` | Factory | Gemini 4 Argon; favourites Opus 5.5, GPT-6.1 Sol | `loadout/settings/droid.json` |
+| `droid` | Factory | Gemini 4 Neon; favourites Opus 5.5, GPT-6.1 Sol | `loadout/settings/droid.json` |
 
 ## Headless calls
 
@@ -49,7 +49,8 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `advisor-codex` | ChatGPT subscription | Codex default (GPT-6.2 Sol, max) | `pratfall/config.toml` |
 | `advisor-pi` | Token Pass | Kimi K3.1 Pro (max) | `pratfall/config.toml` |
 | `advisor-opencode` | OpenRouter | Tencent HY4 (high) | `pratfall/config.toml` |
-| `advisor-droid` | Factory | Gemini 4 Argon (high) | `pratfall/config.toml` |
+| `advisor-droid` | Factory | Gemini 4 Neon (high) | `pratfall/config.toml` |
+| `advisor-devin` | Devin subscription | Muse Wonder (max), `muse-wonder-1-0-max` | `pratfall/config.toml` |
 | `ccli` | Anthropic subscription | `haiku` | `pratfall/config.toml` |
 | `cxcli` | ChatGPT subscription | GPT-5.6 Luna (low) | `pratfall/config.toml` |
 | `occli` | OpenRouter | GPT-6 Luna | `pratfall/config.toml` |

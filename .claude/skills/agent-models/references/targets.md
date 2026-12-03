@@ -86,9 +86,10 @@ Use `benchmark/bench-models.py --small` and the procedure in
 the supporting run after the user approves the extraction picks. Do not select
 these models from the coding Intelligence Index.
 
-The Droid advisor is separately pinned to `gemini-4-argon`, effort `high`, in
-`pratfall/config.toml`; the public second-opinion override repeats that binding.
-Preserve it unless the user explicitly requests a different advisor model.
+The Droid advisor is separately pinned to `gemini-4-neon`, effort `high`, and the
+Devin advisor to `muse-wonder-1-0-max` (Devin ids carry the effort), in
+`pratfall/config.toml`; the public second-opinion override repeats both bindings.
+Preserve them unless the user explicitly requests a different advisor model.
 
 ---
 

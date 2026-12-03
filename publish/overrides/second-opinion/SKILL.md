@@ -1,14 +1,14 @@
 ---
 name: second-opinion
-description: Get external AI opinions on a problem or question. Use when you want diverse perspectives from the agent CLIs you are not running (Claude, Codex, Pi, OpenCode, Droid).
-compatibility: Requires at least one of claude, codex, pi, opencode or droid on PATH besides the one you are running as. Pi and OpenCode advisors need an OpenCode Go key in `OPENCODE_API_KEY`.
+description: Get external AI opinions on a problem or question. Use when you want diverse perspectives from the agent CLIs you are not running (Claude, Codex, Pi, OpenCode, Droid, Devin).
+compatibility: Requires at least one of claude, codex, pi, opencode, droid or devin on PATH besides the one you are running as. Pi and OpenCode advisors need an OpenCode Go key in `OPENCODE_API_KEY`.
 argument-hint: '[--quick] [--timeout=300] [--words=500] <question or context>'
 effort: high
 ---
 
 # Second Opinion Command
 
-Get input from the available independent advisors on the current problem or question. Consult the advisor CLIs you are *not* — from `claude`, `codex`, `pi`, `opencode` and `droid`, skip whichever one you are running as, and query the rest. By default, iterates if responses lack confidence.
+Get input from the available independent advisors on the current problem or question. Consult the advisor CLIs you are *not* — from `claude`, `codex`, `pi`, `opencode`, `droid` and `devin`, skip whichever one you are running as, and query the rest. By default, iterates if responses lack confidence.
 
 ## Usage
 
@@ -31,9 +31,10 @@ Get input from the available independent advisors on the current problem or ques
 ## Gotchas
 - `.second-opinion.md` is written to the project directory and is NOT gitignored by default. If cleanup is skipped (error, timeout), it can be accidentally committed.
 - The advisor CLIs must be installed. If one is missing or fails, the command continues with the others and that advisor's input is simply absent from the synthesis.
-- **The advisors are meant to read the code** — that's the point. All advisors run in *read-only* mode so they can read/explore the repo but cannot modify it. Point them at the relevant files in the prompt; reading them stays fast (~15–25s). Always close stdin with `</dev/null` on advisor commands.
+- **The advisors are meant to read the code** — that's the point. All advisors except Devin run in *read-only* mode so they can read/explore the repo but cannot modify it; Devin relies on the prompt's instruction not to modify files. Point them at the relevant files in the prompt; reading them stays fast (~15–25s). Always close stdin with `</dev/null` on advisor commands.
 - **Claude** runs non-interactively in print mode (`claude -p`). Give it the read-only built-ins (`--tools "Read,Grep,Glob"`) so it can explore but not edit, and `--disable-slash-commands` so it can't recurse into skills.
 - **Codex** blocks on "Reading additional input from stdin..." unless stdin is closed (`</dev/null`), and prompts for confirmation outside a git repo unless given `--skip-git-repo-check`.
+- **Devin** needs `-p` for non-interactive mode, and `--respect-workspace-trust false` because print mode refuses a workspace that was never trusted interactively.
 - **The advisor's identity is the model, not the CLI.** Pi and OpenCode use the explicit models in the commands below, from two different labs, so their opinions stay independent of each other.
 - **Pi** needs `-p` for non-interactive mode and `--no-session` so the consultation does not land in the session list. Restrict it with `--tools read,grep,find,ls`; the allowlist excludes write and delegation tools. A model newer than Pi's cached catalog warns `Model "…" not found for provider "opencode-go". Using custom model id.` and then works normally — that warning is not a failure.
 - **OpenCode** bills through OpenCode Go — models use the `opencode-go/` prefix (`opencode/*` is OpenCode Zen, billed pay-as-you-go). Use `--agent plan` with the per-run task denial below. Plan mode alone can delegate to other agents.
@@ -125,12 +126,19 @@ command pi -p --no-session --tools read,grep,find,ls --model opencode-go/kimi-k3
 OPENCODE_CONFIG_CONTENT='{"agent":{"plan":{"permission":{"task":"deny"}}}}' command opencode run --standalone --agent plan -m 'opencode-go/hy4#high' "$(cat .second-opinion.md)" </dev/null
 ```
 
-**Droid:** Gemini 4 Argon at high effort, with file-reading and search tools only:
+**Droid:** Gemini 4 Neon at high effort, with file-reading and search tools only:
 ```bash
-command droid exec --model gemini-4-argon --reasoning-effort high --only-tools Read,Glob,Grep,LS -f .second-opinion.md </dev/null
+command droid exec --model gemini-4-neon --reasoning-effort high --only-tools Read,Glob,Grep,LS -f .second-opinion.md </dev/null
 ```
 
 Use this model and reasoning level in quick mode too. If unavailable, report Droid as unavailable and continue with the other advisors.
+
+**Devin:** Muse Wonder at max effort; Devin's model id carries the effort:
+```bash
+command devin -p --model muse-wonder-1-0-max --respect-workspace-trust false -- "$(cat .second-opinion.md)" </dev/null
+```
+
+Use this model in quick mode too. If unavailable, report Devin as unavailable and continue with the other advisors.
 
 ### Step 3: Evaluate Confidence
 
@@ -220,7 +228,7 @@ Use the `{timeout}` value (default 300s) for each advisor's Bash timeout.
 | Output files | None | rounds/, synthesis.md |
 | Purpose | Quick check | Deep analysis |
 | Speed | ~1-3 min | 5-30 min |
-| Read-only | Yes (enforced) | Configurable |
+| Read-only | Enforced for all but Devin (by prompt) | Configurable |
 
 ## Examples
 

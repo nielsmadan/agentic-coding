@@ -17,7 +17,7 @@
     "maxRows": 1
   },
   "sessionDefaultSettings": {
-    "model": "gemini-4-argon",
+    "model": "gemini-4-neon",
     "autonomyLevel": "high"
   },
   "modelFavorites": [
