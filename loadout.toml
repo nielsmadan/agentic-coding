@@ -37,7 +37,7 @@ instructions = [
 ]
 
 [codex]
-defaults = ["codex", "codex-model"]
+defaults = ["codex-model", "codex"]
 hooks = ["codex", "hooklinesinker-codex", "ringleader-codex"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
