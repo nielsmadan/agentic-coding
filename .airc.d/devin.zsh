@@ -4,4 +4,4 @@
 devin() { AGENT_HARNESS=devin _agent_sandboxed devin-local devin "$@"; }
 
 devinx() { DEVIN_MODEL=fusion-gpt-6-2-sol-max-sidekick-swe-2-1-medium devin "$@"; }
-devineon() { DEVIN_MODEL=fusion-gemini-4-neon-high-sidekick-swe-2-1-medium devin "$@"; }
+devini() { DEVIN_MODEL=fusion-gemini-4-neon-high-sidekick-swe-2-1-medium devin "$@"; }
