@@ -48,6 +48,7 @@ catalog — keep the good trigger wording in the frontmatter, not here.
 | `/review-comments` | Review comments for necessity, accuracy, duplication, clarity, and concision (--all, --staged, --changed) |
 | `/review-consistency` | Consistency review — checks that a change follows the codebase's existing patterns (naming, placement, mechanisms, sibling shape, registration), citing the precedent for each divergence (--staged, --all) |
 | `/review-correctness` | Correctness review — logic, state transitions, races, exhaustiveness, unknown external values, error handling, deadlines, cancellation, and retry safety (--staged, --all) |
+| `/review-design` | Standalone visual design and usability review for desktop, mobile, and web screens or flows (`--ui`, `--ux`) |
 | `/review-functional` | Pragmatic functional review — effects at the edges, no hidden shared state, no mutation of a caller's data, determinism (--staged, --all). Excludes currying, recursion and monads by design |
 | `/review-history` | Analyze git history and past issue logs |
 | `/review-interfaces` | Interface design review for functions, classes, components (--staged, --all) |
