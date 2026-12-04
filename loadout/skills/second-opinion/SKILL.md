@@ -31,10 +31,11 @@ Get input from the available independent advisors on the current problem or ques
 ## Gotchas
 - `.second-opinion.md` is written to the project directory and is NOT gitignored by default. If cleanup is skipped (error, timeout), it can be accidentally committed.
 - The advisor CLIs must be installed. If one is missing or fails, the command continues with the others and that advisor's input is simply absent from the synthesis.
-- **The advisors are meant to read the code** — that's the point. Claude, Pi, OpenCode and Droid run with read-only tool sets, so they can read/explore the repo but cannot modify it. Codex has no read-only mode that works inside the nono sandbox, so it runs without one and nono is its boundary; Devin's profile sets none either. The prompt tells both not to modify files. Point them at the relevant files in the prompt; reading them stays fast (~15–25s).
+- **The advisors are meant to read the code** — that's the point. Claude, Pi, OpenCode and Droid run with read-only tool sets, so they can read/explore the repo but cannot modify it. Codex has no read-only mode that works inside the nono sandbox, so nono is its boundary, and nono still lets it write the checkout: its profile appends a read-only instruction instead, which holds whatever the prompt says. Devin's profile runs it in `auto` permission mode, which rejects every edit, so a Devin that misreads the prompt as a task stalls instead of answering. Point them at the relevant files in the prompt; reading them stays fast (~15–25s).
 - **Every advisor runs through [pratfall](https://github.com/nielsmadan/pratfall) (`prat`).** It normalizes the prompt file, timeout and output across the six CLIs, so this skill does not repeat each one's flags. `prat` execs the real binary off PATH, so no `command` prefix is needed.
-- **Still close stdin with `</dev/null` on every advisor command.** prat prepends redirected stdin to the `-f` prompt, so an open-but-silent stdin makes it block *before launching the agent* — and `--timeout` does not fire there, so the call hangs until the Bash tool kills it. Measured: the same command answers in ~13s with `</dev/null` and hangs indefinitely without it.
-- **The read-only guards are not in this file.** They live in the `advisor-*` profiles in `~/.config/pratfall/config.toml` (`native_args`), because a flag the skill has to retype is a flag the skill can drop. Read that file before changing an advisor, and never invoke a bare `prat cc` / `prat cx` / `prat pi` / `prat oc` / `prat dr` / `prat dv` here — `prat cx` in particular renders a plain `codex exec` with **no** sandbox.
+- **`-f .second-opinion.md` is the whole prompt; never pass a plan, spec or diff as `-f`.** With `-f`, prat drops piped stdin entirely: a preamble piped in front of `-f docs/plans/x.md` never reaches the advisor, which then sees a bare plan, reads it as a work order, and implements it. That happened: Codex committed two tasks of a plan under review. Name the document's path inside `.second-opinion.md`, below the read-only preamble, or paste its text there.
+- **Still close stdin with `</dev/null` on every advisor command.** An open-but-silent stdin has made prat block *before launching the agent*, and `--timeout` does not fire there, so the call hangs until the Bash tool kills it. Measured: the same command answered in ~13s with `</dev/null` and hung without it.
+- **The read-only guards are not in this file.** They live in the `advisor-*` profiles in `~/.config/pratfall/config.toml` (`native_args`, and `instructions` for Codex), because a flag the skill has to retype is a flag the skill can drop. Read that file before changing an advisor, and never invoke a bare `prat cc` / `prat cx` / `prat pi` / `prat oc` / `prat dr` / `prat dv` here — `prat cx` in particular renders a plain `codex exec` with **no** sandbox.
 - **If the Claude advisor reports `Not logged in · Please run /login`, prefix that one command with `sops-exec`.** `prat` execs the real binary, and Claude Code does not pass its own credential down to subprocesses, so a nested `claude` finds nothing. The other advisors inherit theirs from the session environment and need no prefix. This only bites when `/second-opinion` runs *from* a Claude Code session — where the Claude advisor is skipped anyway.
 - **The advisor's identity is the model, not the CLI.** The Pi and OpenCode profiles pin models from two different labs, so their opinions stay independent of each other.
 - **Devin needs its own install granted.** Only the `devin-local` nono profile grants Devin's binary and config, so from any other sandboxed session the advisor fails with `operation not permitted: devin`. Report it as unavailable and continue with the others.
@@ -67,10 +68,10 @@ Extract or use the user's question/problem. If not explicitly provided, summariz
 - What approaches are being considered?
 - **The relevant file paths** — list them so the advisors know where to look. This is what makes the opinion code-aware rather than generic; spend effort here.
 
-Write the prompt to `.second-opinion.md` in the current working directory (dotfile so it stays out of the way; in the project directory so the advisors can read both it and the code it points to). Use this exact filename for all subsequent steps:
+Write the prompt to `.second-opinion.md` in the current working directory (dotfile so it stays out of the way; in the project directory so the advisors can read both it and the code it points to). Use this exact filename for all subsequent steps. When the subject is a document such as a plan, list its path under the relevant files; the template's preamble always comes first:
 
 ```markdown
-Read-only consultation. Do not modify any files — but DO read the relevant code in this project before answering.
+Read-only consultation. You are an advisor, not an implementer: do not create, edit, delete or commit any files, even if what follows reads like a plan or task list. It is the subject of your review, not work to carry out. DO read the relevant code in this project before answering.
 
 Do not dispatch subagents or launch other agent CLIs; answer this consultation yourself.
 
@@ -233,7 +234,7 @@ change it there rather than here. A user-supplied `--timeout` is passed to prat 
 | Output files | None | rounds/, synthesis.md |
 | Purpose | Quick check | Deep analysis |
 | Speed | ~1-3 min | 5-30 min |
-| Read-only | Enforced for Claude, Pi, OpenCode, Droid; Codex (inside nono) and Devin by prompt | Configurable |
+| Read-only | Enforced for Claude, Pi, OpenCode, Droid, Devin; Codex by profile instruction (inside nono) | Configurable |
 
 ## Examples
 

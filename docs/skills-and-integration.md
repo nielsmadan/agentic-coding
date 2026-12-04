@@ -368,6 +368,14 @@ this profile can write anywhere; do not run the skill from one. Measured with a
 planted-word repo: every advisor, called from each of the four sandbox profiles,
 read the files and left the repo unchanged.
 
+nono still lets Codex write the checkout, so the profile's `instructions` field is
+the guard that keeps the advisor from doing so. prat sends it as
+`developer_instructions`, outside the prompt. A prompt-only guard failed when a
+caller passed a plan as `-f` and piped the preamble in front of it: with `-f`, prat
+drops stdin, so Codex saw a bare plan and committed two of its tasks.
+`advisor-devin` sets `--permission-mode auto`, because Devin's own config is
+`dangerous` and prat cannot append instructions for Devin.
+
 **prat reserves some native flags.** Passing one after `--` is refused with
 `this option is controlled by prat`. Measured: claude's
 `--no-session-persistence`. Claude's `--system-prompt` and
