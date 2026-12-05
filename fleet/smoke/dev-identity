@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEV = "quantumcraftdev"
+ORG = "quantumcraftio"
+ORG_TOKEN = "GH_TOKEN_QUANTUMCRAFTIO"
+
+
+def execute(argv, cwd, env):
+    p = subprocess.run(
+        argv,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+        start_new_session=True,
+    )
+    if p.returncode:
+        http = re.search(r"\bHTTP (\d{3})\b", p.stderr)
+        status = f", HTTP {http[1]}" if http else ""
+        raise ValueError(
+            f"{Path(argv[0]).name} {argv[1]} failed (exit {p.returncode}{status})"
+        )
+    return p.stdout.strip()
+
+
+def signer_lines(principal, public_keys):
+    if not re.fullmatch(r"[A-Za-z0-9._+@-]+", principal):
+        raise ValueError("unexpected fleet signing principal")
+    lines = []
+    for key in public_keys.splitlines():
+        fields = key.split()
+        if (
+            len(fields) >= 2
+            and re.fullmatch(r"(?:ssh|ecdsa|sk)-[\w@.-]+", fields[0])
+            and re.fullmatch(r"[A-Za-z0-9+/]+=*", fields[1])
+        ):
+            lines.append(f'{principal} namespaces="git" {fields[0]} {fields[1]}\n')
+    if not lines:
+        raise ValueError(f"no usable public SSH signing keys registered for {DEV}")
+    return "".join(lines)
+
+
+def probe(directory, home, path, injected, call=execute):
+    for name in ("GH_TOKEN", ORG_TOKEN):
+        if not injected.get(name):
+            raise ValueError(f"missing fleet {name}")
+    seed = directory / "seed.git"
+    clone = directory / "clone"
+    gh_config = directory / "gh"
+    gh_config.mkdir(mode=0o700)
+    git_env = {
+        "HOME": str(home),
+        "PATH": path,
+        "LANG": "C",
+        "GIT_CONFIG_GLOBAL": str(ROOT / "fleet/gitconfig"),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_ALLOW_PROTOCOL": "file",
+        "GIT_TERMINAL_PROMPT": "0",
+        "SSH_ASKPASS_REQUIRE": "never",
+    }
+
+    def git(*args, cwd=clone):
+        return call(["git", *args], cwd, git_env)
+
+    def get(endpoint, selector, token_name):
+        gh_env = {
+            **git_env,
+            "GH_CONFIG_DIR": str(gh_config),
+            "GH_PROMPT_DISABLED": "1",
+            "GH_NO_UPDATE_NOTIFIER": "1",
+            token_name: injected[token_name],
+        }
+        return call(
+            [
+                str(ROOT / "bin/gh"),
+                "api",
+                "--method",
+                "GET",
+                "--hostname",
+                "github.com",
+                endpoint,
+                "--jq",
+                selector,
+            ],
+            clone,
+            gh_env,
+        )
+
+    git("init", "--bare", "--template=", str(seed), cwd=directory)
+    git(
+        "clone",
+        "--no-hardlinks",
+        "--template=",
+        "--",
+        str(seed),
+        str(clone),
+        cwd=directory,
+    )
+    default_login = get("user", ".login", "GH_TOKEN")
+    if default_login != DEV:
+        raise ValueError("default fleet token is not authenticated as the dev account")
+    public_keys = get(f"users/{DEV}/ssh_signing_keys", ".[].key", "GH_TOKEN")
+    git(
+        "remote",
+        "set-url",
+        "origin",
+        f"https://github.com/{ORG}/fleet-identity-test.git",
+    )
+    org_login = get("user", ".login", ORG_TOKEN)
+    if org_login != DEV:
+        raise ValueError("org fleet token is not authenticated as the dev account")
+    if (
+        git("config", "--get", "user.name") != DEV
+        or git("config", "--get", "gpg.format") != "ssh"
+    ):
+        raise ValueError("unexpected fleet author or signing format")
+    email = git("config", "--get", "user.email")
+    signers = directory / "public-signers"
+    signers.write_text(signer_lines(email, public_keys), encoding="utf-8")
+    git("commit", "--allow-empty", "-S", "-m", "fleet identity check")
+    metadata = git("show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce", "HEAD").split(
+        "\0"
+    )
+    if metadata != [DEV, email, DEV, email]:
+        raise ValueError("scratch commit did not record the fleet author and committer")
+    git("-c", f"gpg.ssh.allowedSignersFile={signers}", "verify-commit", "HEAD")
+    return {
+        "default_login": default_login,
+        "org_login": org_login,
+        "author": metadata[0],
+        "committer": metadata[2],
+        "commit": git("rev-parse", "--verify", "HEAD"),
+        "signature_verified": True,
+    }
+
+
+def main(args, parent, home):
+    sys.path.insert(0, str(ROOT / "fleet"))
+    from launcher_config import configured_store, fleet_path, injection_env
+
+    if not args:
+        store = configured_store(home, parent.get("SOPS_SECRETS"))
+        env = injection_env(parent, home, store, ROOT / "bin")
+        argv = [
+            "/bin/zsh",
+            "-f",
+            str(ROOT / "bin/sops-exec"),
+            "/usr/bin/env",
+            sys.executable,
+            "-I",
+            "-S",
+            str(Path(__file__).resolve()),
+            "--probe",
+        ]
+        os.execve(argv[0], argv, env)
+    if args != ["--probe"] or parent.get("SOPS_SECRETS") != str(configured_store(home)):
+        raise ValueError("run fleet/smoke/dev-identity without arguments")
+    os.umask(0o077)
+    path = fleet_path(parent.get("PATH", os.defpath), ROOT / "bin")
+    with tempfile.TemporaryDirectory(prefix="fleet-identity-", dir="/tmp") as scratch:
+        result = probe(Path(scratch), home, path, parent)
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:], os.environ, Path(pwd.getpwuid(os.getuid()).pw_dir))
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        print(f"fleet identity: {exc}", file=sys.stderr)
+        sys.exit(1)

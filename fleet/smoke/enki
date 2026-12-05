@@ -57,14 +57,7 @@ def checked_json(cmd, env, timeout=15):
 
 
 def keyed_claude():
-    return [
-        str(HERE.parents[1] / "bin/sops-exec"),
-        "/usr/bin/env",
-        sys.executable,
-        "-I",
-        "-S",
-        str(HERE / "fleet-claude"),
-    ]
+    return [sys.executable, "-I", "-S", str(HERE / "keyed_claude.py")]
 
 
 def prepare(run, home, model, slimemold, nonce, parent, fleet_home=None):
@@ -156,9 +149,7 @@ def prepare(run, home, model, slimemold, nonce, parent, fleet_home=None):
     keyed = keyed_claude()
     write(
         run / "bin/fleet-claude",
-        "#!/bin/sh\nset -eu\nexport AGENT_REQUIRE_SECRETS=1\nexec "
-        + shlex.join(list(map(str, keyed)))
-        + ' "$@"\n',
+        "#!/bin/sh\nset -eu\nexec " + shlex.join(list(map(str, keyed))) + ' "$@"\n',
         True,
     )
     layers = {
@@ -196,7 +187,6 @@ def prepare(run, home, model, slimemold, nonce, parent, fleet_home=None):
         "LANG",
         "TMPDIR",
         "SOPS_SECRETS",
-        "SOPS_AGE_KEY_FILE",
         "PI_SESSION_ID",
         "CLAUDE_CODE_SESSION_ID",
         "CODEX_THREAD_ID",
@@ -420,9 +410,14 @@ def main():
             {
                 **os.environ,
                 "CLAUDE_CONFIG_DIR": str(args.fleet_home.resolve()),
-                "AGENT_REQUIRE_SECRETS": "1",
             },
         )
+    subprocess.run(
+        [*keyed_claude(), "--check-store"],
+        env={k: os.environ[k] for k in ("PATH", "SOPS_SECRETS") if k in os.environ},
+        check=True,
+        timeout=5,
+    )
     slimemold = program(args.slimemold)
     os.umask(0o077)
     run = Path(tempfile.mkdtemp(dir="/tmp", prefix="enki-smoke-"))

@@ -33,7 +33,8 @@ class FleetSmokeTest(unittest.TestCase):
             "PI_CODING_AGENT_DIR": str(self.home),
             "CODEX_HOME": str(self.home),
             "XDG_CONFIG_HOME": str(self.root / "config"),
-            "ANTHROPIC_API_KEY": "test-provider",
+            "CLAUDE_CODE_OAUTH_TOKEN": "fixture-oauth",
+            "ANTHROPIC_API_KEY": "unused-fixture-api-key",
             "GH_TOKEN": "test-canary",
             "SSH_AUTH_SOCK": "/test/forwarded-agent",
         }
@@ -55,7 +56,7 @@ class FleetSmokeTest(unittest.TestCase):
                 f"#!{sys.executable}\n"
                 + """
 import json, os, sys
-keys = ("CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "CODEX_HOME", "GH_TOKEN", "SSH_AUTH_SOCK", "ANTHROPIC_API_KEY")
+keys = ("CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "CODEX_HOME", "GH_TOKEN", "SSH_AUTH_SOCK", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 print(json.dumps({"argv": sys.argv[1:], "pid": os.getpid(), "keys": sorted(k for k in keys if k in os.environ)}))
 """
             )
@@ -114,7 +115,9 @@ print(json.dumps({"argv": sys.argv[1:], "pid": os.getpid(), "keys": sorted(k for
                 *tail[4:],
             ],
         )
-        self.assertEqual(result["keys"], ["ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"])
+        self.assertEqual(
+            result["keys"], ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"]
+        )
 
     def test_claude_fleet_home_supplies_its_own_hooks_and_permission_mode(self):
         (self.assets / "fleet.json").write_text(
@@ -147,7 +150,9 @@ print(json.dumps({"argv": sys.argv[1:], "pid": os.getpid(), "keys": sorted(k for
                 MESSAGE,
             ],
         )
-        self.assertEqual(result["keys"], ["ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"])
+        self.assertEqual(
+            result["keys"], ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"]
+        )
 
     def test_claude_rejects_additional_servers_in_the_relay_file(self):
         self.relay.write_text(
@@ -225,6 +230,25 @@ print(json.dumps({"argv": sys.argv[1:], "pid": os.getpid(), "keys": sorted(k for
                 self.env,
                 ["app-server", "--listen", "ws://localhost:1111"],
                 "unix:///path",
+            ),
+            (
+                "codex",
+                {**self.env, "BELLHOP_RUNTIME_DIR": str(self.root / "private")},
+                ["--remote", SOCKET, MESSAGE],
+                "outside the configured",
+            ),
+            (
+                "codex",
+                self.env,
+                ["app-server", "--listen", "unix:///tmp/private/../elsewhere.sock"],
+                "traversal",
+            ),
+            ("pi", self.env, ["--session-id", SESSION, "@outside.md"], "Pi session ID"),
+            (
+                "claude",
+                {**self.env, "CLAUDE_CODE_OAUTH_TOKEN": ""},
+                ["--session-id", SESSION, "--mcp-config", str(self.relay)],
+                "missing fleet CLAUDE_CODE_OAUTH_TOKEN",
             ),
             ("claude", self.env, ["--tools", "Bash"], "expected a Claude session ID"),
             ("claude", {**self.env, "CLAUDE_CONFIG_DIR": ""}, [], "CLAUDE_CONFIG_DIR"),

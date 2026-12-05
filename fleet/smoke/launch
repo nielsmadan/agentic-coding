@@ -3,13 +3,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from uuid import UUID
 
-HOMES = {
-    "claude": "CLAUDE_CONFIG_DIR",
-    "codex": "CODEX_HOME",
-    "pi": "PI_CODING_AGENT_DIR",
-}
 PROCESS_KEYS = {
     "HOME",
     "USER",
@@ -28,21 +22,9 @@ PROCESS_KEYS = {
 }
 
 
-def command(harness, model, effort, prompt, tail, home, config):
-    if not prompt.is_absolute() or prompt.is_symlink() or not prompt.is_file():
-        raise ValueError("prompt must be an absolute path to a regular file")
-    if not model or not effort or model.startswith("-") or effort.startswith("-"):
-        raise ValueError("invalid model or effort")
-    if harness == "claude":
-        if (
-            len(tail) not in (4, 6)
-            or tail[0] != "--session-id"
-            or tail[2] != "--mcp-config"
-            or not Path(tail[3]).is_absolute()
-            or (len(tail) == 6 and tail[4] != "--")
-        ):
-            raise ValueError("expected a Claude session ID and relay from bellhop")
-        UUID(tail[1])
+def smoke_command(harness, invocation, home, config):
+    tail = invocation.tail
+    if invocation.role == "claude":
         relay = Path(tail[3])
         if not relay.is_file() or relay.is_symlink():
             raise ValueError("expected a regular bellhop relay configuration")
@@ -72,26 +54,13 @@ def command(harness, model, effort, prompt, tail, home, config):
             "",
             "--allowedTools=mcp__smoke__ready,mcp__smoke__hello",
             *([] if fleet else ["--settings", str(config / "hooks.json")]),
-            "--model",
-            model,
-            "--effort",
-            effort,
-            "--append-system-prompt-file",
-            str(prompt),
         ]
-    elif harness == "pi":
-        if (
-            len(tail) not in (2, 3)
-            or tail[0] != "--session-id"
-            or (len(tail) == 3 and tail[2].startswith(("-", "@")))
-        ):
-            raise ValueError(
-                "expected a Pi session ID and optional message from bellhop"
-            )
-        extensions = home / "extensions"
-        relay = extensions / "bellhop.ts"
-        status = extensions / "hooklinesinker-pi.ts"
-        for path in (relay, status):
+    elif invocation.role == "pi":
+        paths = [
+            home / "extensions" / name
+            for name in ("bellhop.ts", "hooklinesinker-pi.ts")
+        ]
+        for path in paths:
             if not path.is_file():
                 raise ValueError(f"missing smoke-home integration: {path}")
         flags = [
@@ -99,58 +68,41 @@ def command(harness, model, effort, prompt, tail, home, config):
             "--no-mcp",
             "--no-extensions",
             "-e",
-            str(relay),
+            str(paths[0]),
             "-e",
-            str(status),
-            "--model",
-            model,
-            "--thinking",
-            effort,
-            "--append-system-prompt",
-            str(prompt),
+            str(paths[1]),
         ]
-    elif tail[:1] == ["app-server"]:
-        if (
-            len(tail) != 3
-            or tail[1] != "--listen"
-            or not tail[2].startswith("unix:///")
-        ):
-            raise ValueError("expected app-server --listen unix:///path")
-        settings = {
-            "sandbox_mode": "read-only",
-            "approval_policy": "never",
-            "features.shell_tool": False,
-            "model": model,
-            "model_reasoning_effort": effort,
-            "developer_instructions": prompt.read_text(encoding="utf-8"),
-        }
+    elif invocation.role == "codex-server":
         flags = [
-            arg
-            for k, v in settings.items()
-            for arg in ("-c", f"{k}={json.dumps(v, ensure_ascii=False)}")
+            "-c",
+            'sandbox_mode="read-only"',
+            "-c",
+            'approval_policy="never"',
+            "-c",
+            "features.shell_tool=false",
+            "-c",
+            "developer_instructions="
+            + json.dumps(
+                invocation.prompt_file.read_text(encoding="utf-8"), ensure_ascii=False
+            ),
         ]
-    elif (
-        len(tail) == 3
-        and tail[0] == "--remote"
-        and tail[1].startswith("unix:///")
-        and not tail[2].startswith("-")
-    ):
-        flags = []
     else:
-        raise ValueError(
-            "expected a local Codex server or remote UI command from bellhop"
-        )
-    return [harness, *flags, *tail]
+        flags = []
+    return [harness, *flags, *invocation.model_args, *tail]
 
 
 def main(args, env):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from launch_args import HOME_KEYS, plan
+    from launcher_config import fleet_path
+
     harness = Path(args[0]).name.removeprefix("fleet-")
     onboarding = harness == "claude" and args[1:] == ["--onboard"]
-    if harness not in HOMES or (not onboarding and len(args) < 4):
+    if harness not in HOME_KEYS or (not onboarding and len(args) < 4):
         raise ValueError(
             "usage: fleet-{claude,codex,pi} MODEL EFFORT PROMPT_FILE [bellhop arguments]"
         )
-    key = HOMES[harness]
+    key = HOME_KEYS[harness]
     home = Path(env.get(key, ""))
     if not home.is_absolute() or not home.is_dir():
         raise ValueError(f"{key} must name an existing absolute smoke-home directory")
@@ -172,10 +124,22 @@ def main(args, env):
             "",
         ]
     else:
-        argv = command(harness, args[1], args[2], Path(args[3]), args[4:], home, config)
+        runtime = env.get("BELLHOP_RUNTIME_DIR")
+        invocation = plan(
+            harness,
+            args[1],
+            args[2],
+            Path(args[3]),
+            args[4:],
+            Path(runtime) if runtime else None,
+        )
+        argv = smoke_command(harness, invocation, home, config)
     child_env = {
         k: v for k, v in env.items() if k in PROCESS_KEYS or k.startswith("LC_")
     }
+    child_env["PATH"] = fleet_path(
+        env.get("PATH", os.defpath), Path(__file__).resolve().parents[2] / "bin"
+    )
     if harness == "claude":
         if not onboarding and (config / "fleet.json").is_file():
             spec = json.loads((config / "fleet.json").read_text(encoding="utf-8"))
@@ -185,12 +149,9 @@ def main(args, env):
                 child_env.pop(name, None)
                 if name in spec["xdg"]:
                     child_env[name] = spec["xdg"][name]
-        for provider_key in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"):
-            if env.get(provider_key):
-                child_env[provider_key] = env[provider_key]
-                break
-        else:
-            raise ValueError("missing CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY")
+        if not env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+            raise ValueError("missing fleet CLAUDE_CODE_OAUTH_TOKEN")
+        child_env["CLAUDE_CODE_OAUTH_TOKEN"] = env["CLAUDE_CODE_OAUTH_TOKEN"]
     os.execvpe(harness, argv, {**child_env, key: str(home)})
 
 
