@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+import json
+import os
+import pwd
+import sys
+from pathlib import Path
+
+AC = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(AC / "fleet"))
+
+from launch_args import HOME_KEYS, plan
+from launcher_config import configured_store, fleet_path, injection_env
+
+INJECTED = "--fleet-injected"
+GITHUB_KEYS = (
+    "GH_TOKEN",
+    "GH_TOKEN_QUANTUMCRAFTIO",
+    "GH_TOKEN_REVIEW",
+    "GH_TOKEN_REVIEW_QUANTUMCRAFTIO",
+)
+PROVIDER_KEYS = {"claude": ("CLAUDE_CODE_OAUTH_TOKEN",)}
+OPTIONAL_KEYS = ("JINA_API_KEY",)
+PROCESS_KEYS = {
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TERM",
+    "LANG",
+    "TMPDIR",
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "BELLHOP_RUNTIME_DIR",
+    "BELLHOP_HOOKLINESINKER",
+}
+USAGE = "usage: fleet-{claude,codex,pi} MODEL EFFORT PROMPT_FILE [bellhop arguments]"
+
+
+def harness_of(program):
+    harness = Path(program).name.removeprefix("fleet-")
+    if harness not in HOME_KEYS:
+        raise ValueError(USAGE)
+    return harness
+
+
+def credentials(role, harness, env):
+    if role == "codex-ui":
+        return {}
+    keys = (*GITHUB_KEYS, *PROVIDER_KEYS.get(harness, ()))
+    if missing := [k for k in keys if not env.get(k)]:
+        raise ValueError(f"fleet store lacks {', '.join(missing)}")
+    return {k: env[k] for k in (*keys, *OPTIONAL_KEYS) if env.get(k)}
+
+
+def harness_argv(harness, invocation, prompt_text):
+    flags = (
+        ("-c", "developer_instructions=" + json.dumps(prompt_text, ensure_ascii=False))
+        if invocation.role == "codex-server"
+        else ()
+    )
+    return [harness, *flags, *invocation.model_args, *invocation.tail]
+
+
+def child_env(harness, role, env, ac):
+    home = Path(env.get(HOME_KEYS[harness], ""))
+    if not home.is_absolute() or not home.is_dir():
+        raise ValueError(f"{HOME_KEYS[harness]} must name an existing fleet home")
+    return {
+        **{k: v for k, v in env.items() if k in PROCESS_KEYS or k.startswith("LC_")},
+        "PATH": fleet_path(env.get("PATH", os.defpath), ac / "bin"),
+        HOME_KEYS[harness]: str(home),
+        "GIT_CONFIG_GLOBAL": str(ac / "fleet/gitconfig"),
+        # Claude replays the shell's gh function, which runs $AC_DIR/bin/gh.
+        "AC_DIR": str(ac),
+        **credentials(role, harness, env),
+    }
+
+
+def outer(harness, args, parent, home):
+    store = configured_store(home, parent.get("SOPS_SECRETS"))
+    argv = [
+        "/bin/zsh",
+        "-f",
+        str(AC / "bin/sops-exec"),
+        "/usr/bin/env",
+        sys.executable,
+        "-I",
+        "-S",
+        str(AC / "fleet/launch"),
+        INJECTED,
+        harness,
+        *args,
+    ]
+    return argv, injection_env(parent, home, store, AC / "bin")
+
+
+def inner(harness, args, env, home):
+    if Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
+        raise ValueError("secrets were not injected from the configured fleet store")
+    if len(args) < 3:
+        raise ValueError(USAGE)
+    runtime = env.get("BELLHOP_RUNTIME_DIR")
+    invocation = plan(
+        harness,
+        args[0],
+        args[1],
+        Path(args[2]),
+        args[3:],
+        Path(runtime) if runtime else None,
+    )
+    prompt = invocation.prompt_file.read_text(encoding="utf-8")
+    return harness_argv(harness, invocation, prompt), child_env(
+        harness, invocation.role, env, AC
+    )
+
+
+def main(argv, env, home):
+    if argv[1:2] == [INJECTED]:
+        # The outer stage set HOME to the account's home before injecting.
+        command, child = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))
+        os.execvpe(command[0], command, child)
+    command, child = outer(harness_of(argv[0]), argv[1:], env, home)
+    os.execve(command[0], command, child)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv, os.environ, Path(pwd.getpwuid(os.getuid()).pw_dir))
+    except (ValueError, OSError) as exc:
+        sys.exit(f"{Path(sys.argv[0]).name}: {exc}")

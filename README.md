@@ -55,6 +55,16 @@ overwrite or retire the first; the agent launcher runs what `bin/fleet-sync
 `~/fleet/keys/signing`, pushed over HTTPS with the token for each repo's owner
 (`bin/git-credential-fleet`).
 
+The stewards start through `bin/fleet-claude`, `bin/fleet-codex` and
+`bin/fleet-pi`, which `slimemold sync` writes into bellhop's agent entries as
+`fleet-<harness> MODEL EFFORT PROMPT_FILE` followed by bellhop's arguments. All
+three run `fleet/launch`: it injects the separate fleet SOPS file named in
+`~/fleet/launcher.toml` (never the Studio's own store) into a clean
+environment, then starts the harness with the fleet home, `fleet/gitconfig`,
+`AC_DIR`, this checkout's `bin/` first on `PATH`, the dev and review GitHub
+tokens, `JINA_API_KEY` when the file has one, and for Claude the fleet's own
+`CLAUDE_CODE_OAUTH_TOKEN`. The Codex UI gets no credentials.
+
 Machine prerequisites (`python3`, the agent CLIs, `npx`/`uvx`/`dart` for some
 MCP servers) are **not** auto-installed — set those up separately.
 
