@@ -497,7 +497,7 @@ Hook **scripts** live in `loadout/module-config/claude/hooks/`; their **wiring**
 Agents run inside tmux so a phone can attach over SSH on the tailnet; it works for every agent and leaves Claude's setup-token auth alone, which Remote Control cannot.
 
 - **`bin/tmx`** starts and finds those sessions. `tmx` picks a running session (or starts one for the current directory); `tmx new [-C dir] [cmd…]` attaches to or creates the session named after a directory, running `cmd` through an interactive zsh so the agent wrappers apply and a shell remains when it exits; `tmx resume [rl args]` and `tmx last` run `rl resume` in a new session, named after the session's directory when `rl resume --dry-run` can tell without a picker.
-- **`.airc.d/tmx.zsh`** runs `tmx --auto` on an interactive SSH login, so the phone lands in the picker; Esc leaves a plain shell, `TMX_NO_AUTO=1` disables it.
+- **`.airc.d/tmx.zsh`** runs `tmx --auto` on an interactive SSH login, so the phone lands in the picker; Esc leaves a plain shell, `TMX_NO_AUTO=1` disables it. It also defines `ta NAME`, which attaches to that session (the fleet's stewards run as `enki`, `brigid` and `lu-ban`), with session names as completions; a bare `ta` opens the `tmx` picker.
 - **`notify-phone.sh`** is a `Notification` hook. It posts to `PHONE_NOTIFY_URL` (an ntfy topic URL, held in the sops store) only for sessions inside tmux and only once the Mac has been idle for `PHONE_NOTIFY_IDLE` seconds (default 120), measured from `ioreg`'s `HIDIdleTime`, which the sandbox can read.
 - The tmux settings that make agent TUIs usable from a phone (`extended-keys` for Shift+Enter, a short `escape-time`, `window-size latest`) live in `~/rc/tmux/tmux.conf`.
 
