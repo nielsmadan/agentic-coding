@@ -1,6 +1,6 @@
 ---
 name: loadout
-description: Use when adopting existing harness configuration into Loadout, setting up Loadout in a project or global source, or changing Claude, Codex, Droid, OpenCode or Pi configuration. Handles onboarding, permissions, instructions, skills, agents (subagents), settings, hooks, plugins and MCP through their authoritative sources.
+description: Use when adopting existing harness configuration into Loadout, setting up Loadout in a project or global source, or changing Claude, Codex, Cursor, Devin, Droid, OpenCode or Pi configuration. Handles onboarding, permissions, instructions, skills, agents (subagents), settings, hooks, plugins and MCP through their authoritative sources.
 ---
 
 # Loadout
@@ -18,17 +18,17 @@ Edit the declared source for each configured consumer. Generated harness files a
    Locate the existing config and follow its declared producers: the manifest's harness blocks and
    the source slices they name. Ask before widening scope or changing a source shared by other
    consumers.
-   A repository that has not adopted loadout, where the user wants personal configuration, is
-   covered by a stealth source if one targets it: edit the stealth source's files and sync with
-   `loadout sync --stealth <name>`, never `init project` or a new `loadout/` there; see the
+   Personal configuration for a repository, adopted or not, is covered by a stealth source if one
+   targets it: edit the stealth source's files and sync with `loadout sync --stealth <name>` (or
+   `loadout sync` in a repository that has adopted loadout), never a new `loadout/` there; see the
    stealth row of the scope table and “Stealth sources” in the same reference.
 3. Apply a generic request to configured harnesses with a sound mapping. Report unsupported consumers.
    Keep MCP server definitions separate from MCP tool-approval policy. Preserve ordering, comments,
    private sources and unrelated fields; never create overlapping producers.
 4. Sync the edited source: `loadout sync --root <repo>` for project/personal changes;
    `loadout sync --global` for the active global profile, or
-   `loadout sync --global --profile <name>` when explicitly selected; `loadout sync --stealth <name>`
-   for a stealth source. Rendered files are output: edit the source folder. Ask whether an unnamed change
+   `loadout sync --global --profile <name>` when explicitly selected (both also sync every project
+   on this machine that uses a kit); `loadout sync --stealth <name>` for a stealth source. Rendered files are output: edit the source folder. Ask whether an unnamed change
    under a non-default profile belongs to that profile or its inherited default.
 5. Report source files changed, harnesses reached, unsupported consumers and the sync result.
 
@@ -59,6 +59,9 @@ Edit the declared source for each configured consumer. Generated harness files a
   diff short, read the complete one in the `sync-abort.diff` file it names. A file holding a
   secret is never diffed: loadout names it and counts the lines that differ. Read the file on disk
   and the source directly to see the change, or move the secret to an environment variable.
+- A note that a model or effort `was changed outside loadout` is not drift: sync restores or
+  adopts it by `[sync] model_changes`. Do not port it; follow “Settings a harness saves itself”
+  in [configuration routing](references/configuration.md).
 - A `project.instructions` or `<harness>.instructions` note that the document repeats a heading,
   or a `kit add` line naming a project skill the kit already supplies, marks guidance
   held twice. Resolve it by “Guidance held twice” in

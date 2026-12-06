@@ -19,7 +19,7 @@ Read scope selection, then choose the narrowest canonical slice source from the 
 | personal, or none named | uncommitted configuration for this repository and user | `loadout/config.toml` must exist | `loadout sync --root <repo>` |
 | project | committed configuration shared by this repository | `loadout/config.toml` must exist | `loadout sync --root <repo>` |
 | global | this machine across repositories | machine config must exist | `loadout sync --global` |
-| stealth-targeted repository: the user wants personal configuration in a repository that has no `loadout/config.toml` and that a stealth source targets (see Stealth sources below) | the stealth folder (or the `[[source]]` it names), never the repository | none: never run `init project` there, it exits 3 once the stealth source has written there | `loadout sync --stealth <name>` |
+| stealth-targeted repository: the user wants personal configuration in a repository that has no `loadout/config.toml` and that a stealth source targets (see Stealth sources below) | the stealth folder (or the `[[source]]` it names), never the repository | none: never run `init project` there; it leaves the stealth source's files in place and does not adopt them | `loadout sync --stealth <name>` |
 
 The request scope is what the user's request names, in words or as `--personal`, `--project` or
 `--global` after the skill's name. It selects a row; it is not an argument to loadout. The sync
@@ -44,8 +44,7 @@ change does not itself authorize a migration; report the missing setup.
 
 ## Canonical producers
 
-Project configuration uses fixed sources under `loadout/`: `permissions.toml`, optional
-`permissions.local.toml`, named `instructions/` fragments, `skills/`, `agents/`, `mcp.toml`,
+Project configuration uses fixed sources under `loadout/`: `permissions.toml`, named `instructions/` fragments, `skills/`, `agents/`, `mcp.toml`,
 `hooks.json`, `plugins.json` and `settings/<harness>.json`. Global sources use the corresponding
 slice directories and harness blocks in `loadout.toml`. Do not invent destinations or edit generated
 outputs.
@@ -57,17 +56,17 @@ outside a known slice remain harness-owned and stay in place.
 
 | artifact | personal project | shared project | global |
 |---|---|---|---|
-| `permissions` | `loadout/permissions.local.toml` | `loadout/permissions.toml` | `permissions.toml` from selected sources |
-| `mcp-permissions` | `loadout/permissions.local.toml` | `loadout/permissions.toml` | MCP policy from selected `permissions.toml` sources |
+| `permissions` | `permissions.toml` in a stealth source that targets the repository | `loadout/permissions.toml` | `permissions.toml` from selected sources |
+| `mcp-permissions` | `permissions.toml` in a stealth source that targets the repository | `loadout/permissions.toml` | MCP policy from selected `permissions.toml` sources |
 | `mcp` | unsupported | `loadout/mcp.toml` | `mcp.toml` from selected sources |
 | `instructions` | unsupported | `loadout/config.toml` and `loadout/instructions/*.md` | manifest selection and `instructions/*.md` fragments |
-| `skills` | `loadout/skills/<name>.local/SKILL.md`, replacing the shared skill of that name | supported for `claude`, `codex`, `droid`, `opencode`, `pi` via `loadout/skills/<name>/SKILL.md` | `skills/<name>/SKILL.md` from selected sources |
-| `agents` | unsupported | supported for `claude`, `codex`, `droid`, `opencode`, `pi` via `loadout/agents/<name>.md` | `agents/<name>.md` from selected sources |
-| `settings` | unsupported | supported for `claude`, `droid`, `opencode` via `loadout/settings/<harness>.json` | supported for `claude`, `droid`, `opencode` via `settings/<name>.json` fragments, and for Pi only when `[pi]` also declares `plugins`; Codex uses `defaults` |
+| `skills` | `skills/<name>.local/SKILL.md` in a stealth source, replacing the shared skill of that name | supported for `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `loadout/skills/<name>/SKILL.md` | `skills/<name>/SKILL.md` from selected sources |
+| `agents` | unsupported | supported for `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `loadout/agents/<name>.md` | `agents/<name>.md` from selected sources |
+| `settings` | unsupported | supported for `claude`, `devin`, `droid`, `opencode` via `loadout/settings/<harness>.json` | supported for `claude`, `cursor`, `devin`, `droid`, `opencode` via `settings/<name>.json` fragments, and for Pi only when `[pi]` also declares `plugins`; Codex uses `defaults` |
 | `defaults` | unsupported | unsupported | Codex top-level and nested settings via `defaults/<name>.json` fragments |
-| `hooks` | unsupported | Droid via `loadout/hooks.json` | `hooks/<name>.json` fragments selected by harnesses offering hooks |
+| `hooks` | unsupported | Cursor, Devin and Droid via `loadout/hooks.json` | `hooks/<name>.json` fragments selected by harnesses offering hooks |
 | `plugins` | unsupported | Droid via `loadout/plugins.json` | `plugins/<name>.json` fragments selected by harnesses offering plugins |
-| `module-config` | unsupported | unsupported | supported for `claude`, `droid`, `opencode`, `pi` via `module-config/<harness>/<relative path>`; Codex unsupported |
+| `module-config` | unsupported | unsupported | supported for `claude`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `module-config/<harness>/<relative path>`; Codex unsupported |
 | `kits` | unsupported | the `kits` list and vendored copies under `loadout/kits/` | definitions under `kits/<name>/` in selected sources |
 | `harnesses` | unsupported | `harnesses` in `loadout/config.toml` | declared harness blocks |
 | `profiles` | unsupported | unsupported | `loadout.toml` plus `<profile>.toml` files |
@@ -86,9 +85,9 @@ cannot bypass a scope-widening confirmation.
 For personal and project requests, read `harnesses` from `<repo>/loadout/config.toml`. The personal
 permission tier uses the same configured harness list as project scope.
 
-For global requests, read top-level harness blocks named `[claude]`, `[codex]`, `[droid]`,
-`[opencode]`, and `[pi]` after profile inheritance. `[all]` supplies defaults but never declares
-a harness. Harness membership selects the known preset destinations.
+For global requests, read top-level harness blocks named `[claude]`, `[codex]`, `[cursor]`,
+`[devin]`, `[droid]`, `[opencode]`, and `[pi]` after profile inheritance. `[all]` supplies defaults but never
+declares a harness. Harness membership selects the known preset destinations.
 
 A generic request covers every configured harness supporting the artifact. A request that names a
 harness covers only that harness. Never enable a new harness as a side effect. Partial support means
@@ -111,39 +110,71 @@ Pi's `settings.json` is written by its `plugins` slice, so a Pi settings fragmen
 when `[pi]` also declares `plugins`, even as an empty list (`plugins = []`). Without it, every
 command refuses the manifest with exit 3: add `plugins` rather than editing Pi's settings file.
 
-Project settings reach Claude, Droid and OpenCode. `.claude/settings.json`,
-`.factory/settings.json` and `opencode.json` are shared between loadout's slices and the harness's
-own keys; `loadout/settings/claude.json`, `droid.json` or `opencode.json` holds everything in that
-file no slice writes, such as Claude's `model` or `env`, and sync renders the file from it plus
+Project settings reach Claude, Devin, Droid and OpenCode. `.claude/settings.json`,
+`.devin/config.json`, `.factory/settings.json` and `opencode.json` are shared between loadout's
+slices and the harness's own keys; `loadout/settings/claude.json`, `devin.json`, `droid.json` or
+`opencode.json` holds everything in that file no slice writes, such as Claude's `model` or `env` or
+Devin's `read_config_from`, and sync renders the file from it plus
 the slices. It is the whole of those keys, not a delta: a key missing from it is dropped from the
 output. Without one, sync keeps those keys from the file on disk, so before creating one, copy
-into it every key of the current file that no slice writes. Codex and Pi have no project settings
-source. Init writes the settings source gitignored when the file it adopted was untracked or
-ignored, so check whether Git ignores it before calling a change there shared.
+into it every key of the current file that no slice writes. Codex, Cursor and Pi have no project
+settings source: Cursor reads only permissions from `.cursor/cli.json`. Init writes the settings source gitignored when the file it adopted was untracked, so check whether Git ignores it before calling a change there shared.
 
-Project MCP server definitions reach Claude, Droid, OpenCode and Pi (`.pi/mcp.json`). Codex project
-scope writes no server config; a stealth source writes Codex servers. Global MCP server definitions render
-for all five configured harnesses. Claude's output owns only `mcpServers` in `.claude.json`; Droid
+Project MCP server definitions reach Claude, Cursor, Devin (`.devin/mcp_config.json`), Droid,
+OpenCode and Pi (`.pi/mcp.json`). Codex
+project scope writes no server config; a stealth source writes Codex servers. Global MCP server definitions render
+for all seven configured harnesses. Claude's output owns only `mcpServers` in `.claude.json`; Droid
 writes `.factory/mcp.json`.
 
-Project skills reach all five harnesses. Codex reads `.agents/skills`.
+Project skills reach all seven harnesses. Codex reads `.agents/skills`, and so do Cursor, Devin,
+OpenCode and Pi.
+
+Cursor has no ask list. An `ask` entry is left to Cursor's `approvalMode`, and an `allow` that
+would also cover an `ask` is not rendered for Cursor, so that command still prompts there. Tell
+the user both when a rule they ask for reaches Cursor. Cursor has no global instructions file, so
+loadout writes its global instructions as the rule `~/.cursor/rules/loadout.mdc`, which Cursor
+applies to every workspace under the home folder and to none outside it.
+
+Cursor's `settings` fragment sets keys in `cli-config.json`, such as `approvalMode`,
+`sandbox.mode` and the default model as `selectedModel` with `hasChangedDefaultModel: true`.
+loadout owns only the leaves the fragment names; the CLI's own keys stay. Starting Cursor with
+`--model` saves that model over `selectedModel`, which `check` then reports as drift and `sync`
+refuses to overwrite until the user ports it into the fragment or runs `loadout sync --force`.
+
+Devin matches commands by whole words and has no glob. An `allow` glob is not rendered for Devin,
+and an `ask` or `deny` glob is widened to the words before its `*`; one with `*` inside its first
+word is refused in `ask` and `deny`. Devin lets an `allow` at least as specific as an `ask` override
+it, so such an `allow` is not rendered for Devin and that command still prompts there. A stated
+`[shell] default` renders as `Exec(*)`, and `deny` renders as ask. Tell the user each of these when
+a rule they ask for reaches Devin. A project `deny` or `ask` does not apply in Devin where the
+user's own `config.json` allows the same call or sets `permission_mode` to `dangerous`; project
+sync names each such rule.
+
+Devin's `settings` fragment sets keys in `config.json`, such as `permission_mode`, `agent.model`
+and `read_config_from`. loadout owns only the leaves the fragment names, plus `permissions` and
+`hooks`; the CLI's own keys stay. Devin's model names are its own, such as `swe` or `opus`. By
+default Devin also reads `~/.claude/CLAUDE.md` and Claude's skills and hooks, so with Claude
+configured it sees them twice; `{"read_config_from": {"claude": false}}` in a Devin settings
+fragment (`loadout/settings/devin.json` in a project) stops that, and also stops Devin reading the
+project `CLAUDE.md`. That is the user's choice: ask before setting it. loadout reads `config.json`
+as plain JSON, so a comment in it makes sync refuse.
 
 ## Source rules
 
-Permissions are TOML rules in four tables, and no others:
+Permissions are TOML rules in five tables, and no others:
 
 - `[shell]`: shell command rules for every harness;
 - `[mcp]`: MCP tool rules, which supply the `mcp-permissions` artifact;
-- `[claude.extra]`: Claude-only permission strings;
+- `[claude.extra]`: Claude-only permission strings, `allow` and `deny`;
+- `[devin.extra]`: Devin-only rule strings, `allow`, `ask` and `deny`, such as
+  `Fetch(domain:example.com)`, `Read(…)` or `Write(…)`, which have no portable form;
 - `[opencode.extra]`: OpenCode-only permission keys.
 
 Any other table or key is refused by name; fix the name it reports rather than moving the rules.
 Preserve the existing order: OpenCode and Pi use last-match-wins
-semantics after rendering. Project permissions merge kit, committed, then personal tiers;
-use `permissions.local.toml` only for personal requests. Loadout never gitignores
-`loadout/permissions.local.toml`: when you create it, ask whether to list
-`/loadout/permissions.local.toml` in the project's `.gitignore` or in `.git/info/exclude`, which
-keeps it off the shared list, and add it there before syncing.
+semantics after rendering. Project permissions merge kit, then committed tiers.
+`loadout/permissions.local.toml` is no longer read; sync refuses it, so personal requests go to
+a stealth source that targets the repository.
 
 MCP server definitions are tables in `mcp.toml`, separate from permission policy. Project scope
 has one committed `loadout/mcp.toml`; global scope composes selected sources last-wins. A server
@@ -151,22 +182,42 @@ request and a tool-approval request therefore change different source files even
 the same server.
 
 Global module configuration is copied byte-for-byte from
-`module-config/<harness>/<relative path>` to that harness's configuration directory. Claude, Droid,
-OpenCode and Pi offer this slice; Codex does not. The relative path is authored by the module and must not
+`module-config/<harness>/<relative path>` to that harness's configuration directory. Claude, Cursor,
+Devin, Droid, OpenCode and Pi offer this slice; Codex does not. The relative path is authored by the module and must not
 be derived from its package name. An OpenCode plugin's `.ts` file belongs here rather than under
 `plugins`, which renders enablement OpenCode has no list for.
 
 Project instructions are named in `loadout/config.toml` and stored in
 `loadout/instructions/<name>.md`. Project skills use `loadout/skills/<name>/SKILL.md` with
 supporting files beside it; that is the only form, and a loose file in `skills/` is not a skill.
-The only personal skill form is a folder `loadout/skills/<name>.local/` with its own `SKILL.md`
-and supporting files. It replaces the shared `<name>` skill whole, document and supporting files
-together, and is not an overlay; with no shared skill of that name it is a skill of its own. It is
-personal only while Git ignores it, so add it to `.gitignore` or `.git/info/exclude` when you
-create one.
-`[skills.<name>] agents = [...]` narrows the default set of configured consumers. Kits are
+A `loadout/skills/<name>.local/` folder is no longer read and sync refuses it; a personal skill
+lives in a stealth source, in a folder `<name>.local` that replaces the shared `<name>` skill.
+
+For Markdown shared by rendered skills or subagents, add a line exactly
+`--8<-- "review-grading.md"` in the body. Put the file under the source's `partials/`.
+Global and stealth sources then look under their own `kits/partials/`. A project uses
+`loadout/partials/`. A directory kit or catalog uses its own `partials/`, and catalog kits
+vendor the partials their skills reference. Use a regular file with the exact bare name.
+Includes require `render = true`. Indentation and nested includes are refused. Fenced examples
+stay literal, and each `:::` section or code fence in a partial must close within that file.
+
+`harnesses = [...]` limits a named item to some harnesses: on `[skills.<name>]`,
+`[servers.<name>]`, `[agents.<name>]` (a subagent; global and project only) and `[kit.<name>]`
+(project and stealth). Every harness listed must be declared, and a table limiting a skill, server
+or subagent nothing defines is refused. A withheld server drops only the allow rules naming it for
+that harness; deny and ask rules stay, except for Codex, which cannot hold policy for a server it
+does not get. A project refuses a limited kit with instructions unless it lists
+every declared harness. The old skill key `agents` is refused: rename it to `harnesses`. Cursor and
+Devin (and OpenCode, for skills) read Claude's copies through their imports, so an item that
+reaches Claude and not them still reaches them; sync notes it. A `[skills.<name>]` table needs at least one key. `[skills.<name>] name = "<new>"`
+renames a skill, and `[servers.<name>] name = "<new>"` renames an MCP server, in a global manifest, a
+project `config.toml` or a stealth manifest. Kits are
 listed by name; use `loadout kit add <name> --linked`, `--vendored`, or
-`kit sync <name>` when that command exactly expresses the request.
+`kit sync <name>` when that command exactly expresses the request. A kit edited in a global
+source reaches every project on this machine that uses it on `loadout sync --global`, which also
+updates their unedited vendored copies and syncs each one; report the projects it wrote into. An
+edit to a vendored copy stays in its project unless the user answers `loadout sync`'s push offer
+in a terminal; never answer it for them.
 
 A skill's frontmatter key `agent: <name>` hands its work to the agent of that name from
 `agents/` (or `loadout/agents/`). Claude's copy also gets `context: fork` unless the skill sets
@@ -197,15 +248,16 @@ one section. Before deleting the repeat from a fragment, find every harness bloc
 no other harness loses the rule, and apply the deletion only once the user approves.
 
 Agents (subagents) are `agents/<name>.md` in a global source, or `loadout/agents/<name>.md` in a
-project, and reach every configured harness: Claude, Codex (as TOML), Droid (as a custom droid),
-OpenCode and Pi (which needs the `pi-subagents` package). The frontmatter takes `description`
+project, and reach every configured harness: Claude, Codex (as TOML), Cursor, Devin, Droid (as a
+custom droid), OpenCode and Pi (which needs the `pi-subagents` package). The frontmatter takes `description`
 (required), an optional `name` equal to the file name, `model` and `effort`; the body is the
 agent's instructions, with `::: <harness>` sections. `model` is `inherit` or a per-harness map, one
 indented `<harness>: <model>` line each; a harness left out inherits its parent's model, and
 OpenCode's needs the `provider/model-id` form. A single model name for every harness is an error,
 because no name means the same model everywhere. `effort` is one of `off`, `minimal`, `low`,
 `medium`, `high`, `xhigh`, `max`, translated per harness (a missing level becomes the nearest
-lower one, with a note; OpenCode has no effort), or a per-harness map written verbatim. Anything
+lower one, with a note; Cursor, Devin and OpenCode have no effort, and Cursor takes it in the model,
+as `cursor: <model>[effort=high]`), or a per-harness map written verbatim. Anything
 harness-specific, such as Claude's `tools`, goes in a block keyed by that harness; Droid's `droid:`
 block takes only `tools`, `mcpServers` and `version`, and any other key is refused because Droid
 drops it. A request about
@@ -265,8 +317,9 @@ A stealth source is personal, uncommitted configuration for repositories that ha
 which the user cannot add a `loadout/` folder to. It is a registered folder outside those
 repositories whose `loadout.toml` has a `[stealth]` table with `targets` patterns. Use it when
 the user wants their own instructions, MCP servers, permissions or skills in such a repository.
-Use a personal project source instead when the repository has `loadout/config.toml`, and the
-global source when the change belongs to the whole machine. loadout 0.10.0 called it an overlay;
+A repository that has `loadout/config.toml` is also a target: the project's `loadout sync` renders
+every stealth source that targets it as a personal tier (see item 6 below). Use the global source
+when the change belongs to the whole machine. loadout 0.10.0 called it an overlay;
 `loadout overlay`, `--overlay` and an `[overlay]` table are refused. Before renaming anything,
 remove each 0.10.0 overlay with
 `uvx --python 3.13 --from git+https://github.com/nielsmadan/loadout.git@v0.10.0 loadout overlay remove NAME --yes`.
@@ -288,7 +341,9 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
    `instructions/<name>.md`, `permissions.toml`, `mcp.toml`, `skills/` and `settings/<name>.json`
    (Claude and Droid), named in its `loadout.toml`. The rendered files are
    `CLAUDE.local.md`, `.claude/settings.local.json`, `.claude/skills/`, `.codex/config.toml`,
-   `.codex/rules/<name>.rules`, `.agents/skills/`, `.factory/AGENTS.md`, `.factory/mcp.json`,
+   `.codex/rules/<name>.rules`, `.agents/skills/`, `.cursor/rules/<name>.mdc`, `.cursor/cli.json`,
+   `.cursor/mcp.json`, `.cursor/skills/`, `.devin/rules/<name>.md`, `.devin/config.local.json`,
+   `.devin/mcp_config.local.json`, `.devin/skills/`, `.factory/AGENTS.md`, `.factory/mcp.json`,
    `.factory/settings.local.json`, `.factory/skills/`, `opencode.json`, `.opencode/skills/`,
    `.pi/` and the servers under `projects.<repository>.mcpServers` in `~/.claude.json`. An edit
    made there is refused or overwritten.
@@ -298,26 +353,63 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
    names is refused, since the stealth source's `[[source]]` entries supply its servers. `preserve` is refused too: a
    stealth source owns only the keys it writes. `follow_worktrees` and `git_hook` are reserved and
    refused when `true`; never set them.
+   To reuse a kit from the global source, link it rather than copying its parts into the stealth
+   folder: `loadout kit add <kit> --stealth <name>` adds it to `kits` in the `[stealth]` table, and
+   `loadout kit list --stealth <name>` shows where it resolves. A stealth source only links kits;
+   never pass `--vendored` with `--stealth`. The stealth folder's own instructions come first, and
+   its own rules, servers and skills outrank the kit's, so a same-named skill or server in the
+   folder hides the kit's. When `kit add` prints a note that a skill or instruction fragment in the
+   folder is byte for byte the kit's, offer to delete that copy (and drop the fragment from the
+   `instructions` lists) as the note says, so the stealth source follows the kit. A kit that
+   brings hooks or plugins is refused; report it.
 4. Preview and apply with `loadout check --stealth <name>` and `loadout sync --stealth <name>`, or
    plain `loadout sync` from inside a target repository. `loadout sync --global` also syncs every
-   stealth source, but `--force` then reaches only the global source.
+   stealth source and every project that uses a kit, but `--force` then reaches only the global
+   source.
 5. A key in a stealth source's settings fragment that the harness rewrites (Claude's `/model`, say) is
    an owned key edited outside loadout. Port the harness's value into the stealth source's
    `settings/<name>.json` and sync. `preserve` is refused in a stealth source, so the key cannot be
    handed to the harness: removing it from the fragment makes the next sync delete it from the
    file, the harness's value with it. Do that only when the user asks, and say so first.
-6. A repository that has adopted loadout (it has `loadout/config.toml`) is not a stealth target.
-   Its stealth sources retire their files there on the next sync, before the project syncs. When `check`
-   there prints `adopted loadout; the stealth source retired its files here`, or `skipped: adopted
-   loadout`, run `loadout sync` before porting anything: the stealth source's files in it are the user's
-   personal configuration, never the project's, and must not be ported into `loadout/`.
+   `[sync] model_changes` covers only the global source's files, never a stealth source's.
+6. In a repository that has adopted loadout (it has `loadout/config.toml`), a stealth source writes
+   only its Claude MCP servers into `~/.claude.json`; the project's `loadout sync` renders the rest, as a
+   personal tier merged into the same pass, for the harnesses both declare (a `note:` names the
+   skipped ones). Stealth files written there before adoption retire on the next sync, before the
+   project syncs. When `check` there prints `adopted loadout; the stealth source retired its files
+   here`, run `loadout sync` before porting anything: the stealth source's files in it are the
+   user's personal configuration, never the project's, and must not be ported into `loadout/`. The
+   project has no personal files: `loadout/permissions.local.toml` and `loadout/skills/<name>.local/`
+   are refused with exit 3, so move their content into a stealth source that targets the repository.
+   - The team's name wins. A `refused: stealth <name>: its skill|server <x> clashes with the team's
+     ...` line (exit 3, the rest still written) gives the fix: add `[skills.<x>] name = "<new>"` or
+     `[servers.<x>] name = "<new>"` to the stealth manifest, or name a skill's folder `<x>.local` to
+     replace the team's. An alias matches `[A-Za-z0-9][A-Za-z0-9_.-]*` and does not end in `.local`.
+     A renamed server's rules from the same kit or source follow it; rules in the manifest's own
+     folder and native `[claude.extra]` / `[devin.extra]` / `[opencode.extra]` entries do not, so write those with the
+     new name.
+   - Several stealth sources compose in alphabetical order of their names; the first wins a name.
+   - A source that cannot be read (a broken manifest, an unresolved kit) is held with a `refused:`
+     line and exit 3: its files stay until it is fixed, and a team permission file or shared personal
+     instruction document it wrote into is left as it is on disk, with its own `refused:` line. Run
+     from a git hook the sync keeps the team's exit code.
+   - `loadout sync --stealth <name>`, `--global` and `loadout stealth remove <name>` also sync the
+     adopted clones the source matches; a plain `loadout sync` does not. `stealth remove` keeps the
+     `removing` mark until every clone is done, so run it again after a failure. When a clone stops
+     it because the user edited a personal file, show the diff and ask: `loadout stealth remove
+     <name> --force` keeps that file as it is and finishes; it stops managing a file only that
+     source wrote, and leaves one another source writes managed by that source. An edited team file
+     still stops it: port the edit with /loadout or undo it, then run the removal again.
+   - A personal document that no longer parses (such as `.claude/settings.local.json`) is refused
+     alone with exit 3; the team still syncs. `sync --force` does not replace it: tell the user to
+     fix or delete it.
 7. Stealth refusals have their own meaning. A path the team tracks, a path another owner records,
    a key or server the user defined and a path git would not ignore (exit 3) cannot be forced:
    report them. An output or key edited outside loadout (exit 1) follows “Porting a change made
    outside loadout”, with `--stealth <name>` in place of `--root`. A note `saved by the harness, not in
-   the stealth source: <rule>` is an approval Claude or Droid saved: ask whether to add it to the stealth source's
-   `permissions.toml` or delete it; it never blocks sync. When the note says the rule is not shown, the saved rule
-   holds a credential; tell the user to read the file, and never copy the rule into `permissions.toml`.
+   the stealth source: <file>: <list>: <rules>` lists approvals Claude or Droid saved: ask whether to add them to the stealth source's
+   `permissions.toml` or delete them; it never blocks sync. When the note lists `a rule not shown because it
+   holds a secret`, that saved rule holds a credential; tell the user to read the file, and never copy the rule into `permissions.toml`.
 8. `loadout stealth remove <name>` retires everything the stealth source wrote. Run it only when the user
    asks. Never edit `stealth.toml`, a repository's `.git/info/exclude` or `~/.claude.json` by
    hand to get past a refusal.
@@ -374,7 +466,7 @@ flags these changes; it does not merge them.
    source” in [onboarding](onboarding.md) describes, and never print the value back to the user.
 3. Port each change into the source that owns it:
    - a global harness file goes to the global source, a project file to the project source, and a
-     project `*.local*` file to the personal tier. For a stealth output or key (the scope is
+     project `*.local*` file to a stealth source that targets the repository. For a stealth output or key (the scope is
      `--stealth <name>`), none of these applies: the owning source is the stealth folder, or the
      `[[source]]` its `loadout.toml` names, even though the file sits in the target repository.
      Never write `loadout/` into the target repository and never run `init project` there;
@@ -382,7 +474,9 @@ flags these changes; it does not merge them.
      profile;
    - a structured entry (a permission, an MCP server, a hook, a setting) is written in its slice
      source's own form, not the harness's spelling: a Codex `prefix_rule` approval becomes a
-     `[shell]` entry in `permissions.toml`;
+     `[shell]` entry in `permissions.toml`. A Devin rule with no portable form, such as the
+     `Fetch(domain:*)` a web-fetch approval saves into `config.json`, goes to `[devin.extra]` in
+     the same list, as written;
    - for prose (instructions, a skill), decide whether the change applies to every harness or only
      to the one it was made in, and keep a harness-only change in a `::: <harness>` section.
 4. Tell the user which harnesses the ported change now reaches. An approval clicked in one harness
@@ -400,33 +494,50 @@ flags these changes; it does not merge them.
 
 ### Settings a harness saves itself
 
-Harness commands save some settings into files loadout writes. That is drift: the source owns
+A model or effort picked in a session is not ported. `[sync] model_changes` in the global
+`loadout.toml` answers it: `restore` (the default) puts the source's value back, `adopt` writes
+the harness's value into the fragment first, and only `refuse` makes it drift. The keys are
+Claude's `model` and `modelSettings`, Codex's `model` and `model_reasoning_effort`, Cursor's
+`selectedModel`, `model`, `modelParameters` and `hasChangedDefaultModel`, Devin's `agent.model`,
+Droid's `model`, `reasoningEffort`, `specModeModel` and `specModeReasoningEffort` under
+`sessionDefaultSettings`, and Pi's `defaultProvider`, `defaultModel` and `defaultThinkingLevel`.
+A `check` note that one `was changed outside loadout` is not drift: tell the user what the next
+sync does and change nothing. When a refused sync adds `note: the change to <keys> in <file>
+would have been restored` (or `adopted`), only the other edits in that file need porting; the model
+keys follow the setting once they are ported. A `WARNING: cannot adopt <key> from <file>: <reason>`,
+or a `check` note that the next sync cannot adopt one, needs what the reason names: declare the
+settings fragment, keep the key in one fragment, or port the value by hand when it lives in another
+source or looks like a secret. When the source changed the key too since the last sync, ask the user
+which value to keep: edit the fragment to that value, or run `loadout sync --force` to keep the
+source's. To keep a session's model for good under `restore`, edit the
+fragment's value, or set `model_changes = "adopt"` when the user wants that every time.
+
+Every other setting harness commands save into files loadout writes is drift: the source owns
 those keys. Claude's and Droid's `settings.json`, OpenCode's `opencode.json`, Pi's `settings.json`
 and pi-permission-system's `config.json` are written whole, so any key the harness adds or
-changes there is `hand-edited`, set in the source or not. Codex's `config.toml` compares only the
-keys the source sets, as `owned-key` or `owned-key-removed`.
+changes there is `hand-edited`, set in the source or not. Codex's `config.toml` and Devin's
+`config.json` compare only the keys the source sets, as `owned-key` or `owned-key-removed`.
 
 | harness | action | key | file |
 |---|---|---|---|
-| Claude | `/model`; a model name retired by an upgrade | `model` | `~/.claude/settings.json` |
-| Claude | `/effort`, or the effort in `/model` | `modelSettings` | `~/.claude/settings.json` |
 | Claude | `/plugin` at user scope | `enabledPlugins`, `extraKnownMarketplaces` | `~/.claude/settings.json` |
 | Claude | `/theme`, `/config` | `theme` and other keys | `~/.claude/settings.json` |
 | Claude | making auto mode the default | `permissions.defaultMode` | `~/.claude/settings.json` |
-| Codex | `/model` | `model`, `model_reasoning_effort` | `~/.codex/config.toml` |
 | Codex | approving an MCP tool for good | `mcp_servers.<server>.tools.<tool>.approval_mode` | `~/.codex/config.toml` |
 | Codex | the plugin browser | `plugins."<name>@<marketplace>"` | `~/.codex/config.toml` |
-| Droid | `/model`, effort and autonomy pickers | `sessionDefaultSettings` | `~/.factory/settings.json` |
+| Droid | the autonomy picker (`/model` and effort are model changes) | `sessionDefaultSettings` | `~/.factory/settings.json` |
 | Droid | `/settings`; plugin and marketplace installs | `theme` and other keys; `enabledPlugins`, `extraKnownMarketplaces` | `~/.factory/settings.json` |
 | OpenCode | desktop app shell setting; `opencode plugin add`; `opencode mcp add --global` | `shell`, `plugins`, `mcp` | `~/.config/opencode/opencode.json` |
-| Pi | `/model` or `/thinking`, then Ctrl+S | `defaultProvider`, `defaultModel`, `defaultThinkingLevel` | `~/.pi/agent/settings.json` |
 | Pi | `/settings`, `/scoped-models`; `pi install`, `pi config` | `theme`, `modelThinkingLevels`, `enabledModels`; `packages` | `~/.pi/agent/settings.json` |
 | Pi | `/permission-system` | `yoloMode`, `debugLog`, `permissionReviewLog` | `~/.pi/agent/extensions/pi-permission-system/config.json` |
 | Pi | `/mcp`: enable, disable, exposure; "Disable in this project" | `enabled`, `exposure`, `toolExposure` in a server's entry; an override entry | `~/.pi/agent/mcp.json`, `.pi/mcp.json` |
 
 Not drift: OpenCode's TUI model pick (`~/.local/state/opencode/model.json`) and TUI settings
 (`~/.config/opencode/cli.json`), which loadout does not write; Droid's `trustedFolders` and Pi's
-`lastChangelogVersion`, which the presets preserve; Pi's `settings.json` when `[pi]` does not
+`lastChangelogVersion`, which the presets preserve; every key of Cursor's `cli-config.json`
+except `permissions` and the keys a settings fragment sets, which the CLI rewrites with its own
+defaults and loadout does not own; the keys
+Devin writes into its `config.json` itself (`version`, `devin`, `shell`, `theme_mode`); Pi's `settings.json` when `[pi]` does not
 declare `plugins`; Codex keys the source does not set; Claude's project
 `.claude/settings.local.json`, which a project source does not write.
 
@@ -436,7 +547,7 @@ Ask the user which answer they want:
    `plugins` fragment, or `[mcp]` policy in `permissions.toml` for a Codex tool approval. Every
    machine gets it.
 2. Hand the key to the harness (not for a stealth source, which refuses `preserve`; see Stealth sources):
-   remove it from the fragment, if it is there, and add it to that harness block's `preserve`, such as `preserve = ["model", "modelSettings"]` under `[claude]`, then
+   remove it from the fragment, if it is there, and add it to that harness block's `preserve`, such as `preserve = ["theme"]` under `[claude]`, then
    sync. Sync copies a preserved key from the file on disk, so a fresh machine starts without it.
    `preserve` takes top-level keys only (preserving `modelSettings` hands over every model's entry)
    and refuses a key the source or a slice writes: `permissions`, Claude's `hooks` and

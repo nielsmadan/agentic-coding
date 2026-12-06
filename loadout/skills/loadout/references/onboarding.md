@@ -8,7 +8,7 @@ loadout init global /work/dotfiles --harness pi --dry-run --json
 ```
 
 Scope is a subcommand: `init project` or `init global`. Global source selection defaults to cwd.
-`init project` exits 3 in a repository a stealth source has written into ("a stealth source writes personal files here"), and while any stealth record is unreadable or newer. Do not work around it: for personal configuration there, edit the stealth source (see “Stealth sources” in [configuration](configuration.md)); to adopt the repository, narrow the stealth source's `targets` so they no longer match it and run `loadout sync --stealth <name>` (a plain `loadout sync` inside the repository no longer reaches that stealth source), or run `loadout stealth remove <name>` when the user asks.
+`init project` exits 3 while any stealth record is unreadable or newer. It does not adopt personal items: a `.local` file, a path under a `.local` folder, a git-ignored path and a path a stealth source's record lists stay where they are, with a note (`personal; init leaves it where it is — manage it from a stealth source` or `written by stealth source <name>; it keeps rendering them`). Do not move them into `loadout/`: for personal configuration, edit a stealth source that targets the repository (see “Stealth sources” in [configuration](configuration.md)). After init, `loadout sync` renders every such stealth source with the team's configuration.
 Use a dedicated directory, never HOME or the filesystem
 root for a new repository. Without `--root`, project init resolves the enclosing Loadout/Git root
 from a nested directory; `--root` is used as given, so a monorepo folder such as `apps/web` becomes
@@ -34,7 +34,7 @@ own, as “Guidance held twice” in [configuration routing](configuration.md#gu
 describes, and offer to delete what the project repeats.
 
 Init keeps a project's `.claude/settings.local.json` in place, and Claude still applies it. After
-init, offer to move the permissions it still needs into `loadout/permissions.local.toml`, ask
+init, offer to move the permissions it still needs into a stealth source's `permissions.toml`, ask
 about each entry that looks stale, and delete the file once the user agrees nothing in it is
 left to keep. Each verdict (`allow`, `ask`, `deny`) keeps its list:
 
@@ -49,11 +49,12 @@ left to keep. Each verdict (`allow`, `ask`, `deny`) keeps its list:
   and leave it in `settings.local.json`, which then stays.
 
 `[shell]` and `[mcp]` entries are not Claude's alone: they render for every configured harness
-that can express them. An exact entry renders for Claude, OpenCode and Pi, while Codex and Droid
-leave an exact `allow` or `ask` to their own approval and treat an exact `deny` as a prefix. Tell
-the user which harnesses each moved rule now reaches. Loadout never gitignores
-`permissions.local.toml`, so before the first sync ask whether to list
-`/loadout/permissions.local.toml` in `.gitignore` or in `.git/info/exclude`, and add it there.
+that can express them. An exact entry renders for Claude, Cursor, Devin, OpenCode and Pi, while
+Codex and Droid leave an exact `allow` or `ask` to their own approval and treat an exact `deny` as a
+prefix. Cursor has no `ask` at all: it leaves one to its `approvalMode` and drops an `allow` covering
+it. Devin has no glob: it drops an `allow` glob and widens an `ask` or `deny` glob to the words
+before its `*`, and it drops an `allow` that falls inside an `ask`. Tell the user which harnesses
+each moved rule now reaches.
 
 Init installs no Git hooks. When the project or global source is in a Git repository, offer them
 separately, after init. Preview first with
@@ -164,9 +165,10 @@ each one into an environment variable:
 
 - An HTTP MCP server's bearer token: replace the literal `Authorization` header in `mcp.toml` with
   `auth_env_var = "<NAME>"`. Loadout renders the name for each harness: `bearer_token_env_var` for
-  Codex, `Bearer ${NAME}` for Claude, Droid and Pi, `{env:NAME}` for OpenCode.
+  Codex, `Bearer ${NAME}` for Claude, Droid and Pi, `Bearer ${env:NAME}` for Cursor and
+  Devin, `{env:NAME}` for OpenCode.
 - Any other value: use the reference syntax of the harness that reads it (`${NAME}` in Claude and Pi
-  MCP entries, `{env:NAME}` in OpenCode), and only in a source that harness alone reads.
+  MCP entries, `${env:NAME}` in Cursor and in Devin headers, `{env:NAME}` in OpenCode), and only in a source that harness alone reads.
   `mcp.toml`'s `env`, `args` and `headers` reach every harness as written, so a reference there is
   read literally by a harness that does not expand that syntax. When no reference fits, say so and
   leave the value in place.
