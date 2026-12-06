@@ -40,7 +40,7 @@ and Pi's `loadout/module-config/pi/extensions/statusline/index.ts`:
 | Claude | command `~/.claude/hooks/statusline.sh`, `refreshInterval: 60` |
 | Codex | built-in items: `project-name`, `model-with-reasoning`, `context-used`, `weekly-limit`, `thread-name` |
 | Droid | command `~/.factory/statusline.sh` (→ `statusline.py`, fetches Factory limits) |
-| Pi | `statusline` extension |
+| Pi | `statusline` extension; `⏳` weekly window from ChatGPT's `wham/usage` on a ChatGPT subscription |
 | Devin | none: the CLI has no custom status line (3000.14) |
 | OpenCode | — |
 

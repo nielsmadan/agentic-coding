@@ -485,6 +485,15 @@ colors on one row; other extension statuses fit inline, with lower-priority fiel
 dropped on narrow terminals. The npm `pi-statusline` plugin is disabled in
 `loadout/plugins/pi.json`. Reload an existing Pi session with `/reload`.
 
+On a ChatGPT subscription (`pix`, or any `openai` / `openai-codex` model signed in with
+OAuth) the footer adds Claude's `⏳` weekly window: percent used, today's share left and time
+to reset. Pi's requests carry no rate-limit data, so the extension reads
+`https://chatgpt.com/backend-api/wham/usage`, the undocumented endpoint behind Codex's
+`/status`, at session start, on a model switch and after a turn, at most once a minute. It
+authenticates with the `openai-codex` login, because the `openai` login's token is scoped to
+`api.openai.com` and the endpoint answers 401; without that login (`pi auth login
+openai-codex`) the segment stays hidden.
+
 `./sync.sh` registers `bin/codex-statusline` as a local MCP provider on Codex versions
 with custom status line support. The provider uses Claude's footer renderer for the
 nono indicator, model, effort, Fast mode, context bar, and weekly usage budget.
