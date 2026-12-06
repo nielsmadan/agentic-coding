@@ -10,4 +10,4 @@ What this means for you (the agent):
 - **Trust auto-injection for HTTP MCPs and CLI tools.** When you invoke an HTTP MCP tool, the relevant token is already in this process's env (injected at launch). You don't need to fetch or check it.
 - **If a needed credential genuinely isn't injected**, ask the user. They'll decide whether to add it to the store or pass it some other way.
 
-Architecture details (for if the user asks you to help debug or extend the setup, not for general lookup): `~/rc/CLAUDE.md` has the full description.
+Architecture details (for if the user asks you to help debug or extend the setup, not for general lookup): `~/rc/docs/secrets.md` has the full description.
