@@ -14,7 +14,6 @@ declare module 'claude-code' {
       checks: DevChecks
       topic: DevTopic | null
       note: DevNote | null
-      preview: string
       callboard: string
     }
   }

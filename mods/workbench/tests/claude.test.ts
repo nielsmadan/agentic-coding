@@ -92,7 +92,7 @@ async function rows($: Engine, surface: (typeof SURFACES)[number] = 'terminal'):
   const ui = await $.ui.mount({ ...BAND, surface })
   const found = await ui.findAll({ type: 'Text' })
   await ui.unmount()
-  const texts = found.map(element => element.text).filter(text => !text?.startsWith('› '))
+  const texts = found.map(element => element.text)
   return texts
     .flatMap((text, index) => (index % 2 === 0 ? [`${text}${texts[index + 1] ?? ''}`] : []))
     .join('  ')
@@ -106,47 +106,6 @@ async function settle(clock: { advance: (ms: number) => Promise<void> }): Promis
   await clock.advance(1)
   await clock.advance(1)
 }
-
-test('Claude shows the latest typed first line above the checklist and clears it with the session', async ($, on) => {
-  engine(on)
-  mock.session(on)
-  const submit = (kind: 'composer' | 'peer', text: string) =>
-    $.session.append({
-      door: 'prompt',
-      origin: { kind },
-      uuid: kind,
-      message: { type: 'user', role: 'user', content: [{ type: 'text', text }] },
-    })
-
-  await $.session.start(START)
-  await submit('composer', '  \nFix the résumé export\r\nKeep the CSV format')
-  await submit('peer', 'Background update')
-  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.findAll({ type: 'Text' }))[0]?.text).toBe('› Fix the résumé export')
-  await band.unmount()
-
-  await $.classic.SessionStart({ source: 'clear', session_id: 'sess-2' })
-  const clear = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await clear.findAll({ type: 'Text' })).map(element => element.text)).toEqual(
-    ['✗ ', 'cr', '✗ ', 'fm', '✗ ', 'qa', '✗ ', 'qt'],
-  )
-  await clear.unmount()
-})
-
-test('Claude restores the most recent user line from session history', async ($, on) => {
-  engine(on, {
-    turns: 1,
-    messages: [
-      { role: 'user', text: 'Saved request\nExtra detail', toolUses: [] },
-      { role: 'user', text: '', toolUses: [] },
-      { role: 'assistant', text: 'Done.', toolUses: [] },
-    ],
-  })
-  await $.session.start(START)
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await ui.findAll({ type: 'Text' }))[0]?.text).toBe('› Saved request')
-  await ui.unmount()
-})
 
 test('a fresh session shows every check crossed on one line', async ($, on) => {
   engine(on)

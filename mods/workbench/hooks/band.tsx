@@ -5,7 +5,6 @@ import { checkItems, noteSpace, noteText, UNCHECKED } from '../core/checklist'
 
 const checksAtom = atom({ plugin: 'workbench', key: 'checks' } as const, UNCHECKED)
 const noteAtom = atom({ plugin: 'workbench', key: 'note' } as const, null)
-const previewAtom = atom({ plugin: 'workbench', key: 'preview' } as const, '')
 const callboardAtom = atom({ plugin: 'workbench', key: 'callboard' } as const, '')
 
 export function registerBand(on: On): void {
@@ -13,16 +12,9 @@ export function registerBand(on: On): void {
     if (e.props.hasSurvey) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const note = noteText(await read($, noteAtom), noteSpace(e.props.bodyColumns))
-    const isMain = e.props.view?.agentId === undefined
-    const preview = isMain ? await read($, previewAtom) : ''
-    const callboard = isMain ? await read($, callboardAtom) : ''
+    const callboard = e.props.view?.agentId === undefined ? await read($, callboardAtom) : ''
     return (
       <Box width={e.props.bodyColumns} flexDirection="column">
-        {preview === '' ? null : (
-          <Text dimColor wrap="truncate-end" maxLines={1}>
-            {preview}
-          </Text>
-        )}
         <Box gap={2}>
           {checkItems(await read($, checksAtom)).map(({ check, label, mark, color }) => (
             <Box key={check}>

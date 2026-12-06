@@ -1,6 +1,6 @@
 {
   "name": "workbench",
   "version": "0.2.0",
-  "description": "Shows the latest prompt's first line, a cr / fm / qa / qt checklist and the session's callboard handle and channel, and names the session after its feature",
+  "description": "Shows a cr / fm / qa / qt checklist and the session's callboard handle and channel, and names the session after its feature",
   "types": "./types/index.d.ts"
 }
