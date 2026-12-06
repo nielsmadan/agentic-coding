@@ -119,7 +119,7 @@ class ExtractionTests(unittest.TestCase):
                 self.assertIn(ex.DEFAULT_MODEL, result.stdout)
 
 
-GX10_ENV = {"GX10_BASE_URL": "http://gx10.test:8000/v1/", "GX10_API_KEY": "k"}
+ROUTER_ENV = {"LLM_ROUTER_URL": "http://router.test:4000/v1/", "LLM_ROUTER_KEY": "k"}
 
 
 class RoutingTests(unittest.TestCase):
@@ -127,7 +127,7 @@ class RoutingTests(unittest.TestCase):
         self.public = ex.Extraction("question", "candidate", 7)
         self.private = ex.Extraction("question", "candidate", 7, private=True)
 
-    def route(self, request, fenced, env=GX10_ENV, local=None):
+    def route(self, request, fenced, env=ROUTER_ENV, local=None):
         with (
             mock.patch.object(
                 ex, "post_local", side_effect=local or ["local answer"]
@@ -144,7 +144,7 @@ class RoutingTests(unittest.TestCase):
         answer, on_gx10, _ = self.route(self.public, "page")
         self.assertEqual(answer, "local answer")
         _, request, local, _ = on_gx10.call_args.args
-        self.assertEqual(local, ex.Local("http://gx10.test:8000/v1", "k"))
+        self.assertEqual(local, ex.Local("http://router.test:4000/v1", "k"))
         self.assertEqual(request.timeout, ex.local_timeout(len("page"), 30))
 
     def test_large_public_page_goes_hosted(self):
@@ -166,7 +166,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(answer, "hosted answer")
 
     def test_public_page_goes_hosted_without_gx10_settings(self):
-        answer, _, _ = self.route(self.public, "page", env={"GX10_API_KEY": "k"})
+        answer, _, _ = self.route(self.public, "page", env={"LLM_ROUTER_KEY": "k"})
         self.assertEqual(answer, "hosted answer")
 
     def test_private_input_goes_to_the_gx10_with_a_scaled_timeout(self):
@@ -191,7 +191,7 @@ class RoutingTests(unittest.TestCase):
 
     def test_local_request_turns_thinking_off(self):
         payload = {"choices": [{"message": {"content": " answer "}}]}
-        local = ex.Local("http://gx10.test:8000/v1", "k")
+        local = ex.Local("http://router.test:4000/v1", "k")
         with (
             mock.patch.object(ex, "check_reachable"),
             mock.patch.object(
@@ -202,7 +202,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(answer, "answer")
         req = opened.call_args.args[0]
         body = json.loads(req.data)
-        self.assertEqual(req.full_url, "http://gx10.test:8000/v1/chat/completions")
+        self.assertEqual(req.full_url, "http://router.test:4000/v1/chat/completions")
         self.assertEqual(req.get_header("Authorization"), "Bearer k")
         self.assertEqual(body["model"], ex.LOCAL_MODEL)
         self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
@@ -213,9 +213,9 @@ class RoutingTests(unittest.TestCase):
             ex.socket, "create_connection", side_effect=TimeoutError("timed out")
         ) as connect:
             with self.assertRaises(ex.ExtractError) as raised:
-                ex.check_reachable("http://gx10.test:8000/v1")
+                ex.check_reachable("http://router.test:4000/v1")
         self.assertTrue(raised.exception.retryable)
-        self.assertEqual(connect.call_args.args[0], ("gx10.test", 8000))
+        self.assertEqual(connect.call_args.args[0], ("router.test", 4000))
         self.assertEqual(connect.call_args.kwargs["timeout"], ex.LOCAL_CONNECT_S)
 
 

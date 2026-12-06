@@ -14,10 +14,11 @@ import urllib.request
 # fallback runs on separate Google infrastructure, so it covers a 429 or outage.
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
 FALLBACK_MODEL = "google/gemini-3.1-flash-lite"
-# The GX10's vLLM (rc's `llm` profile). The URL comes from the secrets store
-# with the key, which keeps the tailnet name out of this public repo.
-LOCAL_URL_ENV = "GX10_BASE_URL"
-LOCAL_KEY_ENV = "GX10_API_KEY"
+# The GX10's LiteLLM router (rc's llm/router). The URL comes from the secrets
+# store with the key, which keeps the tailnet name out of this public repo.
+LOCAL_URL_ENV = "LLM_ROUTER_URL"
+LOCAL_KEY_ENV = "LLM_ROUTER_KEY"
+# Private input relies on this router model having no hosted fallback.
 LOCAL_MODEL = "qwen3.8-flash-next"
 # Measured on the GX10 on 2026-11-24.
 CHARS_PER_TOKEN = 2.85

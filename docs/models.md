@@ -54,6 +54,6 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `ccli` | Anthropic subscription | `haiku` | `pratfall/config.toml` |
 | `cxcli` | ChatGPT subscription | GPT-5.6 Luna (low) | `pratfall/config.toml` |
 | `occli` | OpenRouter | GPT-6 Luna | `pratfall/config.toml` |
-| `jina-fetch`, `distill` | the GX10's vLLM, then OpenRouter | Qwen3.8-Flash-Next on the GX10 (`GX10_BASE_URL`, `GX10_API_KEY`) for public pages up to 85K chars and for all private input; otherwise DeepSeek V4.1 Flash 1017, fallback Gemini 3.1 Flash Lite. `distill` input is private unless `--public` | `bin/extraction.py` |
+| `jina-fetch`, `distill` | the GX10's LiteLLM router, then OpenRouter | Qwen3.8-Flash-Next on the GX10 (`LLM_ROUTER_URL`, `LLM_ROUTER_KEY`) for public pages up to 85K chars and for all private input; otherwise DeepSeek V4.1 Flash 1017, fallback Gemini 3.1 Flash Lite. `distill` input is private unless `--public` | `bin/extraction.py` |
 | workbench checklist classifier, pi | OpenRouter | same pair as extraction | `mods/workbench/pi/checklist.ts` |
 | workbench checklist classifier, Claude Code | the session's own account | a fork of the session; `haiku` (low) for transcript-log classification | `mods/workbench/hooks/checklist.tsx` |
