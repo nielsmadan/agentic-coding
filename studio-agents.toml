@@ -16,7 +16,7 @@
 # assume Niels at the keyboard; `interactive` swaps for its unattended version.
 #
 # The fleet's blind-spots (loadout/studio-agents/) sends open decisions to the
-# project's lead. It keeps the skill's name because longshot, brainstorm and the
+# project's lead. It keeps the skill's name because longshot, approaches and the
 # research skills call it by that name.
 
 extends = "studio"

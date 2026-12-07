@@ -29,7 +29,7 @@ export const checkItems = (checks: DevChecks): CheckItem[] =>
 const NEW_WORK_SKILLS = new Set([
   'chipshot',
   'longshot',
-  'brainstorm',
+  'approaches',
   'brainstorming',
   'writing-plans',
   'blind-spots',
