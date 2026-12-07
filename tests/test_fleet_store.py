@@ -169,6 +169,17 @@ print(json.dumps({"provider_from_fleet": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN
                 "provider_from_fleet": True,
                 "extra_credentials": [],
                 "last_arg": message,
-                "lookup": [str(ROOT / "bin"), str(bins), *os.defpath.split(os.pathsep)],
+                "lookup": [
+                    str(ROOT / "bin"),
+                    str(bins),
+                    "/bin",
+                    "/usr/bin",
+                    "/opt/bin",
+                    "/usr/local/share/mise/shims",
+                    "/opt/homebrew/bin",
+                    "/opt/homebrew/sbin",
+                    "/usr/sbin",
+                    "/sbin",
+                ],
             },
         )

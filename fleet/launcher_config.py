@@ -65,11 +65,24 @@ def configured_store(home, inherited_store=None):
     return store
 
 
+# A launchd caller passes a bare PATH; these match ~/.zshenv, so sops and mise's tools resolve.
+TOOL_DIRS = (
+    "/opt/bin",
+    "/usr/local/share/mise/shims",
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin",
+)
+
+
 def fleet_path(search_path, ac_bin):
     absolute = (
         entry for entry in search_path.split(os.pathsep) if os.path.isabs(entry)
     )
-    return os.pathsep.join(dict.fromkeys((str(ac_bin), *absolute)))
+    return os.pathsep.join(dict.fromkeys((str(ac_bin), *absolute, *TOOL_DIRS)))
 
 
 def injection_env(parent, home, store, ac_bin):
