@@ -121,8 +121,9 @@ SYMLINKS=(
   "$SCRIPT_DIR/bin/sops-exec:$HOME/.local/bin/sops-exec"
   "$SCRIPT_DIR/bin/cf-as:$HOME/.local/bin/cf-as"
   "$SCRIPT_DIR/bin/agent-chromium:$HOME/.local/bin/agent-chromium"
-  # The hooks and plugins that report the sandbox status call it from here.
+  # The hooks and plugins that report the sandbox status, and the callboard join hook, call these from here.
   "$SCRIPT_DIR/bin/agent-sandbox-status:$HOME/.local/bin/agent-sandbox-status"
+  "$SCRIPT_DIR/bin/callboard-autojoin:$HOME/.local/bin/callboard-autojoin"
   "$SCRIPT_DIR/bin/agent-device-daemon:$HOME/.local/bin/agent-device-daemon"
   # On the Studio, shells that skip ~/.airc (Codex runs a fresh login shell) would
   # otherwise find mise's gh, which ignores the per-owner tokens.

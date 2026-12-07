@@ -26,8 +26,8 @@ Every member talks through callboard; its skill has the commands. The lead creat
 for the crew, members join it, and briefs, reports, hellos and blockers are posted there.
 
 - **Handles.** A session's handle is the starred row of `callboard who`. A session with none joins
-  as its session name lowercased; a worker's session is named after its crew member, so its handle
-  is the member name. The lead's handle is what `crew init --session` records.
+  under the default handle the global instructions define (`callboard2` for `callboard/dev2`). The
+  lead's handle is what `crew init --session` records.
 - **Send** `<line>` to a member, everywhere below, means posting it in the chat with an @mention
   of that member: `callboard group send <chat> "@<handle> <line>"`. Only an @mention rings: a post
   wakes only the members it names, and everything else waits unread until the next
@@ -49,8 +49,8 @@ be established, ask for the path before changing crew state.
    tell the user to restart this session through the launcher: every report would otherwise fail
    to reach you.
 2. **Initialise** in the lead's checkout, on the integration branch:
-   `crew init --session <your handle> --chat crew-<project> [--mode peers]`, where `<project>` is the project's
-   directory name lowercased. Then open the chat:
+   `crew init --session <your handle> --chat crew-<project> [--mode peers]`, where `<project>` is the
+   project name the global instructions define (the repository's name). Then open the chat:
    `callboard group create crew-<project> --open --project <project>`. If that name is taken by
    another crew, add a suffix and run `crew init --chat` again with it.
 3. **Run the check command on `I`** and post the baseline in the chat:
@@ -58,7 +58,7 @@ be established, ask for the path before changing crew state.
 --8<-- "crew-worker-homes.md"
 5. **Invite each worker yourself.** The user naming a session or checkout for the crew is the
    authorisation to invite it; invite nobody else. Use the session's callboard handle as its
-   member name (or its session name, when it has no handle yet), and send the invitation (format
+   member name (or the default handle it will join under, when it has none yet), and send the invitation (format
    in `references/brief.md`) by the first route that reaches it:
    - its handle in `callboard who`: `callboard dm <handle> "crew invite …"`;
    - otherwise give the user the start line; when a session is already open in that checkout,
@@ -118,19 +118,20 @@ goes to the user.
 
 ### Example: the user sets up a crew by hand
 
-User, in the `app/dev1` checkout: *"crew: I'll review with you here, dev2 and dev3 implement."*
+User, in the `app/dev1` checkout of the `app` repository: *"crew: I'll review with you here, dev2
+and dev3 implement."*
 
 Actions:
-1. `callboard who` shows `dev1` starred. `crew init --session dev1 --chat crew-app`,
+1. `callboard who` shows `app1` starred. `crew init --session app1 --chat crew-app`,
    `callboard group create crew-app --open --project app`, the check command on `main`, and the
-   `baseline` post. Then `crew add dev2 ../dev2`, `crew add dev3 ../dev3`.
-2. Both sessions are on callboard as `dev2` and `dev3`, so dm each a `crew invite` naming
-   `crew join dev1`. Both join `group:crew-app`, are level with the baseline sha, and post hellos; `crew status` shows both
-   joined and level.
-3. As the review settles things, write `.git/crew/briefs/B-1.md` for the settings screen and post
-   `@dev2 brief <path>`, and `B-2.md` for sync errors to `@dev3`.
-4. dev2 reports. `crew integrate dev2 --dry-run` matches the report;
-   `crew integrate dev2 --skip dev3` lands 4 commits; the lead's check run is green.
+   `baseline` post. Then `crew add app2 ../dev2`, `crew add app3 ../dev3`.
+2. Both sessions are on callboard as `app2` and `app3`, so dm each a `crew invite` naming
+   `crew join app1`. Both join `group:crew-app`, are level with the baseline sha, and post
+   hellos; `crew status` shows both joined and level.
+3. As the review settles things, write `.git/crew/briefs/B-1.md` for the settings screen and send
+   app2 `brief <path>`, and `B-2.md` for sync errors to app3.
+4. app2 reports. `crew integrate app2 --dry-run` matches the report;
+   `crew integrate app2 --skip app3` lands 4 commits; the lead's check run is green.
 
 Result: `main` in dev1 carries both batches, dev2 is level again, and nothing was pushed.
 

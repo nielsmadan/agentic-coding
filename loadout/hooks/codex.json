@@ -6,6 +6,11 @@
           "type": "command",
           "command": "~/.local/bin/agent-sandbox-status",
           "timeout": 5
+        },
+        {
+          "type": "command",
+          "command": "~/.local/bin/callboard-autojoin",
+          "timeout": 20
         }
       ]
     }

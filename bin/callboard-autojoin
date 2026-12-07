@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""SessionStart hook: join callboard under the default handle and the project's channel."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
+
+NO_CHANNEL_DIRS = ("wrksp/_external", "wrksp/_scratch")
+WHOAMI_WAIT_SECONDS = 6.0
+NAME_LIMIT = 64
+
+
+def run(args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(args, 127, "", str(error))
+
+
+def sanitize(name: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9_-]", "-", name.lower()).lstrip("-_")
+    return cleaned[:NAME_LIMIT]
+
+
+def repo_name(origin: str | None, checkout: Path) -> str:
+    if origin:
+        last = origin.rstrip("/").replace(":", "/").rsplit("/", 1)[-1]
+        return sanitize(last.removesuffix(".git"))
+    return sanitize(re.sub(r"\d+$", "", checkout.name) or checkout.name)
+
+
+def default_handle(project: str, checkout: Path) -> str:
+    digits = re.search(r"\d+$", checkout.name)
+    suffix = digits.group(0) if digits else ""
+    return f"{project[: NAME_LIMIT - len(suffix)]}{suffix}"
+
+
+def has_channel(checkout: Path, home: Path) -> bool:
+    return not any(checkout.is_relative_to(home / d) for d in NO_CHANNEL_DIRS)
+
+
+def live_routes(sessions: Iterable[Mapping[str, object]]) -> set[str]:
+    ids = {str(s["session_id"]) for s in sessions if s.get("session_id")}
+    agents = {str(s["agent"]) for s in sessions if s.get("agent")}
+    return ids | agents
+
+
+def free_handle(base: str, participants: Iterable[Mapping[str, object]], live: set[str]) -> str:
+    taken = {
+        str(p["handle"])
+        for p in participants
+        if p.get("kind") == "human" or str(p.get("route") or "-") in live
+    }
+    candidates = (base if n == 1 else f"{base[: NAME_LIMIT - len(str(n)) - 1]}-{n}" for n in range(1, 1000))
+    return next(c for c in candidates if c not in taken)
+
+
+def checkout_of(cwd: str) -> tuple[Path, str | None] | None:
+    top = run(["git", "-C", cwd, "rev-parse", "--show-toplevel"])
+    if top.returncode != 0:
+        return None
+    origin = run(["git", "-C", cwd, "remote", "get-url", "origin"])
+    return Path(top.stdout.strip()), (origin.stdout.strip() if origin.returncode == 0 else None)
+
+
+def json_of(result: subprocess.CompletedProcess[str]) -> dict[str, object] | None:
+    try:
+        data = json.loads(result.stdout)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def wait_for_session(sleep: Callable[[float], None] = time.sleep) -> dict[str, object] | None:
+    deadline = time.monotonic() + WHOAMI_WAIT_SECONDS
+    while True:
+        found = json_of(run(["bellhop", "whoami", "--json"]))
+        if found and found.get("status") == "ok":
+            return found.get("session")  # type: ignore[return-value]
+        if time.monotonic() >= deadline:
+            return None
+        sleep(0.5)
+
+
+def join_channel(project: str) -> str:
+    joined = run(["callboard", "group", "join", project])
+    if joined.returncode == 0:
+        return f"joined its project channel `group:{project}`"
+    if joined.returncode == 1:
+        return f"`group:{project}` is closed, so it has no project channel"
+    created = run(["callboard", "group", "create", project, "--open", "--project", project])
+    if created.returncode == 0:
+        return f"created its project channel `group:{project}`"
+    if run(["callboard", "group", "join", project]).returncode == 0:
+        return f"joined its project channel `group:{project}`"
+    return f"could not join or create `group:{project}` ({created.stderr.strip()})"
+
+
+def own_handle(participants: Iterable[Mapping[str, object]], session: Mapping[str, object]) -> str | None:
+    mine = {str(session.get("session_id")), str(session.get("agent"))} - {"None"}
+    return next((str(p["handle"]) for p in participants if str(p.get("route")) in mine), None)
+
+
+def autojoin(cwd: str, home: Path) -> str:
+    session = wait_for_session()
+    if session is None:
+        return (
+            "bellhop does not know this session, so it did not join callboard. "
+            "Tell the user before you need another agent: it was started outside the launcher."
+        )
+    who = json_of(run(["callboard", "who", "--json"], cwd=cwd))
+    if who is None or who.get("status") != "ok":
+        return "`callboard who` failed, so this session did not join callboard."
+    participants = who.get("participants") or []
+    current = own_handle(participants, session)
+    if current:
+        return f"This session is on callboard as `{current}`."
+    located = checkout_of(cwd)
+    if located is None:
+        return "This folder is not a git checkout, so the session did not join callboard."
+    checkout, origin = located
+    project = repo_name(origin, checkout)
+    base = sanitize(str(session["agent"])) if session.get("agent") else default_handle(project, checkout)
+    sessions = json_of(run(["bellhop", "sessions", "--json"])) or {}
+    handle = free_handle(base, participants, live_routes(sessions.get("sessions") or []))
+    joined = run(["callboard", "join", handle], cwd=cwd)
+    if joined.returncode != 0:
+        return f"`callboard join {handle}` failed: {joined.stderr.strip()}"
+    channel = join_channel(project) if has_channel(checkout, home) else "has no project channel here"
+    return f"This session joined callboard as `{handle}` and {channel}."
+
+
+def hook_output(note: str, harness: str | None) -> str:
+    text = f"Callboard: {note}"
+    if harness == "cursor":
+        return json.dumps({"additional_context": text})
+    if harness == "devin":
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}})
+    return text
+
+
+def hook_cwd(stdin: str) -> str:
+    try:
+        data = json.loads(stdin) if stdin.strip() else {}
+    except ValueError:
+        data = {}
+    return str(data.get("cwd") or os.getcwd()) if isinstance(data, dict) else os.getcwd()
+
+
+def main() -> int:
+    cwd = hook_cwd(sys.stdin.read() if not sys.stdin.isatty() else "")
+    print(hook_output(autojoin(cwd, Path.home()), os.environ.get("AGENT_HARNESS")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

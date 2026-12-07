@@ -164,12 +164,13 @@ Three pieces here use it:
   is private in `publish/skills.toml`.
 - The `callboard` instruction fragment (Claude, Codex and Pi lists in `loadout.toml`) sets the
   rule that all agent-to-agent communication goes through callboard (never `bellhop send`,
-  Codex's `send_message_to_thread` or Claude's `SendMessage`), says to join when the first task
-  starts, names the standing sessions and what to contact each for, and describes project
-  channels. The `studio` profile swaps in `callboard.studio`, which names the Studio's own
-  standing sessions and has no project channels, since the Studio's callboard has no
-  `group join`. `studio-agents` restates its lists without the fragment: the fleet gets
-  callboard through its rendered prompts.
+  Codex's `send_message_to_thread` or Claude's `SendMessage`), says the startup hook joins (and
+  how to join by hand when it did not), names the standing sessions and what to contact each
+  for, sets how handles and project channels are named, and has agents create a missing channel.
+  The `studio` profile swaps in `callboard.studio`, which names the Studio's own standing
+  sessions and has no project channels, since the Studio's callboard has no `group join`.
+  `studio-agents` restates its lists without the fragment: the fleet gets callboard through its
+  rendered prompts.
 - `crew` runs its traffic in an open `crew-<project>` group; `crew init --chat` records the name.
   The published crew is `publish/overrides/crew/`, which uses each harness's own session
   messaging (`SendMessage`, Codex threads) or manual relay instead. Everything but messaging,
@@ -177,17 +178,25 @@ Three pieces here use it:
   `loadout/partials/crew-*.md`, so edit those once for both. The override's `scripts/` are copies
   of the local ones; `publish/test_sync.py` fails until they match again.
 
-A project channel exists only when someone creates it, so `~/wrksp/all` and `_scratch` never get
-one. Create it as a human member, which keeps the group alive after every agent's session ends:
+Handles and channels are named after the repository, the last part of `origin` (the checkout's
+folder name without its trailing digits when there is none), so they survive a moved or renamed folder and every checkout of a repo
+shares one channel. A session's handle adds the digits that end its checkout's folder name
+(`callboard/dev2` is `callboard2`); a second session there takes `-2`. callboard lets one agent
+join another agent's handle even while that session runs, so the fragment has agents check
+`bellhop sessions` before reusing a listed handle; `callboard sessions`, once released, replaces
+that check.
 
-```sh
-callboard join niels --human          # once
-callboard --as niels group create <project> --open --project <project>
-```
+`bin/callboard-autojoin` applies these rules at session start. It is a `SessionStart` hook for
+Claude, Codex and Devin (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. It waits up to
+six seconds for bellhop to place the session (hooklinesinker registers it from the same event),
+does nothing when a handle is already routed to the session, joins as the bellhop agent name for a
+configured agent, joins or creates the channel, and prints one `Callboard:` line for the model.
+Codex runs a new or changed hook only after the user trusts it (`/hooks`); an untrusted one is
+skipped without a word, and the agent then joins by the fragment's rules.
 
-Agents run `callboard group join <project>` right after joining callboard and use the channel
-only on exit 0. Group names follow callboard's handle rule, so the project is its directory name
-lowercased; a name with a `.` or a space cannot have one.
+Channels are created by the first session that finds one missing, except under `~/wrksp/_external`
+and `~/wrksp/_scratch`. A group lives until its last member leaves it, and an ended session stays
+a member, so a channel persists without a human member.
 
 ## Permissions
 
