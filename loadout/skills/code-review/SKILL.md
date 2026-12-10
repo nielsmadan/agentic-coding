@@ -373,6 +373,8 @@ When that reference is done, **come back here and do Steps 5.5 and 6** — the r
 
 Skip this step under `--readonly`.
 
+The rendered output goes in your reply, in full, in both modes; this snapshot does not replace it, so never answer with a summary and a link to `findings.md`.
+
 In both modes, after the output is rendered and any `autofix` items are applied, record what was reviewed so a re-review can find what changed since. In the session's scratch directory:
 
 - copy every existing file in the Step 3b file list to `cr-snapshot/<round>/`, keeping its repo-relative path;
@@ -398,6 +400,10 @@ Build the options list from the severity tiers that actually have findings, most
 | **"Don't fix anything"** | nothing | always — last option |
 
 AskUserQuestion takes at most 4 options, so when all tiers are populated drop the narrowest fix option (`Address Must Fix only`) rather than `Don't fix anything` — the user can still ask for a narrower scope in free text.
+
+::: pi
+pi has no AskUserQuestion tool; do not search for one. After the full review output, end your reply with the options from the table above as a numbered list, all of them that apply (the 4-option limit does not bind here), and ask the user to answer with a number. Then stop and wait for the answer.
+:::
 
 Skip this step entirely (no prompt) only when there are no Must Fix and no Should Fix findings — a run that surfaced nothing but suggestions has nothing worth gating on.
 
