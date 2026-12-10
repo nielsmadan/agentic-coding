@@ -166,7 +166,10 @@ Three pieces here use it:
   rule that all agent-to-agent communication goes through callboard (never `bellhop send`,
   Codex's `send_message_to_thread` or Claude's `SendMessage`), says to join when the first task
   starts, names the standing sessions and what to contact each for, and describes project
-  channels.
+  channels. The `studio` profile swaps in `callboard.studio`, which names the Studio's own
+  standing sessions and has no project channels, since the Studio's callboard has no
+  `group join`. `studio-agents` restates its lists without the fragment: the fleet gets
+  callboard through its rendered prompts.
 - `crew` runs its traffic in an open `crew-<project>` group; `crew init --chat` records the name.
   The published crew is `publish/overrides/crew/`, which uses each harness's own session
   messaging (`SendMessage`, Codex threads) or manual relay instead. Everything but messaging,
@@ -362,11 +365,17 @@ never fall back to a bare `prat cx`.
 reads files through shell commands, and both `read-only` and the base config's
 `workspace-write` wrap each command in Codex's own Seatbelt sandbox, which nono
 refuses to start inside a sandboxed session — so every command, `cat` included,
-failed and Codex answered without reading anything. `/second-opinion` only runs
-from nono sessions, so nono is Codex's boundary there. In an unsandboxed session
-this profile can write anywhere; do not run the skill from one. Measured with a
-planted-word repo: every advisor, called from each of the four sandbox profiles,
-read the files and left the repo unchanged.
+failed and Codex answered without reading anything. Inside nono, nono is Codex's
+boundary. Measured with a planted-word repo: every advisor, called from each of
+the four sandbox profiles, read the files and left the repo unchanged.
+
+Profiles without nono (`unsandboxed`, `studio`, `studio-agents`) get a rendered
+copy in which `sync.sh` swaps that line for `--sandbox read-only` and
+`-c approval_policy="never"`, and the render fails if the line has moved. There
+Codex's Seatbelt sandbox starts, so reads work and writes are refused. The
+approval policy is needed too: the base config's `on-request` policy with
+`approvals_reviewer = "auto_review"` approved an escalation out of `read-only`,
+and `touch` succeeded. Measured on the Studio with codex-cli 0.172.0.
 
 nono still lets Codex write the checkout, so the profile's `instructions` field is
 the guard that keeps the advisor from doing so. prat sends it as

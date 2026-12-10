@@ -41,7 +41,8 @@ native_args = ["--tools=Read,Grep,Glob", "--disable-slash-commands"]
 # danger-full-access, because /second-opinion runs inside nono sessions, and
 # nono refuses the Seatbelt sandbox Codex starts for read-only and workspace-write
 # (the base config's sandbox_mode) — every shell command, reads included, fails.
-# nono is the boundary; this profile is not read-only in an unsandboxed session.
+# nono is the boundary. Profiles without nono get a rendered copy in which
+# sync.sh swaps this line for --sandbox read-only and approval_policy never.
 #
 # nono still lets Codex write the checkout, so the instruction is the guard: it
 # goes in as developer_instructions, outside the prompt, and holds when a caller
