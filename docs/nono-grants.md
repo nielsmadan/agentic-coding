@@ -30,6 +30,7 @@ droid under the caller's profile and droid reads and writes all over that tree; 
 Devin's install, state and login are there too, for the same reason. The rule for every agent is the same: what one agent needs to run (install, config, state, a file-based login) goes in `agent-common.json`, so any sandboxed agent can launch it as an advisor, and every agent can therefore read every other agent's stored login.
 Every agent also gets read+write on `~/.local/state/bellhop` and `~/.local/share/callboard` and read on their `~/.config` directories, so sandboxed sessions can message each other through callboard and run `bellhop codex`; that lets any of them put text into any session bellhop reaches and read every stored message.
 `~/.local/share/slimetrail` is read+write and `~/.config/slimetrail` read for every agent, so `slimetrail` searches and refreshes its shared session index from inside the sandbox; any agent can therefore rewrite or delete that index, including results the user's own unsandboxed searches return.
+`~/.cargo/advisory-dbs` is read+write for every agent, beside `~/.cargo/registry` and `~/.cargo/git`, so `cargo deny` can lock and refresh its copy of the RustSec advisory database; any agent can therefore alter the advisories the user's own unsandboxed `cargo deny` runs check against.
 The per-agent files hold only what one agent needs:
 
 | profile | extra grant | why |

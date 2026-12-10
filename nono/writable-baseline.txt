@@ -5,6 +5,7 @@ $HOME/.bun/install	profile
 $HOME/.cache	group:user_caches_macos
 $HOME/.cache/claude	profile
 $HOME/.cache/opencode	profile
+$HOME/.cargo/advisory-dbs	profile
 $HOME/.cargo/git	profile
 $HOME/.cargo/registry	profile
 $HOME/.claude	profile
@@ -90,6 +91,7 @@ $HOME/.agents	profile
 $HOME/.bun/install	profile
 $HOME/.cache	group:user_caches_macos
 $HOME/.cache/opencode	profile
+$HOME/.cargo/advisory-dbs	profile
 $HOME/.cargo/git	profile
 $HOME/.cargo/registry	profile
 $HOME/.claude	profile
@@ -172,6 +174,7 @@ $HOME/.agent-device	profile
 $HOME/.bun/install	profile
 $HOME/.cache	group:user_caches_macos
 $HOME/.cache/opencode	profile
+$HOME/.cargo/advisory-dbs	profile
 $HOME/.cargo/git	profile
 $HOME/.cargo/registry	profile
 $HOME/.claude	profile
@@ -253,6 +256,7 @@ $HOME/.agent-device	profile
 $HOME/.bun/install	profile
 $HOME/.cache	group:user_caches_macos
 $HOME/.cache/opencode	profile
+$HOME/.cargo/advisory-dbs	profile
 $HOME/.cargo/git	profile
 $HOME/.cargo/registry	profile
 $HOME/.claude	profile
@@ -334,6 +338,7 @@ $HOME/.agent-device	profile
 $HOME/.bun/install	profile
 $HOME/.cache	group:user_caches_macos
 $HOME/.cache/opencode	profile
+$HOME/.cargo/advisory-dbs	profile
 $HOME/.cargo/git	profile
 $HOME/.cargo/registry	profile
 $HOME/.claude	profile
@@ -415,6 +420,7 @@ $HOME/.agent-device	profile
 $HOME/.bun/install	profile
 $HOME/.cache	group:user_caches_macos
 $HOME/.cache/opencode	profile
+$HOME/.cargo/advisory-dbs	profile
 $HOME/.cargo/git	profile
 $HOME/.cargo/registry	profile
 $HOME/.claude	profile
@@ -497,6 +503,7 @@ $HOME/.agent-device	profile
 $HOME/.bun/install	profile
 $HOME/.cache	group:user_caches_macos
 $HOME/.cache/opencode	profile
+$HOME/.cargo/advisory-dbs	profile
 $HOME/.cargo/git	profile
 $HOME/.cargo/registry	profile
 $HOME/.claude	profile

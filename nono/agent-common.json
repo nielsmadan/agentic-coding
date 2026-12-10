@@ -10,6 +10,7 @@
       "$HOME/.agent-device",
       "$HOME/.cargo/registry",
       "$HOME/.cargo/git",
+      "$HOME/.cargo/advisory-dbs",
       "$HOME/.npm",
       "$HOME/go/pkg/mod",
       "$HOME/.bun/install",
