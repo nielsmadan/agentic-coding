@@ -1,5 +1,5 @@
-import type { DevChecks, DevNote } from '../types'
-import { checkItems, noteSpace, noteText } from '../core/checklist'
+import type { DevDrift, DevRuns } from '../types'
+import { checkItems } from '../core/checklist'
 import type { CheckItem } from '../core/checklist'
 
 export type PiColor = CheckItem['color'] | 'dim'
@@ -8,10 +8,7 @@ export type BandTheme = {
   fg(color: PiColor, text: string): string
 }
 
-export const bandLine = (theme: BandTheme, checks: DevChecks, note?: DevNote | null, width = Infinity): string => {
-  const band = checkItems(checks)
-    .map(({ label, mark, color }) => `${theme.fg(color, mark)} ${label}`)
+export const bandLine = (theme: BandTheme, runs: DevRuns, drift: DevDrift): string =>
+  checkItems(runs, drift)
+    .map(({ label, mark, color, drift: changed }) => `${theme.fg(color, mark)} ${label}${changed === '' ? '' : ` ${theme.fg(color, changed)}`}`)
     .join('  ')
-  const text = noteText(note, noteSpace(width))
-  return text === undefined ? band : `${band}  ${theme.fg('dim', text)}`
-}

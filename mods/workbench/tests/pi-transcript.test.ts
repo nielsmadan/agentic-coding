@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { digest, UNCHECKED } from '../core/checklist'
+import { digest } from '../core/checklist'
 import {
   hasHistory,
   lastAssistantStop,
@@ -145,22 +145,39 @@ describe('toDigestMessages', () => {
 })
 
 describe('saved state', () => {
-  const checks = { ...UNCHECKED, qa: true }
+  const runs = { qa: { at: 5, tree: 'a'.repeat(40) }, 'code-review': { at: 3, tree: null } }
 
   test('the last valid dev-phase entry wins over invalid and foreign ones', () => {
     const entries = [
-      saved({ checks, topic: null }),
-      saved({ checks: { qa: 'yes' }, topic: null }),
-      saved({ checks, topic: { bogus: 1 } }),
-      { type: 'custom', customType: 'other', data: { checks: UNCHECKED, topic: null } },
+      saved({ runs, topic: null }),
+      saved({ runs, topic: { bogus: 1 } }),
+      saved('broken'),
+      { type: 'custom', customType: 'other', data: { runs: {}, topic: null } },
     ]
-    expect(latestState(entries)).toEqual({ checks, topic: null })
+    expect(latestState(entries)).toEqual({ runs, topic: null })
   })
 
-  test('an entry from before the checklist keeps its feature with every check crossed', () => {
+  test('a run still open when saved comes back open', () => {
+    expect(latestState([saved({ runs: { qa: { at: 5 } }, topic: null })])).toEqual({ runs: { qa: { at: 5 } }, topic: null })
+  })
+
+  test('runs that are malformed or for unknown checks are left out', () => {
+    const entry = saved({
+      runs: { qa: { at: 'soon' }, 'qa-tour': { at: 2, tree: 'not-a-tree' }, 'fixes-made': { at: 1 }, 'code-review': { at: 4 } },
+      topic: null,
+    })
+    expect(latestState([entry])).toEqual({ runs: { 'code-review': { at: 4 } }, topic: null })
+  })
+
+  test('an entry from before the snapshots keeps its feature with no runs', () => {
     const topic = { name: 'login bug', at: 1, titled: 'login bug' }
+    const legacy = { 'code-review': true, 'fixes-made': true, qa: true, 'qa-tour': false }
+    expect(latestState([saved({ checks: legacy, note: { checks: ['qa'], reason: 'x', at: 1 }, topic })])).toEqual({
+      runs: {},
+      topic,
+    })
     expect(latestState([saved({ record: { phase: 'planning', at: 1, source: 'skill' }, topic })])).toEqual({
-      checks: UNCHECKED,
+      runs: {},
       topic,
     })
   })
@@ -171,12 +188,12 @@ describe('saved state', () => {
 
   test('the last title the mod gave survives a later entry without a topic', () => {
     const titled = { name: 'login bug', at: 1, titled: 'login bug' }
-    expect(latestTitle([saved({ checks, topic: titled }), saved({ checks, topic: null })])).toBe('login bug')
+    expect(latestTitle([saved({ runs, topic: titled }), saved({ runs, topic: null })])).toBe('login bug')
   })
 
   test('history means a user or assistant message', () => {
     expect(hasHistory([message({ role: 'user', content: 'hi' })])).toBe(true)
-    expect(hasHistory([message({ role: 'bashExecution', command: 'ls' }), saved({ checks, topic: null })])).toBe(
+    expect(hasHistory([message({ role: 'bashExecution', command: 'ls' }), saved({ runs, topic: null })])).toBe(
       false,
     )
   })

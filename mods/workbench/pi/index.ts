@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { appendFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -52,6 +53,14 @@ const checklist = createChecklist({
       },
     }
   },
+  run: (argv, { cwd, timeoutMs }) =>
+    new Promise(resolve => {
+      const [file = '', ...args] = argv
+      execFile(file, args, { cwd, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+        const exitCode = error === null ? 0 : typeof error.code === 'number' ? error.code : 1
+        resolve({ exitCode, stdout, stderr })
+      })
+    }),
   home: homedir(),
   debug,
 })

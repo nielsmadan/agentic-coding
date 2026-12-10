@@ -1,39 +1,36 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
-  asChecks,
-  asNote,
-  asStoredChecks,
-  awaitsAddressing,
+  asRuns,
+  changedLines,
   checkItems,
+  closeRuns,
   digest,
   digestPrompt,
+  driftOf,
   forkPrompt,
+  hasOpenRun,
   isCheckRun,
   isGitCommit,
-  noteSpace,
-  noteText,
-  parseAddressed,
+  itemText,
+  legacyKeys,
+  NO_DRIFT,
+  NO_RUNS,
+  openRun,
   parseFeature,
-  parseReason,
-  parseStale,
-  recordBefore,
+  parseSnapshot,
   redact,
-  restoreChecks,
   retitle,
   skillEffect,
+  snapshotArgv,
+  snapshotTrees,
   staleKeys,
-  UNCHECKED,
-  unknownStale,
-  verdictState,
-  withCheck,
-  withoutChecks,
-  withoutNoted,
+  verdictTopic,
 } from '../core/checklist'
 
-const ALL = { 'code-review': true, 'fixes-made': true, qa: true, 'qa-tour': true }
-const REVIEWED = { ...UNCHECKED, 'code-review': true }
-const ALL_REVIEW = { ...REVIEWED, 'fixes-made': true }
+const A = 'a'.repeat(40)
+const B = 'b'.repeat(40)
+const C = 'c'.repeat(40)
 
 describe('skillEffect', () => {
   test('the three checklist skills set their own check and dirty the turn, under a plugin prefix too', () => {
@@ -53,176 +50,129 @@ describe('skillEffect', () => {
     expect(skillEffect('test')).toEqual({ check: undefined, isDirtying: false })
     expect(skillEffect('commit')).toEqual({ check: undefined, isDirtying: false })
   })
+})
 
-  test('fixes-made is no skill, so a skill of that name sets nothing', () => {
-    expect(skillEffect('fixes-made')).toEqual({ check: undefined, isDirtying: false })
+describe('checkItems', () => {
+  test('a check that never ran is crossed in red', () => {
+    expect(checkItems(NO_RUNS, NO_DRIFT).map(itemText)).toEqual(['✗ cr', '✗ qa', '✗ qt'])
+    expect(checkItems(NO_RUNS, NO_DRIFT).map(item => item.color)).toEqual(['error', 'error', 'error'])
+  })
+
+  test('a run with nothing changed since, or still running, is ticked in green', () => {
+    const items = checkItems({ 'code-review': { at: 1, tree: A }, qa: { at: 2 } }, { 'code-review': 0 })
+    expect(items.map(itemText)).toEqual(['✓ cr', '✓ qa', '✗ qt'])
+    expect(items.map(item => item.color)).toEqual(['success', 'success', 'error'])
+  })
+
+  test('changes since a run show how many lines, in yellow', () => {
+    const [review] = checkItems({ 'code-review': { at: 1, tree: A } }, { 'code-review': 38 })
+    expect(review).toEqual({ check: 'code-review', label: 'cr', mark: '✓', color: 'warning', drift: '+38' })
+    expect(itemText(review!)).toBe('✓ cr +38')
+  })
+
+  test('a run whose snapshot can no longer be compared shows a question mark', () => {
+    expect(checkItems({ qa: { at: 1, tree: A } }, { qa: null }).map(itemText)).toEqual(['✗ cr', '✓ qa ?', '✗ qt'])
   })
 })
 
-describe('checks', () => {
-  test('the band lists every check in order with its mark and colour', () => {
-    expect(checkItems({ ...UNCHECKED, qa: true })).toEqual([
-      { check: 'code-review', label: 'cr', mark: '✗', color: 'error' },
-      { check: 'fixes-made', label: 'fm', mark: '✗', color: 'error' },
-      { check: 'qa', label: 'qa', mark: '✓', color: 'success' },
-      { check: 'qa-tour', label: 'qt', mark: '✗', color: 'error' },
+describe('runs', () => {
+  test('opening a run replaces that check and leaves it open', () => {
+    const runs = openRun({ qa: { at: 1, tree: A } }, 'qa', 5)
+    expect(runs).toEqual({ qa: { at: 5 } })
+    expect(hasOpenRun(runs)).toBe(true)
+  })
+
+  test('closing gives every open run the snapshot and keeps closed ones', () => {
+    const runs = { 'code-review': { at: 1, tree: A }, qa: { at: 2 } }
+    expect(closeRuns(runs, B)).toEqual({ 'code-review': { at: 1, tree: A }, qa: { at: 2, tree: B } })
+    expect(closeRuns(runs, null)).toEqual({ 'code-review': { at: 1, tree: A }, qa: { at: 2, tree: null } })
+    expect(hasOpenRun(closeRuns(runs, B))).toBe(false)
+  })
+
+  test('each snapshot tree is compared once', () => {
+    expect(snapshotTrees({ 'code-review': { at: 1, tree: A }, qa: { at: 2, tree: A }, 'qa-tour': { at: 3, tree: null } })).toEqual([A])
+    expect(snapshotTrees({ qa: { at: 2 } })).toEqual([])
+  })
+
+  test('stored runs keep only known checks with a valid time and tree', () => {
+    expect(
+      asRuns({
+        qa: { at: 1, tree: A },
+        'qa-tour': { at: 2 },
+        'code-review': { at: 3, tree: null },
+        'fixes-made': { at: 4, tree: A },
+      }),
+    ).toEqual({ qa: { at: 1, tree: A }, 'qa-tour': { at: 2 }, 'code-review': { at: 3, tree: null } })
+    expect(asRuns({ qa: { at: '1', tree: A }, 'qa-tour': { at: 2, tree: 'HEAD; rm -rf /' } })).toEqual({})
+    expect(asRuns('qa')).toBeUndefined()
+  })
+})
+
+describe('snapshot', () => {
+  test('the script gets the trees to compare as its arguments', () => {
+    expect(snapshotArgv([A, B]).slice(0, 2)).toEqual(['sh', '-c'])
+    expect(snapshotArgv([A, B]).slice(3)).toEqual(['sh', A, B])
+  })
+
+  test('changed lines add insertions and deletions, or count files when only binaries changed', () => {
+    expect(changedLines(' 2 files changed, 3 insertions(+), 1 deletion(-)')).toBe(4)
+    expect(changedLines(' 1 file changed, 1 insertion(+)')).toBe(1)
+    expect(changedLines(' 1 file changed, 7 deletions(-)')).toBe(7)
+    expect(changedLines(' 2 files changed')).toBe(2)
+    expect(changedLines('')).toBe(0)
+    expect(changedLines('?')).toBeNull()
+  })
+
+  test('the output names the current tree and the drift of each compared one', () => {
+    const snapshot = parseSnapshot(`${C}\n${A}\t 1 file changed, 5 insertions(+)\n${B}\t\n`)
+    expect(snapshot?.tree).toBe(C)
+    expect([...(snapshot?.drift ?? [])]).toEqual([
+      [A, 5],
+      [B, 0],
     ])
   })
 
-  test('setting a check leaves the others as they were', () => {
-    expect(withCheck({ ...ALL, qa: false }, 'qa')).toEqual(ALL)
+  test('output without a tree is no snapshot', () => {
+    expect(parseSnapshot('fatal: not a git repository\n')).toBeUndefined()
+    expect(parseSnapshot('')).toBeUndefined()
   })
 
-  test('a code-review run brings new findings, so it crosses fixes-made', () => {
-    expect(withCheck(ALL, 'code-review')).toEqual({ ...ALL, 'fixes-made': false })
+  test('drift is read per check, zero for the current tree and unknown for a tree that could not be compared', () => {
+    const snapshot = { tree: C, drift: new Map([[A, 12]]) }
+    const runs = { 'code-review': { at: 1, tree: A }, qa: { at: 2, tree: C }, 'qa-tour': { at: 3, tree: B } }
+    expect(driftOf(runs, snapshot)).toEqual({ 'code-review': 12, qa: 0, 'qa-tour': null })
   })
 
-  test('cleared checks are crossed and the rest kept', () => {
-    expect(withoutChecks(ALL, ['qa'])).toEqual({ ...ALL, qa: false })
-    expect(withoutChecks(UNCHECKED, [])).toEqual(UNCHECKED)
-  })
-
-  test('fixes-made is crossed with code-review', () => {
-    expect(withoutChecks(ALL, ['code-review'])).toEqual({ ...ALL, 'code-review': false, 'fixes-made': false })
-  })
-
-  test('only a reviewed session with fixes-made crossed awaits addressing', () => {
-    expect(awaitsAddressing(REVIEWED)).toBe(true)
-    expect(awaitsAddressing(ALL)).toBe(false)
-    expect(awaitsAddressing(UNCHECKED)).toBe(false)
-  })
-
-  test('only a record with every skill check as a boolean is read back, as a fresh record of just the checks', () => {
-    expect(asChecks({ ...ALL, extra: 1 })).toEqual(ALL)
-    expect(asChecks({ 'code-review': true, qa: 'yes', 'qa-tour': false })).toBeUndefined()
-  })
-
-  test('a record from before fixes-made reads it as crossed', () => {
-    expect(asChecks({ 'code-review': true, qa: true, 'qa-tour': false })).toEqual({ ...REVIEWED, qa: true })
-  })
-
-  test('a record stored under the old name findings-addressed keeps its tick', () => {
-    expect(asChecks({ 'code-review': true, 'findings-addressed': true, qa: true, 'qa-tour': true })).toEqual(ALL)
-  })
-
-  test('a stored phase record from before the checklist reads as every check crossed', () => {
-    expect(asStoredChecks({ phase: 'code review', at: 1, source: 'skill' })).toEqual(UNCHECKED)
-    expect(asStoredChecks(null)).toEqual(UNCHECKED)
-    expect(asStoredChecks(ALL)).toEqual(ALL)
-    expect(asStoredChecks('garbage')).toBeUndefined()
-  })
-
-  test('a turn records each check its skills changed, as it was before the first change', () => {
-    const first = recordBefore(new Map(), 'code-review', ALL, withCheck(ALL, 'code-review'))
-    expect([...first]).toEqual([['code-review', true], ['fixes-made', true]])
-    const second = recordBefore(first, 'qa', { ...ALL, 'fixes-made': false }, { ...ALL, 'fixes-made': false, qa: false })
-    expect([...second]).toEqual([['code-review', true], ['fixes-made', true], ['qa', true]])
-  })
-
-  test('a run that is not answered puts back what its skills changed', () => {
-    const before = new Map([['code-review', false], ['fixes-made', true]] as const)
-    expect(restoreChecks({ ...ALL, 'fixes-made': false }, before)).toEqual({ ...ALL, 'code-review': false })
-  })
-})
-
-describe('parseStale', () => {
-  test('reads check names in any case and spelling', () => {
-    expect(parseStale('FEATURE: x\nSTALE: QA, Code Review')).toEqual(['code-review', 'qa'])
-    expect(parseStale('STALE: qa_tour and qa.')).toEqual(['qa', 'qa-tour'])
-    expect(parseStale('stale: "code-review"')).toEqual(['code-review'])
-  })
-
-  test('reads markdown, bullets and explanations around the names', () => {
-    expect(parseStale('**STALE:** qa')).toEqual(['qa'])
-    expect(parseStale('- STALE: `qa-tour` (moved on)')).toEqual(['qa-tour'])
-  })
-
-  test('all means every check', () => {
-    expect(parseStale('STALE: all')).toEqual(['code-review', 'qa', 'qa-tour'])
-    expect(parseStale('STALE: all three')).toEqual(['code-review', 'qa', 'qa-tour'])
-  })
-
-  test('only a line that starts with the label counts, and the last one wins', () => {
-    expect(parseStale('Not stale: code-review\nSTALE: qa')).toEqual(['qa'])
-    expect(parseStale('STALE: qa\nSTALE: none')).toEqual([])
-  })
-
-  test('fixes-made is not a stale choice, and all means the skill checks', () => {
-    expect(parseStale('STALE: fixes-made')).toEqual([])
-    expect(unknownStale('STALE: fixes-made')).toEqual(['fixes-made'])
-    expect(parseStale('STALE: all')).toEqual(['code-review', 'qa', 'qa-tour'])
-  })
-
-  test('none and unknown names cross nothing, and unknown names are reported', () => {
-    expect(parseStale('STALE: none')).toEqual([])
-    expect(parseStale('STALE: security-review, qa')).toEqual(['qa'])
-    expect(unknownStale('STALE: security-review, qa, none')).toEqual(['security-review'])
-  })
-
-  test('an answer without a stale line has no stale verdict', () => {
-    expect(parseStale('FEATURE: x')).toBeUndefined()
-  })
-})
-
-describe('parseAddressed', () => {
-  test('reads yes or no in any case and markdown', () => {
-    expect(parseAddressed('STALE: none\nADDRESSED: yes')).toBe(true)
-    expect(parseAddressed('**ADDRESSED:** No.')).toBe(false)
-    expect(parseAddressed('ADDRESSED: none')).toBeUndefined()
-    expect(parseAddressed('STALE: none')).toBeUndefined()
+  test('runs without a tree and a failed snapshot have no drift', () => {
+    expect(driftOf({ qa: { at: 1, tree: null }, 'qa-tour': { at: 2 } }, { tree: C, drift: new Map() })).toEqual({})
+    expect(driftOf({ qa: { at: 1, tree: A } }, undefined)).toEqual({})
   })
 })
 
 describe('parseFeature', () => {
   test('reads the feature line without quotes or markdown', () => {
-    expect(parseFeature('FEATURE: "dev-phase mod".\nSTALE: none')).toBe('dev-phase mod')
+    expect(parseFeature('FEATURE: "dev-phase mod".')).toBe('dev-phase mod')
     expect(parseFeature('**FEATURE:** csv export')).toBe('csv export')
-    expect(parseFeature('FEATURE: none\nSTALE: none')).toBeNull()
-    expect(parseFeature('STALE: none')).toBeUndefined()
+    expect(parseFeature('FEATURE: none')).toBeNull()
+    expect(parseFeature('I think it is the csv export.')).toBeUndefined()
   })
 })
 
-describe('verdictState', () => {
-  const current = { checks: ALL, topic: { name: 'csv export', at: 1 } }
+describe('verdictTopic', () => {
+  const topic = { name: 'csv export', at: 1, titled: 'csv export' }
 
-  test('a verdict crosses the stale checks, keeps an unchanged feature and notes why', () => {
-    expect(verdictState('FEATURE: csv export\nSTALE: qa\nREASON: retry loop rewrite', current, 9)).toEqual({
-      checks: { ...ALL, qa: false },
-      topic: current.topic,
-      note: { checks: ['qa'], reason: 'retry loop rewrite', at: 9 },
-    })
+  test('an unchanged name keeps the topic as it was', () => {
+    expect(verdictTopic('FEATURE: csv export', topic, 9)).toBe(topic)
   })
 
-  test('addressed findings tick fixes-made while code-review holds', () => {
-    const reviewed = { checks: REVIEWED, topic: null }
-    expect(verdictState('STALE: none\nADDRESSED: yes', reviewed, 9)?.checks).toEqual(ALL_REVIEW)
-    expect(verdictState('STALE: code-review\nADDRESSED: yes', reviewed, 9)?.checks).toEqual(UNCHECKED)
-    expect(verdictState('STALE: none\nADDRESSED: no', reviewed, 9)?.checks).toEqual(REVIEWED)
+  test('a new name is stamped with the time it was named and keeps the title the mod gave', () => {
+    expect(verdictTopic('FEATURE: login bug', topic, 9)).toEqual({ name: 'login bug', at: 9, titled: 'csv export' })
+    expect(verdictTopic('FEATURE: login bug', null, 9)).toEqual({ name: 'login bug', at: 9 })
   })
 
-  test('an answer of no never crosses findings already addressed', () => {
-    expect(verdictState('STALE: none\nADDRESSED: no', current, 9)?.checks).toEqual(ALL)
-  })
-
-  test('a new feature is named with the time it was named', () => {
-    expect(verdictState('FEATURE: login bug\nSTALE: code-review, qa, qa-tour', current, 9)).toEqual({
-      checks: UNCHECKED,
-      topic: { name: 'login bug', at: 9 },
-      note: { checks: ['code-review', 'qa', 'qa-tour'], reason: 'changes since', at: 9 },
-    })
-  })
-
-  test('a check held for the turn that ran it survives a stale verdict', () => {
-    expect(verdictState('STALE: code-review, qa', current, 9, ['code-review'])?.checks).toEqual({ ...ALL, qa: false })
-  })
-
-  test('a verdict missing a line keeps that part', () => {
-    expect(verdictState('FEATURE: login bug', current, 9)?.checks).toBe(ALL)
-    expect(verdictState('STALE: qa', current, 9)?.topic).toBe(current.topic)
-  })
-
-  test('an answer with neither line is unparseable', () => {
-    expect(verdictState('I would say we are reviewing.', current, 9)).toBeUndefined()
+  test('none clears the topic and an answer without the line is unparseable', () => {
+    expect(verdictTopic('FEATURE: none', topic, 9)).toBeNull()
+    expect(verdictTopic('We are on the csv export.', topic, 9)).toBeUndefined()
   })
 })
 
@@ -239,37 +189,14 @@ describe('retitle', () => {
 
 describe('prompts', () => {
   test('the fork is told the current feature name so it keeps it', () => {
-    expect(forkPrompt({ checks: UNCHECKED, topic: { name: 'dev-phase mod', at: 1 } }, 'Done.')).toContain(
-      'currently named "dev-phase mod"',
-    )
+    expect(forkPrompt({ name: 'dev-phase mod', at: 1 }, 'Done.')).toContain('currently named "dev-phase mod"')
   })
 
-  test('both prompts ask for a name for work that is not software', () => {
-    expect(forkPrompt({ checks: UNCHECKED, topic: null }, 'Done.')).toContain('including writing, research or planning')
-    expect(digestPrompt({ checks: UNCHECKED, topic: null }, 'user: hi')).toContain('Answer none only when the session has not started on any task yet.')
-  })
-
-  test('the fork is told which checks are set and asked for both lines', () => {
-    const prompt = forkPrompt({ checks: { ...UNCHECKED, qa: true, 'qa-tour': true }, topic: null }, 'Done.')
-    expect(prompt).toContain('Set now: qa, qa-tour.')
-    expect(prompt).toContain('FEATURE: <name|none>\nSTALE: <')
-  })
-
-  test('only a review whose findings are open asks whether they were addressed', () => {
-    expect(forkPrompt({ checks: REVIEWED, topic: null }, 'Done.')).toContain('Answer with exactly four lines')
-    expect(forkPrompt({ checks: REVIEWED, topic: null }, 'Done.')).toContain('otherwise none>\nADDRESSED: <yes|no>')
-    expect(digestPrompt({ checks: REVIEWED, topic: null }, 'user: hi')).toContain('Addressed: whether every finding')
-    expect(forkPrompt({ checks: ALL, topic: null }, 'Done.')).toContain('Answer with exactly three lines')
-  })
-
-  test('the digest prompt says when no check is set', () => {
-    expect(digestPrompt({ checks: UNCHECKED, topic: null }, 'user: hi')).toContain('Set now: none.')
-  })
-
-  test('the digest prompt says a run older than the excerpt came before every change shown', () => {
-    expect(digestPrompt({ checks: ALL, topic: null }, 'user: hi')).toContain(
-      'ran before all of it, so every change shown came after that run',
-    )
+  test('both prompts ask for a name for work that is not software, as one line', () => {
+    expect(forkPrompt(null, 'Done.')).toContain('including writing, research or planning')
+    expect(forkPrompt(null, 'Done.')).toContain('Answer with exactly one line and nothing else:\nFEATURE: <name|none>')
+    expect(digestPrompt(null, 'user: hi')).toContain('Answer none only when the session has not started on any task yet.')
+    expect(digestPrompt(null, 'user: hi')).toContain('<transcript>\nuser: hi\n</transcript>')
   })
 })
 
@@ -338,72 +265,18 @@ test('digest keeps the last message long enough to hold its hand-off', () => {
   expect(rows.split('\n')).toEqual([`assistant: ${'x'.repeat(300)}`, `assistant: ${long}`])
 })
 
-describe('note', () => {
-  const note = { checks: ['code-review', 'qa'] as const, reason: 'error-state rework', at: 9 }
-  const current = { checks: ALL, topic: null }
-
-  test('the note names the reset checks and why, cut to the space it gets', () => {
-    expect(noteText(note, 40)).toBe('↺ cr, qa: error-state rework')
-    expect(noteText(note, 15)).toBe('↺ cr, qa: erro…')
-    expect(noteText(note, 11)).toBeUndefined()
-    expect(noteText(null, 40)).toBeUndefined()
-  })
-
-  test('the note gets the columns the band and its gap leave', () => {
-    expect(noteSpace(80)).toBe(56)
-  })
-
-  test('running a noted check again takes it out of the note, which goes once none is left', () => {
-    expect(withoutNoted(note, 'qa')).toEqual({ ...note, checks: ['code-review'] })
-    expect(withoutNoted({ ...note, checks: ['qa'] }, 'qa')).toBeNull()
-    expect(withoutNoted(note, 'qa-tour')).toBe(note)
-  })
-
-  test('a verdict that resets nothing keeps the last note, and one that resets replaces it', () => {
-    const noted = { ...current, note }
-    expect(verdictState('STALE: none', noted, 20)?.note).toBe(note)
-    expect(verdictState('STALE: qa-tour\nREASON: moved to login bug', noted, 20)?.note).toEqual({
-      checks: ['qa-tour'],
-      reason: 'moved to login bug',
-      at: 20,
-    })
-  })
-
-  test('the note lists only the checks the verdict actually crossed', () => {
-    expect(verdictState('STALE: code-review, qa\nREASON: retry rewrite', current, 9, ['code-review'])?.note).toEqual({
-      checks: ['qa'],
-      reason: 'retry rewrite',
-      at: 9,
-    })
-    expect(verdictState('STALE: qa\nREASON: x', { checks: UNCHECKED, topic: null }, 9)?.note).toBeUndefined()
-  })
-
-  test('parseReason trims markup, reads none as no reason and caps the length', () => {
-    expect(parseReason('STALE: qa\nREASON: **error-state rework**.')).toBe('error-state rework')
-    expect(parseReason('REASON: none')).toBeUndefined()
-    expect(parseReason('STALE: qa')).toBeUndefined()
-    expect(parseReason(`REASON: ${'x'.repeat(60)}`)).toBe('x'.repeat(40))
-  })
-
-  test('a stored note keeps only known checks', () => {
-    expect(asNote({ checks: ['qa', 'lint'], reason: 'r', at: 1 })).toEqual({ checks: ['qa'], reason: 'r', at: 1 })
-    expect(asNote({ checks: ['lint'], reason: 'r', at: 1 })).toBeUndefined()
-    expect(asNote({ checks: ['qa'], reason: 3, at: 1 })).toBeUndefined()
-  })
-})
-
-describe('staleKeys', () => {
-  const keys = ['session:a', 'topic:a', 'session:b', 'session:c', 'topic:b', 'session:d']
+describe('store keys', () => {
+  const keys = ['runs:a', 'topic:a', 'runs:b', 'runs:c', 'topic:b', 'runs:d']
 
   test('drops every key of the least recently written sessions', () => {
-    expect(staleKeys(keys, 2, 'x')).toEqual(['session:a', 'topic:a', 'session:c'])
+    expect(staleKeys(keys, 2, 'x')).toEqual(['runs:a', 'topic:a', 'runs:c'])
   })
 
   test('keeps the current session past the limit', () => {
-    expect(staleKeys(keys, 2, 'a')).toEqual(['session:c'])
+    expect(staleKeys(keys, 2, 'a')).toEqual(['runs:c'])
   })
 
-  test('drops the note of a pruned session with its checks', () => {
-    expect(staleKeys(['session:a', 'note:a', 'session:b'], 1, 'x')).toEqual(['session:a', 'note:a'])
+  test('keys from the old checklist are legacy', () => {
+    expect(legacyKeys(['session:a', 'note:a', 'runs:a', 'topic:a'])).toEqual(['session:a', 'note:a'])
   })
 })

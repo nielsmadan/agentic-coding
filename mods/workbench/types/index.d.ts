@@ -1,19 +1,21 @@
-export type DevCheck = 'code-review' | 'fixes-made' | 'qa' | 'qa-tour'
+export type DevCheck = 'code-review' | 'qa' | 'qa-tour'
 
-export type DevChecks = Readonly<Record<DevCheck, boolean>>
+export type DevRun = { at: number; tree?: string | null }
+
+export type DevRuns = Readonly<Partial<Record<DevCheck, DevRun>>>
+
+export type DevDrift = Readonly<Partial<Record<DevCheck, number | null>>>
 
 export type DevTopic = { name: string; at: number; titled?: string }
 
-export type DevNote = { checks: readonly DevCheck[]; reason: string; at: number }
-
-export type DevState = { checks: DevChecks; topic: DevTopic | null; note?: DevNote | null }
+export type DevState = { runs: DevRuns; topic: DevTopic | null }
 
 declare module 'claude-code' {
   interface PluginState {
     workbench: {
-      checks: DevChecks
+      runs: DevRuns
+      drift: DevDrift
       topic: DevTopic | null
-      note: DevNote | null
       callboard: string
     }
   }

@@ -1,4 +1,4 @@
-import type { DevCheck, DevChecks, DevNote, DevState, DevTopic } from '../types'
+import type { DevCheck, DevDrift, DevRun, DevRuns, DevState, DevTopic } from '../types'
 
 export type { DevState } from '../types'
 
@@ -6,25 +6,34 @@ export type DigestToolUse = { tool: string; input: Readonly<Record<string, unkno
 
 export type DigestMessage = { role: 'user' | 'assistant'; text: string; toolUses: readonly DigestToolUse[] }
 
-export const UNCHECKED: DevChecks = { 'code-review': false, 'fixes-made': false, qa: false, 'qa-tour': false }
+export const CHECKS: readonly DevCheck[] = ['code-review', 'qa', 'qa-tour']
 
-export const CHECKS = Object.keys(UNCHECKED) as readonly DevCheck[]
+const CHECK_LABELS: Record<DevCheck, string> = { 'code-review': 'cr', qa: 'qa', 'qa-tour': 'qt' }
 
-const CHECK_LABELS: Record<DevCheck, string> = { 'code-review': 'cr', 'fixes-made': 'fm', qa: 'qa', 'qa-tour': 'qt' }
+export const NO_RUNS: DevRuns = {}
 
-const ADDRESSED: DevCheck = 'fixes-made'
+export const NO_DRIFT: DevDrift = {}
 
-const SKILL_CHECKS = CHECKS.filter(check => check !== ADDRESSED)
+export type CheckItem = {
+  check: DevCheck
+  label: string
+  mark: '✓' | '✗'
+  color: 'success' | 'warning' | 'error'
+  drift: string
+}
 
-export type CheckItem = { check: DevCheck; label: string; mark: '✓' | '✗'; color: 'success' | 'error' }
+const checkItem = (check: DevCheck, run: DevRun | undefined, drift: number | null | undefined): CheckItem => {
+  const label = CHECK_LABELS[check]
+  if (run === undefined) return { check, label, mark: '✗', color: 'error', drift: '' }
+  if (drift === null) return { check, label, mark: '✓', color: 'warning', drift: '?' }
+  if (drift === undefined || drift === 0) return { check, label, mark: '✓', color: 'success', drift: '' }
+  return { check, label, mark: '✓', color: 'warning', drift: `+${drift}` }
+}
 
-export const checkItems = (checks: DevChecks): CheckItem[] =>
-  CHECKS.map(check => ({
-    check,
-    label: CHECK_LABELS[check],
-    mark: checks[check] ? '✓' : '✗',
-    color: checks[check] ? 'success' : 'error',
-  }))
+export const checkItems = (runs: DevRuns, drift: DevDrift): CheckItem[] =>
+  CHECKS.map(check => checkItem(check, runs[check], drift[check]))
+
+export const itemText = ({ mark, label, drift }: CheckItem): string => `${mark} ${label}${drift === '' ? '' : ` ${drift}`}`
 
 const NEW_WORK_SKILLS = new Set([
   'chipshot',
@@ -43,83 +52,104 @@ export type SkillEffect = { check: DevCheck | undefined; isDirtying: boolean }
 
 export const skillEffect = (skill: string): SkillEffect => {
   const bare = bareName(skill)
-  const check = SKILL_CHECKS.find(name => name === bare)
+  const check = CHECKS.find(name => name === bare)
   return { check, isDirtying: check !== undefined || NEW_WORK_SKILLS.has(bare) }
 }
 
-export const NOTE_MARK = '↺'
+export const openRun = (runs: DevRuns, check: DevCheck, at: number): DevRuns => ({ ...runs, [check]: { at } })
 
-const NOTE_MIN_WIDTH = 12
+export const hasOpenRun = (runs: DevRuns): boolean => CHECKS.some(check => runs[check] !== undefined && runs[check].tree === undefined)
 
-const NOTE_GAP = 2
+export const closeRuns = (runs: DevRuns, tree: string | null): DevRuns =>
+  Object.fromEntries(
+    CHECKS.flatMap(check => {
+      const run = runs[check]
+      if (run === undefined) return []
+      return [[check, run.tree === undefined ? { ...run, tree } : run]]
+    }),
+  )
 
-const BAND_WIDTH = CHECKS.reduce((width, check) => width + CHECK_LABELS[check].length + 2, 0) + NOTE_GAP * (CHECKS.length - 1)
+export const sameRuns = (a: DevRuns, b: DevRuns): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-export const noteText = (note: DevNote | null | undefined, width: number): string | undefined => {
-  if (note == null || width < NOTE_MIN_WIDTH) return undefined
-  const text = `${NOTE_MARK} ${note.checks.map(check => CHECK_LABELS[check]).join(', ')}: ${note.reason}`
-  return text.length <= width ? text : `${text.slice(0, width - 1)}…`
-}
+export const sameDrift = (a: DevDrift, b: DevDrift): boolean => CHECKS.every(check => a[check] === b[check])
 
-export const noteSpace = (columns: number): number => columns - BAND_WIDTH - NOTE_GAP
+export const snapshotTrees = (runs: DevRuns): string[] => [
+  ...new Set(CHECKS.map(check => runs[check]?.tree).filter((tree): tree is string => typeof tree === 'string')),
+]
 
-export const withoutNoted = (note: DevNote | null | undefined, check: DevCheck): DevNote | null => {
-  if (note == null) return null
-  if (!note.checks.includes(check)) return note
-  const left = note.checks.filter(name => name !== check)
-  return left.length === 0 ? null : { ...note, checks: left }
-}
+const TREE = /^[0-9a-f]{40,64}$/
 
-export const asNote = (value: unknown): DevNote | undefined => {
+const asRun = (value: unknown): DevRun | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
-  const { checks, reason, at } = value as Record<string, unknown>
-  if (typeof reason !== 'string' || typeof at !== 'number' || !Array.isArray(checks)) return undefined
-  const known = SKILL_CHECKS.filter(check => checks.includes(check))
-  return known.length === 0 ? undefined : { checks: known, reason, at }
+  const { at, tree } = value as Record<string, unknown>
+  if (typeof at !== 'number') return undefined
+  if (tree === undefined) return { at }
+  if (tree === null || (typeof tree === 'string' && TREE.test(tree))) return { at, tree }
+  return undefined
 }
 
-export const withCheck = (checks: DevChecks, check: DevCheck): DevChecks =>
-  check === 'code-review' ? { ...checks, [check]: true, [ADDRESSED]: false } : { ...checks, [check]: true }
-
-export const withoutChecks = (checks: DevChecks, cleared: readonly DevCheck[]): DevChecks => {
-  const isCleared = (check: DevCheck) => cleared.includes(check) || (check === ADDRESSED && cleared.includes('code-review'))
-  return Object.fromEntries(CHECKS.map(check => [check, checks[check] && !isCleared(check)])) as DevChecks
-}
-
-export const awaitsAddressing = (checks: DevChecks): boolean => checks['code-review'] && !checks[ADDRESSED]
-
-export const sameChecks = (a: DevChecks, b: DevChecks): boolean => CHECKS.every(check => a[check] === b[check])
-
-export const asChecks = (value: unknown): DevChecks | undefined => {
+export const asRuns = (value: unknown): DevRuns | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const fields = value as Record<string, unknown>
-  // stored before the rename to fixes-made
-  const field = (check: DevCheck) => (check === ADDRESSED ? (fields[check] ?? fields['findings-addressed'] ?? false) : fields[check])
-  return CHECKS.every(check => typeof field(check) === 'boolean')
-    ? (Object.fromEntries(CHECKS.map(check => [check, field(check)])) as DevChecks)
-    : undefined
+  return Object.fromEntries(
+    CHECKS.flatMap(check => {
+      const run = asRun(fields[check])
+      return run === undefined ? [] : [[check, run]]
+    }),
+  )
 }
 
-const isPhaseRecord = (value: unknown): boolean => value === null || (typeof value === 'object' && 'phase' in value)
+const SNAPSHOT_SCRIPT = `set -e
+cd "$(git rev-parse --show-toplevel)"
+real="$(git rev-parse --absolute-git-dir)/index"
+index="$(mktemp "\${TMPDIR:-/tmp}/workbench-index.XXXXXX")"
+trap 'rm -f "$index"' EXIT
+if [ -f "$real" ]; then cp "$real" "$index"; else rm -f "$index"; fi
+export GIT_INDEX_FILE="$index"
+git add -A
+now="$(git write-tree)"
+echo "$now"
+for tree in "$@"; do
+  printf '%s\\t%s\\n' "$tree" "$(git diff --no-ext-diff --no-renames --shortstat "$tree" "$now" 2>/dev/null || echo '?')"
+done`
 
-export const asStoredChecks = (value: unknown): DevChecks | undefined =>
-  asChecks(value) ?? (isPhaseRecord(value) ? UNCHECKED : undefined)
+export const SNAPSHOT_TIMEOUT_MS = 10_000
 
-export const recordBefore = (
-  before: ReadonlyMap<DevCheck, boolean>,
-  ran: DevCheck,
-  current: DevChecks,
-  next: DevChecks,
-): Map<DevCheck, boolean> =>
-  new Map([
-    ...before,
-    ...CHECKS.filter(check => (check === ran || current[check] !== next[check]) && !before.has(check)).map(
-      check => [check, current[check]] as const,
-    ),
-  ])
+export const snapshotArgv = (trees: readonly string[]): readonly string[] => ['sh', '-c', SNAPSHOT_SCRIPT, 'sh', ...trees]
 
-export const restoreChecks = (checks: DevChecks, before: ReadonlyMap<DevCheck, boolean>): DevChecks =>
-  Object.fromEntries(CHECKS.map(check => [check, before.get(check) ?? checks[check]])) as DevChecks
+export type Snapshot = { tree: string; drift: ReadonlyMap<string, number | null> }
+
+const statCount = (line: string, noun: RegExp): number => Number(new RegExp(`(\\d+) ${noun.source}`).exec(line)?.[1] ?? 0)
+
+export const changedLines = (shortstat: string): number | null => {
+  const line = shortstat.trim()
+  if (line === '?') return null
+  if (line === '') return 0
+  const lines = statCount(line, /insertions?/) + statCount(line, /deletions?/)
+  return lines > 0 ? lines : statCount(line, /files? changed/)
+}
+
+export const parseSnapshot = (stdout: string): Snapshot | undefined => {
+  const [head, ...rest] = stdout.split('\n')
+  const tree = head?.trim() ?? ''
+  if (!TREE.test(tree)) return undefined
+  const drift = new Map(
+    rest.flatMap(row => {
+      const tab = row.indexOf('\t')
+      return tab === -1 ? [] : [[row.slice(0, tab), changedLines(row.slice(tab + 1))] as const]
+    }),
+  )
+  return { tree, drift }
+}
+
+export const driftOf = (runs: DevRuns, snapshot: Snapshot | undefined): DevDrift =>
+  Object.fromEntries(
+    CHECKS.flatMap(check => {
+      const tree = runs[check]?.tree
+      if (typeof tree !== 'string' || snapshot === undefined) return []
+      return [[check, tree === snapshot.tree ? 0 : (snapshot.drift.get(tree) ?? null)]]
+    }),
+  )
 
 const GIT_COMMIT = /\bgit\b(?:\s+-C\s+\S+)?\s+commit\b/
 
@@ -134,22 +164,23 @@ export const isCheckpoint = (command: string): boolean => isGitCommit(command) |
 
 export const IDLE_MS = 30_000
 export const MODEL_TIMEOUT_MS = 20_000
-export const MAX_TOKENS = 100
+export const MAX_TOKENS = 60
 
-const CHECKS_PREFIX = 'session:'
+const RUNS_PREFIX = 'runs:'
 
-export const checksKey = (sessionId: string): string => `${CHECKS_PREFIX}${sessionId}`
+export const runsKey = (sessionId: string): string => `${RUNS_PREFIX}${sessionId}`
 
 const TOPIC_PREFIX = 'topic:'
 
 export const topicKey = (sessionId: string): string => `${TOPIC_PREFIX}${sessionId}`
 
-const NOTE_PREFIX = 'note:'
+const LEGACY_PREFIXES = ['session:', 'note:']
 
-export const noteKey = (sessionId: string): string => `${NOTE_PREFIX}${sessionId}`
+export const legacyKeys = (keys: readonly string[]): string[] =>
+  keys.filter(key => LEGACY_PREFIXES.some(prefix => key.startsWith(prefix)))
 
 const sessionOfKey = (key: string): string | undefined =>
-  [CHECKS_PREFIX, TOPIC_PREFIX, NOTE_PREFIX].filter(prefix => key.startsWith(prefix)).map(prefix => key.slice(prefix.length))[0]
+  [RUNS_PREFIX, TOPIC_PREFIX].filter(prefix => key.startsWith(prefix)).map(prefix => key.slice(prefix.length))[0]
 
 export const staleKeys = (keys: readonly string[], kept: number, currentSessionId: string): string[] => {
   const owned = keys.flatMap(key => {
@@ -179,30 +210,12 @@ export const retitle = (topic: DevTopic | null | undefined, title: string | unde
   return title === undefined || title === '' || title === topic.titled ? topic.name : undefined
 }
 
-const nameTopic = (topic: DevTopic | null, name: string | null, at: number): DevTopic | null => {
+export const verdictTopic = (text: string, topic: DevTopic | null, at: number): DevTopic | null | undefined => {
+  const name = parseFeature(text)
+  if (name === undefined) return undefined
   if (name === null) return null
   if (topic?.name === name) return topic
   return { ...topic, name, at }
-}
-
-export const verdictState = (
-  text: string,
-  current: DevState,
-  at: number,
-  held: readonly DevCheck[] = [],
-): DevState | undefined => {
-  const stale = parseStale(text)
-  const feature = parseFeature(text)
-  const addressed = parseAddressed(text)
-  if (stale === undefined && feature === undefined && addressed === undefined) return undefined
-  const kept = stale === undefined ? current.checks : withoutChecks(current.checks, stale.filter(check => !held.includes(check)))
-  const reset = SKILL_CHECKS.filter(check => current.checks[check] && !kept[check])
-  const note = reset.length === 0 ? (current.note ?? undefined) : { checks: reset, reason: parseReason(text) ?? 'changes since', at }
-  return {
-    checks: addressed === true && kept['code-review'] ? { ...kept, [ADDRESSED]: true } : kept,
-    topic: feature === undefined ? current.topic : nameTopic(current.topic, feature, at),
-    ...(note === undefined ? {} : { note }),
-  }
 }
 
 const featureGuide = (topic: DevTopic | null): string => {
@@ -213,43 +226,21 @@ const featureGuide = (topic: DevTopic | null): string => {
   return `Feature: the feature, bug or task the session as a whole is working on, as a noun phrase of at most 35 characters, specific enough to tell it apart from other work in the same repository, such as "CSV export with column picker", "login redirect loop on Safari" or "Q3 invoice reconciliation"; not the current step. Name any task, including writing, research or planning that is not software work. Answer none only when the session has not started on any task yet.${keep}`
 }
 
-const checksGuide = (checks: DevChecks): string => {
-  const set = SKILL_CHECKS.filter(check => checks[check])
-  return `Checks: each of ${SKILL_CHECKS.join(', ')} is set when the skill of that name runs. Set now: ${set.length === 0 ? 'none' : set.join(', ')}.
-A set check no longer holds when the session has moved on to a different feature or bug than the one it ran for, or when substantial changes were made after its most recent run: changes to behaviour, control flow, state, data handling, interfaces or integrations that could invalidate what it verified. Formatting, comments, renames, documentation, and fixes for problems that check's own run found do not count. When unsure, the check holds.${awaitsAddressing(checks) ? ADDRESSED_GUIDE : ''}`
-}
-
-const ADDRESSED_GUIDE = `
-Addressed: whether every finding of the most recent code-review run has been dealt with: fixed, or rejected or deferred with a stated reason. A review that reported no findings counts as addressed. Findings still open, partly fixed, or waiting on the user's decision are not addressed. When unsure, answer no.`
-
-const REASON_FORMAT = 'REASON: <when STALE is not none, what made those checks stale in at most 5 words, such as "error-state rework" or "moved to login bug"; otherwise none>'
-
-const answerFormat = (checks: DevChecks): string =>
-  awaitsAddressing(checks)
-    ? `Answer with exactly four lines and nothing else:
-FEATURE: <name|none>
-STALE: <comma-separated set checks that no longer hold|none>
-${REASON_FORMAT}
-ADDRESSED: <yes|no>`
-    : `Answer with exactly three lines and nothing else:
-FEATURE: <name|none>
-STALE: <comma-separated set checks that no longer hold|none>
-${REASON_FORMAT}`
+const ANSWER_FORMAT = `Answer with exactly one line and nothing else:
+FEATURE: <name|none>`
 
 export const forkPrompt = (
-  state: DevState,
+  topic: DevTopic | null,
   answer: string,
 ): string => `[workbench] A status display is asking a side question. Do not continue the work and do not call tools; just answer.
 
-Which feature, bug or task is this session working on, and do its review checks still hold?
+Which feature, bug or task is this session working on?
 
-${featureGuide(state.topic)}
-
-${checksGuide(state.checks)}
+${featureGuide(topic)}
 
 Your final reply this turn ended with: """${answer.slice(-1200) || '(no text)'}"""
 
-${answerFormat(state.checks)}`
+${ANSWER_FORMAT}`
 
 const oneLine = (text: string, max: number): string => text.replace(/\s+/g, ' ').trim().slice(0, max)
 
@@ -301,64 +292,20 @@ export const digest = (messages: readonly DigestMessage[], rows = 40): string =>
 }
 
 export const digestPrompt = (
-  state: DevState,
+  topic: DevTopic | null,
   rows: string,
-): string => `You track an agent session: which feature, bug or task it is working on, and whether its review checks still hold. Below are the last messages of its transcript, oldest first; tool calls are in square brackets.
+): string => `You track an agent session: which feature, bug or task it is working on. Below are the last messages of its transcript, oldest first; tool calls are in square brackets.
 
-${featureGuide(state.topic)}
-
-${checksGuide(state.checks)} A set check whose most recent run is not in the transcript below ran before all of it, so every change shown came after that run.
+${featureGuide(topic)}
 
 <transcript>
 ${rows}
 </transcript>
 
-${answerFormat(state.checks)}`
+${ANSWER_FORMAT}`
 
 const answerLine = (text: string, label: string): string | undefined =>
   [...text.matchAll(new RegExp(`^[\\s>*_#-]*${label}[*_]*:[*_]*[ \\t]*(.*)$`, 'gim'))].at(-1)?.[1]
-
-const normalise = (name: string): string =>
-  name
-    .replace(/\([^)]*\)/g, '')
-    .replace(/[*`"'[\]]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/[.!]+$/, '')
-    .replace(/[\s_]+/g, '-')
-
-const staleNames = (text: string): string[] | undefined =>
-  answerLine(text, 'STALE')
-    ?.split(/,|;|\band\b/)
-    .map(normalise)
-    .filter(name => name !== '')
-
-const isAll = (name: string): boolean => name === 'all' || name.startsWith('all-')
-
-export const parseStale = (text: string): DevCheck[] | undefined => {
-  const names = staleNames(text)
-  if (names === undefined) return undefined
-  return names.some(isAll) ? [...SKILL_CHECKS] : SKILL_CHECKS.filter(check => names.includes(check))
-}
-
-export const unknownStale = (text: string): string[] =>
-  (staleNames(text) ?? []).filter(name => name !== 'none' && !isAll(name) && !SKILL_CHECKS.some(check => check === name))
-
-export const parseAddressed = (text: string): boolean | undefined => {
-  const answer = /^(yes|no)\b/.exec(normalise(answerLine(text, 'ADDRESSED') ?? ''))?.[1]
-  return answer === undefined ? undefined : answer === 'yes'
-}
-
-const REASON_MAX = 40
-
-export const parseReason = (text: string): string | undefined => {
-  const reason = answerLine(text, 'REASON')
-    ?.trim()
-    .replace(/^["'`*]+|["'`.*]+$/g, '')
-    .trim()
-  if (reason === undefined || reason === '' || reason.toLowerCase() === 'none') return undefined
-  return reason.slice(0, REASON_MAX)
-}
 
 export const parseFeature = (text: string): string | null | undefined => {
   const named = answerLine(text, 'FEATURE')
@@ -368,3 +315,8 @@ export const parseFeature = (text: string): string | null | undefined => {
   if (named === undefined || named === '') return undefined
   return named.toLowerCase() === 'none' ? null : named.slice(0, 40)
 }
+
+export const asState = (runs: unknown, topic: unknown): DevState => ({
+  runs: asRuns(runs) ?? NO_RUNS,
+  topic: asTopic(topic) ?? null,
+})

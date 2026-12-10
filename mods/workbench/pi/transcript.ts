@@ -1,4 +1,4 @@
-import { asChecks, asNote, asTopic, UNCHECKED } from '../core/checklist'
+import { asRuns, asTopic, NO_RUNS } from '../core/checklist'
 import type { DevState, DigestMessage, DigestToolUse } from '../core/checklist'
 import { promptPreview } from '../core/prompt-preview'
 
@@ -161,11 +161,7 @@ const asState = (data: unknown): DevState | undefined => {
   if (!isFields(data)) return undefined
   const topic = data.topic === null ? null : asTopic(data.topic)
   if (topic === undefined) return undefined
-  if (!('checks' in data)) return 'record' in data ? { checks: UNCHECKED, topic } : undefined
-  const checks = asChecks(data.checks)
-  if (checks === undefined) return undefined
-  const note = asNote(data.note)
-  return note === undefined ? { checks, topic } : { checks, topic, note }
+  return { runs: asRuns(data.runs) ?? NO_RUNS, topic }
 }
 
 const savedStates = (entries: readonly PiEntry[]): DevState[] =>

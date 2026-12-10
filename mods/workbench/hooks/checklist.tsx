@@ -1,41 +1,44 @@
 import { atom, read, update } from 'claude-code'
 import type { Args, On } from 'claude-code'
 
-import type { DevCheck, DevChecks, DevNote, DevState, DevTopic } from '../types'
+import type { DevCheck, DevDrift, DevRuns, DevTopic } from '../types'
 import {
-  asNote,
-  asStoredChecks,
+  asRuns,
   asTopic,
-  awaitsAddressing,
   bareName,
-  checksKey,
+  closeRuns,
   digest,
   digestPrompt,
+  driftOf,
   forkPrompt,
+  hasOpenRun,
   IDLE_MS,
   isCheckpoint,
+  legacyKeys,
   MAX_TOKENS,
   MODEL_TIMEOUT_MS,
-  noteKey,
-  recordBefore,
-  restoreChecks,
+  NO_DRIFT,
+  NO_RUNS,
+  openRun,
+  parseSnapshot,
   retitle,
-  sameChecks,
+  runsKey,
+  sameDrift,
+  sameRuns,
   skillEffect,
+  SNAPSHOT_TIMEOUT_MS,
+  snapshotArgv,
+  snapshotTrees,
   staleKeys,
   topicKey,
-  UNCHECKED,
-  unknownStale,
-  verdictState,
-  withCheck,
-  withoutNoted,
+  verdictTopic,
 } from '../core/checklist'
+import type { Snapshot } from '../core/checklist'
 import { debug } from './state'
 import type { Dollar } from './state'
 
-type Ask = { sessionId: string; generation: number; serial: number; held: readonly DevCheck[] }
-type TurnContext = DevState & { answer: string }
-type Pending = { ask: Ask; turn: TurnContext }
+type Ask = { sessionId: string; generation: number; serial: number }
+type Pending = { ask: Ask; topic: DevTopic | null; answer: string }
 type Outcome = 'settled' | 'retry'
 export type Tracker = {
   isDirty: boolean
@@ -45,12 +48,12 @@ export type Tracker = {
   serial: number
   subagentSkills: Map<string, number>
   classifiedFromLog: string | undefined
-  turnChecks: Map<DevCheck, boolean>
+  chain: Promise<void>
 }
 
-const checksAtom = atom({ plugin: 'workbench', key: 'checks' } as const, UNCHECKED)
+const runsAtom = atom({ plugin: 'workbench', key: 'runs' } as const, NO_RUNS)
+const driftAtom = atom({ plugin: 'workbench', key: 'drift' } as const, NO_DRIFT)
 const topicAtom = atom({ plugin: 'workbench', key: 'topic' } as const, null)
-const noteAtom = atom({ plugin: 'workbench', key: 'note' } as const, null)
 
 const KEPT_SESSIONS = 300
 
@@ -69,54 +72,76 @@ async function touch($: Dollar, key: string): Promise<unknown> {
   return value
 }
 
-async function saveChecks($: Dollar, sessionId: string, checks: DevChecks): Promise<void> {
-  await put($, checksKey(sessionId), checks)
-  if (await isCurrentSession($, sessionId)) await update($, checksAtom, () => checks)
+async function saveRuns($: Dollar, sessionId: string, runs: DevRuns): Promise<void> {
+  await put($, runsKey(sessionId), runs)
+  if (await isCurrentSession($, sessionId)) await update($, runsAtom, () => runs)
 }
 
 async function saveTopic($: Dollar, sessionId: string, topic: DevTopic | null): Promise<void> {
-  if (topic === null) await $.store.delete(topicKey(sessionId))
-  else await put($, topicKey(sessionId), topic)
+  await put($, topicKey(sessionId), topic)
   if (await isCurrentSession($, sessionId)) await update($, topicAtom, () => topic)
-}
-
-async function saveNote($: Dollar, sessionId: string, note: DevNote | null): Promise<void> {
-  if (note === null) await $.store.delete(noteKey(sessionId))
-  else await put($, noteKey(sessionId), note)
-  if (await isCurrentSession($, sessionId)) await update($, noteAtom, () => note)
-}
-
-async function storedChecks($: Dollar, sessionId: string): Promise<DevChecks> {
-  return asStoredChecks(await $.store.get(checksKey(sessionId))) ?? UNCHECKED
 }
 
 async function storedTopic($: Dollar, sessionId: string): Promise<DevTopic | undefined> {
   return asTopic(await $.store.get(topicKey(sessionId)))
 }
 
-async function storedState($: Dollar, sessionId: string): Promise<DevState> {
-  return {
-    checks: await storedChecks($, sessionId),
-    topic: (await storedTopic($, sessionId)) ?? null,
-    note: asNote(await $.store.get(noteKey(sessionId))) ?? null,
-  }
+async function prune($: Dollar, sessionId: string): Promise<void> {
+  const keys = await $.store.keys()
+  const dropped = [...staleKeys(keys, KEPT_SESSIONS, sessionId), ...legacyKeys(keys)]
+  await Promise.all(dropped.map(key => $.store.delete(key)))
 }
 
-async function prune($: Dollar, sessionId: string): Promise<void> {
-  const stale = staleKeys(await $.store.keys(), KEPT_SESSIONS, sessionId)
-  await Promise.all(stale.map(key => $.store.delete(key)))
+async function takeSnapshot($: Dollar, trees: readonly string[]): Promise<Snapshot | undefined> {
+  try {
+    const ran = await $.process.run(snapshotArgv(trees), { cwd: await $.session.root(), timeoutMs: SNAPSHOT_TIMEOUT_MS })
+    if (ran.exitCode === 0) return parseSnapshot(ran.stdout)
+    debug($, `snapshot exited ${ran.exitCode}: ${ran.stderr.trim().slice(0, 200)}`)
+  } catch (error) {
+    debug($, `snapshot failed: ${String(error)}`)
+  }
+  return undefined
+}
+
+function serially($: Dollar, tracker: Tracker, work: () => Promise<void>): Promise<void> {
+  const done = tracker.chain.then(work).catch(error => debug($, `checklist update failed: ${String(error)}`))
+  tracker.chain = done
+  return done
+}
+
+async function refreshRuns($: Dollar): Promise<void> {
+  const sessionId = await $.session.id()
+  const runs = await read($, runsAtom)
+  if (Object.keys(runs).length === 0) {
+    await update($, driftAtom, () => NO_DRIFT)
+    return
+  }
+  const snapshot = await takeSnapshot($, snapshotTrees(runs))
+  if (!(await isCurrentSession($, sessionId))) return
+  const closed = closeRuns(runs, snapshot?.tree ?? null)
+  if (!sameRuns(closed, runs)) await saveRuns($, sessionId, closed)
+  const drift = driftOf(closed, snapshot)
+  if (!sameDrift(drift, await read($, driftAtom))) await update($, driftAtom, () => drift)
+}
+
+async function startRun($: Dollar, check: DevCheck): Promise<void> {
+  if (hasOpenRun(await read($, runsAtom))) await refreshRuns($)
+  const runs = openRun(await read($, runsAtom), check, await $.clock.now())
+  await saveRuns($, await $.session.id(), runs)
+  await update($, driftAtom, drift => withoutCheck(drift, check))
+}
+
+const withoutCheck = (drift: DevDrift, check: DevCheck): DevDrift => {
+  const { [check]: _, ...rest } = drift
+  return rest
 }
 
 async function applyVerdict($: Dollar, tracker: Tracker, ask: Ask, text: string): Promise<void> {
-  const known = await storedState($, ask.sessionId)
-  const next = verdictState(text, known, await $.clock.now(), ask.held)
+  const known = (await storedTopic($, ask.sessionId)) ?? null
+  const next = verdictTopic(text, known, await $.clock.now())
   if (next === undefined) return debug($, `unparseable verdict: ${text.slice(0, 200)}`)
-  const unknown = unknownStale(text)
-  if (unknown.length > 0) debug($, `unknown stale checks: ${unknown.join(', ')}`)
   if (ask.generation !== tracker.generation) return
-  await saveChecks($, ask.sessionId, next.checks)
-  if (next.topic !== known.topic) await saveTopic($, ask.sessionId, next.topic)
-  if (next.note !== known.note) await saveNote($, ask.sessionId, next.note ?? null)
+  if (next !== known || (await $.store.get(topicKey(ask.sessionId))) === undefined) await saveTopic($, ask.sessionId, next)
 }
 
 async function classifyFromLog($: Dollar, tracker: Tracker, ask: Ask): Promise<void> {
@@ -124,7 +149,7 @@ async function classifyFromLog($: Dollar, tracker: Tracker, ask: Ask): Promise<v
   if (rows === '') return
   const reply = await $.model.complete({
     model: 'haiku',
-    prompt: digestPrompt(await storedState($, ask.sessionId), rows),
+    prompt: digestPrompt((await storedTopic($, ask.sessionId)) ?? null, rows),
     maxTokens: MAX_TOKENS,
     effort: 'low',
     timeoutMs: MODEL_TIMEOUT_MS,
@@ -133,16 +158,16 @@ async function classifyFromLog($: Dollar, tracker: Tracker, ask: Ask): Promise<v
   debug($, `log classification unanswered: ${reply.reason}`)
 }
 
-async function classifyTurn($: Dollar, tracker: Tracker, { ask, turn }: Pending): Promise<Outcome> {
-  const reply = await $.model.fork({ prompt: forkPrompt(turn, turn.answer) })
+async function classifyTurn($: Dollar, tracker: Tracker, pending: Pending): Promise<Outcome> {
+  const reply = await $.model.fork({ prompt: forkPrompt(pending.topic, pending.answer) })
   if (reply.isAnswered) {
     debug($, `fork read ${reply.usage.cache_read_input_tokens} cached tokens`)
-    await applyVerdict($, tracker, ask, reply.text)
+    await applyVerdict($, tracker, pending.ask, reply.text)
     return 'settled'
   }
   switch (reply.reason) {
     case 'nothing-to-fork':
-      await classifyFromLog($, tracker, ask)
+      await classifyFromLog($, tracker, pending.ask)
       return 'settled'
     case 'api-error':
     case 'aborted':
@@ -187,25 +212,20 @@ function classifyFromLogLater($: Dollar, tracker: Tracker, ask: Ask): void {
 }
 
 async function hydrate($: Dollar, tracker: Tracker, sessionId: string, hasHistory: boolean): Promise<void> {
-  const stored = await touch($, checksKey(sessionId))
-  const topic = asTopic(await touch($, topicKey(sessionId)))
-  const note = asNote(await touch($, noteKey(sessionId)))
-  await update($, checksAtom, () => asStoredChecks(stored) ?? UNCHECKED)
-  await update($, topicAtom, () => topic ?? null)
-  await update($, noteAtom, () => note ?? null)
-  if (stored !== undefined || !hasHistory || tracker.classifiedFromLog === sessionId) return
+  const runs = asRuns(await touch($, runsKey(sessionId))) ?? NO_RUNS
+  const storedTopicValue = await touch($, topicKey(sessionId))
+  await update($, runsAtom, () => runs)
+  await update($, driftAtom, () => NO_DRIFT)
+  await update($, topicAtom, () => asTopic(storedTopicValue) ?? null)
+  void serially($, tracker, () => refreshRuns($))
+  if (storedTopicValue !== undefined || !hasHistory || tracker.classifiedFromLog === sessionId) return
   tracker.classifiedFromLog = sessionId
-  classifyFromLogLater($, tracker, { sessionId, generation: tracker.generation, serial: tracker.serial, held: [] })
+  classifyFromLogLater($, tracker, { sessionId, generation: tracker.generation, serial: tracker.serial })
 }
 
 function markDirty(tracker: Tracker): void {
   tracker.isDirty = true
   tracker.generation += 1
-}
-
-function resetTurn(tracker: Tracker): void {
-  tracker.isDirty = false
-  tracker.turnChecks = new Map()
 }
 
 function skillCount(tracker: Tracker, skill: string): number {
@@ -220,7 +240,7 @@ export const newTracker = (): Tracker => ({
   serial: 0,
   subagentSkills: new Map(),
   classifiedFromLog: undefined,
-  turnChecks: new Map(),
+  chain: Promise.resolve(),
 })
 
 export function registerChecklist(on: On, tracker: Tracker): void {
@@ -243,15 +263,7 @@ export function registerChecklist(on: On, tracker: Tracker): void {
     if (skillCount(tracker, e.skill) > 0) return next(e)
     const { check, isDirtying } = skillEffect(e.skill)
     if (isDirtying) markDirty(tracker)
-    if (check === undefined) return next(e)
-    const checks = await read($, checksAtom)
-    const ticked = withCheck(checks, check)
-    tracker.turnChecks = recordBefore(tracker.turnChecks, check, checks, ticked)
-    const sessionId = await $.session.id()
-    await saveChecks($, sessionId, ticked)
-    const note = await read($, noteAtom)
-    const left = withoutNoted(note, check)
-    if (left !== note) await saveNote($, sessionId, left)
+    await serially($, tracker, () => (check === undefined ? closeOpenRuns($) : startRun($, check)))
     return next(e)
   })
 
@@ -273,26 +285,23 @@ export function registerChecklist(on: On, tracker: Tracker): void {
   })
 }
 
+async function closeOpenRuns($: Dollar): Promise<void> {
+  if (hasOpenRun(await read($, runsAtom))) await refreshRuns($)
+}
+
 export function onBash(tracker: Tracker, command: string): void {
   if (isCheckpoint(command)) markDirty(tracker)
 }
 
 export async function onTurnComplete($: Dollar, tracker: Tracker, e: Args<'turn.complete'>): Promise<void> {
   if (e.agentId !== undefined) return
-  const ran = tracker.turnChecks
-  tracker.turnChecks = new Map()
-  const sessionId = await $.session.id()
-  const checks = await read($, checksAtom)
-  if (e.reason !== 'answer') {
-    const restored = restoreChecks(checks, ran)
-    if (!sameChecks(restored, checks)) await saveChecks($, sessionId, restored)
-    return
-  }
-  if (!tracker.isDirty && !awaitsAddressing(checks)) return
+  void serially($, tracker, () => refreshRuns($))
+  if (e.reason !== 'answer' || !tracker.isDirty) return
   tracker.isDirty = false
   const pending: Pending = {
-    ask: { sessionId, generation: tracker.generation, serial: tracker.serial, held: [...ran.keys()] },
-    turn: { checks, topic: await read($, topicAtom), answer: e.answer },
+    ask: { sessionId: await $.session.id(), generation: tracker.generation, serial: tracker.serial },
+    topic: await read($, topicAtom),
+    answer: e.answer,
   }
   $.clock.after(IDLE_MS, () => runClassification($, tracker, pending))
 }
@@ -307,29 +316,27 @@ export async function onSessionStart($: Dollar, tracker: Tracker): Promise<void>
 export async function onClassicSessionStart($: Dollar, tracker: Tracker, e: Args<'classic.SessionStart'>): Promise<void> {
   switch (e.source) {
     case 'clear':
-      resetTurn(tracker)
-      await update($, checksAtom, () => UNCHECKED)
+      tracker.isDirty = false
+      await update($, runsAtom, () => NO_RUNS)
+      await update($, driftAtom, () => NO_DRIFT)
       await update($, topicAtom, () => null)
-      await update($, noteAtom, () => null)
       break
     case 'resume':
-      resetTurn(tracker)
+      tracker.isDirty = false
       await hydrate($, tracker, e.session_id, true)
       break
     case 'fork': {
-      resetTurn(tracker)
-      const inherited = await read($, checksAtom)
+      tracker.isDirty = false
+      const inherited = await read($, runsAtom)
       const inheritedTopic = await read($, topicAtom)
-      if (inheritedTopic === null && sameChecks(inherited, UNCHECKED)) {
+      if (inheritedTopic === null && Object.keys(inherited).length === 0) {
         await hydrate($, tracker, e.session_id, true)
         break
       }
       if (inheritedTopic !== null) {
         await put($, topicKey(e.session_id), { name: inheritedTopic.name, at: inheritedTopic.at })
       }
-      await put($, checksKey(e.session_id), inherited)
-      const inheritedNote = await read($, noteAtom)
-      if (inheritedNote !== null) await put($, noteKey(e.session_id), inheritedNote)
+      await put($, runsKey(e.session_id), inherited)
       break
     }
     case 'startup':

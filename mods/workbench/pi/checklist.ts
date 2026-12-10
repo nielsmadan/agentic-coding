@@ -1,23 +1,28 @@
-import type { DevCheck, DevChecks, DevNote, DevState } from '../types'
+import type { DevCheck, DevDrift, DevRuns, DevState } from '../types'
 import {
-  awaitsAddressing,
+  closeRuns,
   digest,
   digestPrompt,
+  driftOf,
+  hasOpenRun,
   IDLE_MS,
   isCheckpoint,
   MAX_TOKENS,
   MODEL_TIMEOUT_MS,
-  recordBefore,
-  restoreChecks,
+  NO_DRIFT,
+  NO_RUNS,
+  openRun,
+  parseSnapshot,
   retitle,
-  sameChecks,
+  sameDrift,
+  sameRuns,
   skillEffect,
-  UNCHECKED,
-  unknownStale,
-  verdictState,
-  withCheck,
-  withoutNoted,
+  SNAPSHOT_TIMEOUT_MS,
+  snapshotArgv,
+  snapshotTrees,
+  verdictTopic,
 } from '../core/checklist'
+import type { Snapshot } from '../core/checklist'
 import { bandLine } from './band'
 import type { BandTheme } from './band'
 import {
@@ -45,9 +50,12 @@ export type Deps<S extends Signal = Signal> = {
   deadline(signal: S, ms: number): S
   truncate(text: string, width: number): string
   createPromptHeader(tui: Repaint, preview: Widget): PromptHeader
+  run(argv: readonly string[], options: { cwd: string; timeoutMs: number }): Promise<Ran>
   home: string
   debug(text: string): void
 }
+
+export type Ran = { exitCode: number; stdout: string; stderr: string }
 
 type ModelReply = { stopReason: string; content: readonly { type: string; text?: string }[]; errorMessage?: string }
 
@@ -100,7 +108,7 @@ export type PiEvents = {
   agent_settled: { aborted: boolean }
 }
 
-type Ask = { generation: number; serial: number; held: readonly DevCheck[] }
+type Ask = { generation: number; serial: number }
 
 type Reply = { kind: 'answered'; text: string } | { kind: 'failed'; reason: string; isRetryable: boolean } | { kind: 'unavailable' }
 
@@ -115,11 +123,11 @@ const MODELS = [
   ['openrouter', 'google/gemini-3.1-flash-lite'],
 ] as const
 
-const EMPTY: DevState = { checks: UNCHECKED, topic: null }
+const EMPTY: DevState = { runs: NO_RUNS, topic: null }
 
-const withNote = (state: DevState, note: DevNote | null | undefined): DevState => {
-  const { note: _, ...rest } = state
-  return note == null ? rest : { ...rest, note }
+const withoutCheck = (drift: DevDrift, check: DevCheck): DevDrift => {
+  const { [check]: _, ...rest } = drift
+  return rest
 }
 
 const replyText = (reply: ModelReply): string =>
@@ -136,6 +144,9 @@ export const createChecklist =
     let isActive = false
     let isDisposed = false
     let state = EMPTY
+    let drift = NO_DRIFT
+    let epoch = 0
+    let chain = Promise.resolve()
     let preview = ''
     let saved: string | undefined
     let isUnsaved = false
@@ -149,7 +160,6 @@ export const createChecklist =
     let generation = 0
     let serial = 0
     let queued: Ask | undefined
-    let turnChecks = new Map<DevCheck, boolean>()
     let idleTimer: unknown
 
     const on = <K extends keyof PiEvents>(
@@ -194,10 +204,52 @@ export const createChecklist =
       }
     }
 
-    const setChecks = (checks: DevChecks): void => {
-      if (sameChecks(state.checks, checks)) return
-      state = { ...state, checks }
+    const setRuns = (runs: DevRuns): void => {
+      if (sameRuns(state.runs, runs)) return
+      state = { ...state, runs }
       changed()
+      if (ctx?.isIdle() === true) commit()
+    }
+
+    const setDrift = (next: DevDrift): void => {
+      if (sameDrift(drift, next)) return
+      drift = next
+      repaint?.requestRender()
+    }
+
+    const takeSnapshot = async (cwd: string, trees: readonly string[]): Promise<Snapshot | undefined> => {
+      try {
+        const ran = await deps.run(snapshotArgv(trees), { cwd, timeoutMs: SNAPSHOT_TIMEOUT_MS })
+        if (ran.exitCode === 0) return parseSnapshot(ran.stdout)
+        deps.debug(`snapshot exited ${ran.exitCode}: ${ran.stderr.trim().slice(0, 200)}`)
+      } catch (error) {
+        deps.debug(`snapshot failed: ${String(error)}`)
+      }
+      return undefined
+    }
+
+    const refreshRuns = async (): Promise<void> => {
+      const context = ctx
+      if (context === undefined || isDisposed) return
+      if (Object.keys(state.runs).length === 0) return setDrift(NO_DRIFT)
+      const started = epoch
+      const runs = state.runs
+      const snapshot = await takeSnapshot(context.cwd, snapshotTrees(runs))
+      if (started !== epoch || isDisposed) return
+      const closed = closeRuns(runs, snapshot?.tree ?? null)
+      setRuns(closed)
+      setDrift(driftOf(closed, snapshot))
+    }
+
+    const serially = (work: () => Promise<void>): Promise<void> => {
+      chain = chain.then(work).catch(error => deps.debug(`checklist update failed: ${String(error)}`))
+      return chain
+    }
+
+    const startRun = async (check: DevCheck): Promise<void> => {
+      if (hasOpenRun(state.runs)) await refreshRuns()
+      setRuns(openRun(state.runs, check, deps.now()))
+      setDrift(withoutCheck(drift, check))
     }
 
     const markDirty = (): void => {
@@ -209,14 +261,10 @@ export const createChecklist =
       if (skill === undefined) return
       const { check, isDirtying } = skillEffect(skill)
       if (isDirtying) markDirty()
-      if (check === undefined) return
-      const ticked = withCheck(state.checks, check)
-      turnChecks = recordBefore(turnChecks, check, state.checks, ticked)
-      setChecks(ticked)
-      const left = withoutNoted(state.note, check)
-      if (left === (state.note ?? null)) return
-      state = withNote(state, left)
-      changed()
+      void serially(async () => {
+        if (check !== undefined) return startRun(check)
+        if (hasOpenRun(state.runs)) await refreshRuns()
+      })
     }
 
     const cancelIdle = (): void => {
@@ -253,12 +301,10 @@ export const createChecklist =
     }
 
     const applyVerdict = (ask: Ask, text: string): void => {
-      const next = verdictState(text, state, deps.now(), ask.held)
-      if (next === undefined) return deps.debug(`unparseable verdict: ${text.slice(0, 200)}`)
-      const unknown = unknownStale(text)
-      if (unknown.length > 0) deps.debug(`unknown stale checks: ${unknown.join(', ')}`)
+      const topic = verdictTopic(text, state.topic, deps.now())
+      if (topic === undefined) return deps.debug(`unparseable verdict: ${text.slice(0, 200)}`)
       if (ask.generation !== generation || isDisposed) return
-      state = withNote({ ...state, checks: next.checks, topic: next.topic }, next.note)
+      state = { ...state, topic }
       changed()
       if (ctx?.isIdle() === true) commit()
     }
@@ -269,7 +315,7 @@ export const createChecklist =
       const entries = context.sessionManager.getBranch().slice(-DIGEST_ENTRIES)
       const rows = digest(toDigestMessages(entries, skillOf))
       if (rows === '') return 'settled'
-      const reply = await askModel(context, digestPrompt(state, rows))
+      const reply = await askModel(context, digestPrompt(state.topic, rows))
       if (isDisposed) return 'settled'
       switch (reply.kind) {
         case 'answered':
@@ -282,7 +328,7 @@ export const createChecklist =
           if (!hasWarned) {
             hasWarned = true
             context.ui.notify(
-              `workbench: no credentials for ${MODELS[0].join('/')}; feature names and check resets are off`,
+              `workbench: no credentials for ${MODELS[0].join('/')}; feature names are off`,
               'warning',
             )
           }
@@ -316,11 +362,14 @@ export const createChecklist =
 
     const hydrate = (branch: readonly PiEntry[], latest: DevState | undefined): void => {
       state = latest ?? EMPTY
+      drift = NO_DRIFT
+      epoch += 1
       preview = latestPromptPreview(branch)
       saved = latest === undefined ? undefined : JSON.stringify(latest)
       isUnsaved = false
       lastTitle = latestTitle(branch) ?? lastTitle
       repaint?.requestRender()
+      void serially(refreshRuns)
     }
 
     on('session_start', (e, c) => {
@@ -341,7 +390,7 @@ export const createChecklist =
           header.mount()
           return {
             render: width => {
-              const band = deps.truncate(bandLine(theme, state.checks, state.note, width), width)
+              const band = deps.truncate(bandLine(theme, state.runs, drift), width)
               return header.isMounted ? [band] : [...previewLines(width), band]
             },
             invalidate: header.mount,
@@ -351,7 +400,7 @@ export const createChecklist =
         { placement: 'aboveEditor' },
       )
       commit()
-      if (latest === undefined && hasHistory(branch)) runClassification({ generation, serial, held: [] })
+      if (latest === undefined && hasHistory(branch)) runClassification({ generation, serial })
     })
 
     on('session_tree', (e, c) => {
@@ -360,11 +409,10 @@ export const createChecklist =
       cancelIdle()
       generation += 1
       isDirty = false
-      turnChecks = new Map()
       const branch = c.sessionManager.getBranch()
       const latest = latestState(branch)
       hydrate(branch, latest)
-      if (latest === undefined && hasHistory(branch)) runClassification({ generation, serial, held: [] })
+      if (latest === undefined && hasHistory(branch)) runClassification({ generation, serial })
     })
 
     on('session_shutdown', () => {
@@ -424,17 +472,12 @@ export const createChecklist =
     on('agent_settled', e => {
       commit()
       if (!isActive) return
-      const ran = turnChecks
-      turnChecks = new Map()
-      if (e.aborted || !lastRunAnswered) {
-        setChecks(restoreChecks(state.checks, ran))
-        commit()
-        return
-      }
+      void serially(refreshRuns)
+      if (e.aborted || !lastRunAnswered) return
       const isUnclassified = saved === undefined
-      if (!(isDirty || isUnclassified || awaitsAddressing(state.checks))) return
+      if (!(isDirty || isUnclassified)) return
       isDirty = false
-      const ask = { generation, serial, held: [...ran.keys()] }
+      const ask = { generation, serial }
       idleTimer = deps.setTimer(() => {
         idleTimer = undefined
         runClassification(ask)

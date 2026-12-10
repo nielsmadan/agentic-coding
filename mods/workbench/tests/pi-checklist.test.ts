@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { IDLE_MS, UNCHECKED } from '../core/checklist'
+import { IDLE_MS, SNAPSHOT_TIMEOUT_MS } from '../core/checklist'
 import { createChecklist } from '../pi/checklist'
-import type { Deps, Pi, PiContext } from '../pi/checklist'
+import type { Deps, Pi, PiContext, Ran } from '../pi/checklist'
 import type { BandTheme } from '../pi/band'
 import type { PiEntry } from '../pi/transcript'
 
 type FakeSignal = { aborted: boolean }
 type Reply = { stopReason: string; content: { type: string; text?: string }[]; errorMessage?: string }
 type Timer = { at: number; run: () => void; isCleared: boolean }
+type Git = { tree: string; stats: Record<string, string>; isRepo: boolean; held: Promise<void> }
+type GitCall = { argv: readonly string[]; cwd: string; timeoutMs: number }
 type World = {
   branch?: PiEntry[]
   mode?: string
@@ -16,6 +18,7 @@ type World = {
   hasAuth?: boolean
   isIdle?: () => boolean
   reply?: (call: number) => Reply | Promise<Reply>
+  git?: Partial<Git>
 }
 
 const COMMIT_SKILL = '/u/.pi/agent/skills/commit/SKILL.md'
@@ -27,19 +30,24 @@ const said = (text: string): Reply => ({ stopReason: 'stop', content: [{ type: '
 const failed: Reply = { stopReason: 'error', content: [], errorMessage: 'overloaded' }
 const timedOut: Reply = { stopReason: 'aborted', content: [] }
 
-const theme: BandTheme = { fg: (color, text) => text }
+const theme: BandTheme = { fg: (color, text) => (color === 'warning' ? `[${text}]` : text) }
 
-const ALL = { 'code-review': true, 'fixes-made': true, qa: true, 'qa-tour': true }
+const T0 = 'a'.repeat(40)
+const T1 = 'b'.repeat(40)
+const T2 = 'c'.repeat(40)
+const T3 = 'd'.repeat(40)
 
-const CROSSED = '✗ cr  ✗ fm  ✗ qa  ✗ qt'
+const ALL = { 'code-review': { at: 1, tree: T0 }, qa: { at: 1, tree: T0 }, 'qa-tour': { at: 1, tree: T0 } }
 
-const TICKED = '✓ cr  ✓ fm  ✓ qa  ✓ qt'
+const CROSSED = '✗ cr  ✗ qa  ✗ qt'
+
+const TICKED = '✓ cr  ✓ qa  ✓ qt'
 
 const message = (value: Record<string, unknown>): PiEntry => ({ type: 'message', message: value })
 
 const savedEntry = (data: unknown): PiEntry => ({ type: 'custom', customType: 'dev-phase', data })
 
-const decided = savedEntry({ checks: ALL, topic: null })
+const decided = savedEntry({ runs: ALL, topic: null })
 
 function gate() {
   let open: () => void = () => undefined
@@ -50,7 +58,7 @@ function gate() {
 }
 
 async function flush(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve()
+  for (let i = 0; i < 60; i += 1) await Promise.resolve()
 }
 
 function session(world: World = {}) {
@@ -65,6 +73,8 @@ function session(world: World = {}) {
   let now = 0
   let name = world.sessionName
   let widgetLines: ((width: number) => string[]) | undefined
+  const git: Git = { tree: T0, stats: {}, isRepo: true, held: Promise.resolve(), ...world.git }
+  const gitCalls: GitCall[] = []
 
   const deps: Deps<FakeSignal> = {
     setTimer: (run, ms) => timers.push({ at: now + ms, run, isCleared: false }) - 1,
@@ -80,10 +90,17 @@ function session(world: World = {}) {
     deadline: signal => signal,
     truncate: text => text,
     createPromptHeader: () => ({ isMounted: false, mount: () => undefined, dispose: () => undefined }),
+    run: async (argv, options): Promise<Ran> => {
+      gitCalls.push({ argv, ...options })
+      await git.held
+      if (!git.isRepo) return { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository\n' }
+      const rows = argv.slice(4).map(tree => `${tree}\t${git.stats[tree] ?? ''}\n`)
+      return { exitCode: 0, stdout: `${git.tree}\n${rows.join('')}`, stderr: '' }
+    },
     home: '/u',
     debug: text => debugs.push(text),
   }
-  const reply = world.reply ?? (() => said('FEATURE: none\nSTALE: none'))
+  const reply = world.reply ?? (() => said('FEATURE: none'))
   const ctx: PiContext<FakeSignal> = {
     mode: world.mode ?? 'tui',
     cwd: '/u/w',
@@ -166,6 +183,8 @@ function session(world: World = {}) {
       return branch
     },
     prompts,
+    git,
+    gitCalls,
     notices,
     debugs,
     widgets,
@@ -208,56 +227,141 @@ test('the Pi preview renders the original skill command line', async () => {
   await s.emit('message_end', {
     message: { role: 'user', content: '<skill name="qa" location="/s">\nbody\n</skill>\n\nCheck login\nAll browsers' },
   })
-  expect(s.lines()).toEqual(['› /skill:qa Check login', '✗ cr  ✗ fm  ✓ qa  ✗ qt'])
+  expect(s.lines()).toEqual(['› /skill:qa Check login', '✗ cr  ✓ qa  ✗ qt'])
 })
 
-describe('skills', () => {
-  test('a fresh session shows every check crossed and asks nothing', async () => {
+describe('check runs', () => {
+  test('a fresh session shows every check crossed, takes no snapshot and asks nothing', async () => {
     const s = session()
     await s.start()
     expect(s.band()).toBe(CROSSED)
     expect(s.widgets).toEqual(['workbench-checklist'])
     await s.advance(IDLE_MS)
+    expect(s.gitCalls).toEqual([])
     expect(s.prompts).toEqual([])
   })
 
-  test('a delivered /skill: message ticks its check and its run asks the model', async () => {
-    const s = session()
+  test('a delivered /skill: message opens a run that its settled run closes with a snapshot', async () => {
+    const s = session({ git: { tree: T1 } })
     await s.start()
     await s.run(async () => {
       await s.skill('qa')
-      expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
+      expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
+      expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0 } }, topic: null })
     })
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toEqual([expect.stringContaining('Set now: qa.')])
-    expect(s.saved()).toEqual([{ checks: { ...UNCHECKED, qa: true }, topic: null }])
+    expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
+    expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0, tree: T1 } }, topic: null })
+    expect(s.gitCalls).toEqual([
+      { argv: ['sh', '-c', expect.stringContaining('git write-tree'), 'sh'], cwd: '/u/w', timeoutMs: SNAPSHOT_TIMEOUT_MS },
+    ])
   })
 
-  test('a /skill: typed but never delivered ticks nothing', async () => {
+  test('lines changed after a check ran show next to it as a warning', async () => {
+    const s = session({ git: { tree: T1 } })
+    await s.start()
+    await s.run(() => s.skill('qa'))
+    s.git.tree = T2
+    s.git.stats[T1] = ' 2 files changed, 10 insertions(+), 2 deletions(-)'
+    await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
+    expect(s.band()).toBe('✗ cr  [✓] qa [+12]  ✗ qt')
+    expect(s.gitCalls.at(-1)?.argv.slice(3)).toEqual(['sh', T1])
+  })
+
+  test('a binary-only change counts its files', async () => {
+    const s = session({ git: { tree: T1 } })
+    await s.start()
+    await s.run(() => s.skill('qa-tour'))
+    s.git.tree = T2
+    s.git.stats[T1] = ' 1 file changed, 0 insertions(+), 0 deletions(-)'
+    await s.run()
+    expect(s.band()).toBe('✗ cr  ✗ qa  [✓] qt [+1]')
+  })
+
+  test('a snapshot git can no longer compare shows a question mark', async () => {
+    const s = session({ git: { tree: T1 } })
+    await s.start()
+    await s.run(() => s.skill('qa'))
+    s.git.tree = T2
+    s.git.stats[T1] = '?'
+    await s.run()
+    expect(s.band()).toBe('✗ cr  [✓] qa [?]  ✗ qt')
+  })
+
+  test('the next check skill closes the run before it at its own start', async () => {
+    const s = session({ git: { tree: T1 } })
+    await s.start()
+    await s.run(async () => {
+      await s.skill('qa')
+      s.git.tree = T2
+      await s.skill('code-review')
+      s.git.tree = T3
+      s.git.stats[T2] = ' 1 file changed, 5 insertions(+)'
+    })
+    expect(s.band()).toBe('✓ cr  [✓] qa [+5]  ✗ qt')
+    expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0, tree: T2 }, 'code-review': { at: 0, tree: T3 } }, topic: null })
+  })
+
+  test('another skill closes an open run at its start', async () => {
+    const s = session({ git: { tree: T1 } })
+    await s.start()
+    await s.run(async () => {
+      await s.skill('qa')
+      s.git.tree = T2
+      await s.tool('read', { path: PLAN_SKILL })
+      s.git.tree = T3
+      s.git.stats[T2] = ' 1 file changed, 3 deletions(-)'
+    })
+    expect(s.band()).toBe('✗ cr  [✓] qa [+3]  ✗ qt')
+  })
+
+  test('running a check again starts its count over', async () => {
+    const s = session({ branch: [decided], git: { tree: T1, stats: { [T0]: ' 1 file changed, 7 insertions(+)' } } })
+    await s.start('resume')
+    expect(s.band()).toBe('[✓] cr [+7]  [✓] qa [+7]  [✓] qt [+7]')
+    await s.run(() => s.skill('qa'))
+    expect(s.band()).toBe('[✓] cr [+7]  ✓ qa  [✓] qt [+7]')
+  })
+
+  test('an aborted run keeps the checks its skills ran and closes them', async () => {
+    const s = session({ git: { tree: T1 } })
+    await s.start()
+    await s.run(() => s.skill('code-review'), { stop: 'aborted', aborted: true })
+    expect(s.band()).toBe('✓ cr  ✗ qa  ✗ qt')
+    expect(s.saved().at(-1)).toEqual({ runs: { 'code-review': { at: 0, tree: T1 } }, topic: null })
+  })
+
+  test('outside a git repository a run closes without a snapshot and stays green', async () => {
+    const s = session({ git: { isRepo: false } })
+    await s.start()
+    await s.run(() => s.skill('qa'))
+    expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
+    expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0, tree: null } }, topic: null })
+    expect(s.debugs).toEqual(['snapshot exited 128: fatal: not a git repository'])
+  })
+
+  test('a /skill: typed but never delivered opens nothing', async () => {
     const s = session()
     await s.start()
     await s.emit('input', { text: '/skill:qa' })
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toHaveLength(1)
     expect(s.band()).toBe(CROSSED)
   })
 
-  test('the model reading a skill file ticks its check', async () => {
+  test('the model reading a skill file opens its run', async () => {
     const s = session()
     await s.start()
     await s.run(() => s.tool('read', { path: '~/.pi/agent/skills/code-review/SKILL.md' }))
-    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
+    expect(s.band()).toBe('✓ cr  ✗ qa  ✗ qt')
   })
 
-  test('the model printing a skill file in the shell ticks its check', async () => {
+  test('the model printing a skill file in the shell opens its run', async () => {
     const s = session()
     await s.start()
     await s.run(() => s.tool('bash', { command: `cat ${QA_SKILL} | head -50` }))
-    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
   })
 
-  test('a failed read of a skill file ticks nothing', async () => {
+  test('a failed read of a skill file opens nothing', async () => {
     const s = session()
     await s.start()
     await s.tool('read', { path: REVIEW_SKILL }, true)
@@ -265,70 +369,46 @@ describe('skills', () => {
     expect(s.band()).toBe(CROSSED)
   })
 
-  test('another skill without edits ticks nothing and asks nothing', async () => {
-    const s = session({ branch: [decided] })
-    await s.start('resume')
-    await s.run(() => s.skill('commit'))
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toEqual([])
-    expect(s.band()).toBe(TICKED)
-  })
-
-  test('a planning skill asks the model after its run, which can start a new feature', async () => {
-    const s = session({ branch: [decided], reply: () => said('FEATURE: login bug\nSTALE: code-review, qa, qa-tour') })
-    await s.start('resume')
-    await s.run(() => s.tool('read', { path: PLAN_SKILL }))
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✗ cr  ✗ fm  ✗ qa  ✗ qt  ↺ cr, qa, qt: changes since')
-    expect(s.name()).toBe('login bug')
-  })
-})
-
-describe('edits and classification', () => {
-  test('an edit asks the model after the idle wait, which crosses what went stale and names the feature', async () => {
-    const s = session({ branch: [decided], reply: () => said('FEATURE: CSV export\nSTALE: qa') })
-    await s.start('resume')
-    await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
-    await s.advance(IDLE_MS - 1)
-    expect(s.prompts).toEqual([])
-    await s.advance(1)
-    expect(s.prompts).toHaveLength(1)
-    expect(s.prompts[0]).toContain('Set now: code-review, qa, qa-tour.')
-    expect(s.prompts[0]).toContain('user: go on')
-    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
-    expect(s.name()).toBe('CSV export')
-  })
-
-  test('a reset note shows after the band, is saved, and running the check again clears it', async () => {
-    const s = session({ branch: [decided], reply: () => said('FEATURE: CSV export\nSTALE: qa\nREASON: error-state rework') })
-    await s.start('resume')
-    await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
-    await s.advance(IDLE_MS)
-    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: error-state rework')
-    expect(s.saved().at(-1)).toEqual({
-      checks: { ...ALL, qa: false },
-      topic: { name: 'CSV export', at: IDLE_MS, titled: 'CSV export' },
-      note: { checks: ['qa'], reason: 'error-state rework', at: IDLE_MS },
-    })
-    await s.run(() => s.skill('qa'))
-    expect(s.band()).toBe(TICKED)
-    expect(s.saved().at(-1)).toEqual({ checks: ALL, topic: { name: 'CSV export', at: IDLE_MS, titled: 'CSV export' } })
-  })
-
-  test('a note saved on the branch comes back on resume', async () => {
-    const note = { checks: ['code-review'], reason: 'moved to login bug', at: 1 }
-    const s = session({ branch: [savedEntry({ checks: { ...ALL, 'code-review': false }, topic: null, note })] })
-    await s.start('resume')
-    expect(s.band()).toBe('✗ cr  ✓ fm  ✓ qa  ✓ qt  ↺ cr: moved to login bug')
-  })
-
-  test('a check change asks the terminal to redraw', async () => {
+  test('a run asks the terminal to redraw', async () => {
     const s = session()
     await s.start()
     const before = s.renders()
     await s.tool('read', { path: QA_SKILL })
     expect(s.renders()).toBe(before + 1)
+  })
+})
+
+describe('feature names', () => {
+  test('an edit asks the model after the idle wait, which names the feature', async () => {
+    const s = session({ branch: [decided], reply: () => said('FEATURE: CSV export') })
+    await s.start('resume')
+    await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
+    await s.advance(IDLE_MS - 1)
+    expect(s.prompts).toEqual([])
+    await s.advance(1)
+    expect(s.prompts).toEqual([expect.stringContaining('user: go on')])
+    expect(s.prompts[0]).toContain('FEATURE: <name|none>')
+    expect(s.name()).toBe('CSV export')
+    expect(s.band()).toBe(TICKED)
+  })
+
+  test('a check skill or a planning skill asks the model after its run', async () => {
+    const s = session({ branch: [decided], reply: () => said('FEATURE: login bug') })
+    await s.start('resume')
+    await s.run(() => s.tool('read', { path: PLAN_SKILL }))
+    await s.advance(IDLE_MS)
+    await s.run(() => s.skill('qa'))
+    await s.advance(IDLE_MS)
+    expect(s.prompts).toHaveLength(2)
+    expect(s.name()).toBe('login bug')
+  })
+
+  test('another skill without edits asks nothing', async () => {
+    const s = session({ branch: [decided] })
+    await s.start('resume')
+    await s.run(() => s.skill('commit'))
+    await s.advance(IDLE_MS)
+    expect(s.prompts).toEqual([])
   })
 
   test('an ordinary shell command or an edit without a path asks nothing', async () => {
@@ -347,12 +427,11 @@ describe('edits and classification', () => {
     await s.start('resume')
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }, true))
     await s.advance(IDLE_MS)
-    expect(s.band()).toBe(TICKED)
     expect(s.prompts).toEqual([])
   })
 
-  test('a conversation without tools is classified once', async () => {
-    const s = session({ reply: () => said('FEATURE: CSV export\nSTALE: none') })
+  test('a conversation without tools is named once', async () => {
+    const s = session({ reply: () => said('FEATURE: CSV export') })
     await s.start()
     await s.run()
     await s.advance(IDLE_MS)
@@ -362,7 +441,7 @@ describe('edits and classification', () => {
     expect(s.name()).toBe('CSV export')
   })
 
-  test("commits and check runs, including the user's own, ask for a new verdict", async () => {
+  test("commits and check runs, including the user's own, ask again", async () => {
     const s = session({ branch: [decided] })
     await s.start('resume')
     await s.run(() => s.tool('bash', { command: 'git commit -m "x"' }))
@@ -403,8 +482,8 @@ describe('edits and classification', () => {
 })
 
 describe('model replies', () => {
-  test('a failed classification is asked again after the next run', async () => {
-    const s = session({ reply: call => (call <= 2 ? failed : said('FEATURE: CSV export\nSTALE: none')) })
+  test('a failed question is asked again after the next run', async () => {
+    const s = session({ reply: call => (call <= 2 ? failed : said('FEATURE: CSV export')) })
     await s.start()
     await s.run(() => s.tool('write', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
@@ -416,120 +495,100 @@ describe('model replies', () => {
   })
 
   test('a timed-out model falls back to the second model', async () => {
-    const s = session({ branch: [decided], reply: call => (call === 1 ? timedOut : said('FEATURE: x\nSTALE: qa')) })
-    await s.start('resume')
+    const s = session({ reply: call => (call === 1 ? timedOut : said('FEATURE: CSV export')) })
+    await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     expect(s.prompts).toHaveLength(2)
-    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
+    expect(s.name()).toBe('CSV export')
   })
 
   test('a reply cut off by the token limit is still used', async () => {
-    const s = session({ reply: () => ({ stopReason: 'length', content: [{ type: 'text', text: 'FEATURE: CSV export\nSTA' }] }) })
+    const s = session({ reply: () => ({ stopReason: 'length', content: [{ type: 'text', text: 'FEATURE: CSV export\nREA' }] }) })
     await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     expect(s.name()).toBe('CSV export')
   })
 
-  test('an unparseable reply is logged and leaves the checks', async () => {
-    const s = session({ branch: [decided], reply: () => said('I think qa is stale.') })
-    await s.start('resume')
-    await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
-    await s.advance(IDLE_MS)
-    expect(s.debugs).toEqual(['unparseable verdict: I think qa is stale.'])
-    expect(s.band()).toBe(TICKED)
-  })
-
-  test('a verdict without a feature keeps the feature, and the same feature keeps its timestamp', async () => {
+  test('an unparseable reply is logged and keeps the feature', async () => {
     const topic = { name: 'CSV export', at: 1, titled: 'CSV export' }
     const s = session({
-      branch: [message({ role: 'user', content: 'hi' }), savedEntry({ checks: ALL, topic })],
+      branch: [savedEntry({ runs: ALL, topic })],
       sessionName: 'CSV export',
-      reply: call => said(call === 1 ? 'STALE: qa' : 'FEATURE: CSV export\nSTALE: qa-tour'),
+      reply: () => said('It is the export.'),
     })
     await s.start('resume')
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
-    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
-    await s.run(() => s.tool('edit', { path: '/u/w/b.ts' }))
-    await s.advance(IDLE_MS)
-    expect(s.saved().at(-1)).toEqual({
-      checks: { ...ALL, qa: false, 'qa-tour': false },
-      topic,
-      note: { checks: ['qa-tour'], reason: 'changes since', at: expect.any(Number) },
-    })
+    expect(s.debugs).toEqual(['unparseable verdict: It is the export.'])
+    expect(s.saved().at(-1)).toEqual({ runs: ALL, topic })
   })
 
-  test('an unchanged verdict saves no new entry', async () => {
-    const s = session({ reply: () => said('FEATURE: CSV export\nSTALE: none') })
-    await s.start()
+  test('the same feature keeps the time it was first named', async () => {
+    const topic = { name: 'CSV export', at: 1, titled: 'CSV export' }
+    const s = session({
+      branch: [savedEntry({ runs: ALL, topic })],
+      sessionName: 'CSV export',
+      reply: () => said('FEATURE: CSV export'),
+    })
+    await s.start('resume')
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
-    const count = s.saved().length
-    await s.run(() => s.tool('edit', { path: '/u/w/b.ts' }))
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toHaveLength(2)
-    expect(s.saved()).toHaveLength(count)
+    expect(s.prompts).toHaveLength(1)
+    expect(s.saved()).toEqual([{ runs: ALL, topic }])
   })
 
   test('a verdict that arrives mid-run is saved at the next turn boundary', async () => {
     let isIdle = true
     const held = gate()
     const s = session({
-      branch: [decided],
       isIdle: () => isIdle,
       reply: async () => {
         await held.opened
-        return said('STALE: qa')
+        return said('FEATURE: CSV export')
       },
     })
-    await s.start('resume')
+    await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     const count = s.saved().length
     isIdle = false
     held.open()
     await flush()
-    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
     expect(s.saved()).toHaveLength(count)
     await s.emit('turn_end')
-    expect(s.saved().at(-1)).toEqual({
-      checks: { ...ALL, qa: false },
-      topic: null,
-      note: { checks: ['qa'], reason: 'changes since', at: expect.any(Number) },
-    })
+    expect(s.saved().at(-1)).toEqual({ runs: {}, topic: { name: 'CSV export', at: IDLE_MS, titled: 'CSV export' } })
+    expect(s.name()).toBe('CSV export')
   })
 
   test('a verdict overtaken by a checklist skill is dropped', async () => {
     const held = gate()
     const s = session({
-      branch: [decided],
       reply: async () => {
         await held.opened
-        return said('STALE: qa')
+        return said('FEATURE: CSV export')
       },
     })
-    await s.start('resume')
+    await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     await s.skill('qa')
     held.open()
     await flush()
     expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe(TICKED)
+    expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: IDLE_MS } }, topic: null })
   })
 
-  test('a run that settles while a verdict is pending is classified after it', async () => {
+  test('a run that settles while a verdict is pending is asked about after it', async () => {
     const held = gate()
     const s = session({
-      branch: [decided],
       reply: async call => {
         if (call === 1) await held.opened
-        return said(call === 1 ? 'STALE: none' : 'STALE: qa')
+        return said(call === 1 ? 'FEATURE: none' : 'FEATURE: CSV export')
       },
     })
-    await s.start('resume')
+    await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     await s.run(() => s.tool('bash', { command: 'npm test' }))
@@ -538,7 +597,7 @@ describe('model replies', () => {
     held.open()
     await flush()
     expect(s.prompts).toHaveLength(2)
-    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✓ qt  ↺ qa: changes since')
+    expect(s.name()).toBe('CSV export')
   })
 
   test('a queued question whose run was followed by another waits for that run', async () => {
@@ -546,7 +605,7 @@ describe('model replies', () => {
     const s = session({
       reply: async call => {
         if (call === 1) await held.opened
-        return said('STALE: none')
+        return said('FEATURE: none')
       },
     })
     await s.start()
@@ -571,83 +630,7 @@ describe('model replies', () => {
     await s.advance(IDLE_MS)
     await s.run(() => s.tool('edit', { path: '/u/w/b.ts' }))
     await s.advance(IDLE_MS)
-    expect(s.notices).toEqual([
-      'workbench: no credentials for openrouter/deepseek/deepseek-v4.1-flash-1017; feature names and check resets are off',
-    ])
-  })
-})
-
-describe('interrupted and held checks', () => {
-  test('an aborted run takes back the checks its skills newly set', async () => {
-    const s = session({ branch: [message({ role: 'user', content: 'hi' }), savedEntry({ checks: { ...UNCHECKED, qa: true }, topic: null })] })
-    await s.start('resume')
-    await s.run(
-      async () => {
-        await s.skill('qa')
-        await s.skill('code-review')
-        expect(s.band()).toBe('✓ cr  ✗ fm  ✓ qa  ✗ qt')
-      },
-      { stop: 'aborted', aborted: true },
-    )
-    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
-    expect(s.saved().at(-1)).toEqual({ checks: { ...UNCHECKED, qa: true }, topic: null })
-  })
-
-  test('a verdict cannot cross a check its own run ticked, but crosses older ones', async () => {
-    const s = session({
-      branch: [message({ role: 'user', content: 'hi' }), savedEntry({ checks: { ...UNCHECKED, qa: true }, topic: null })],
-      reply: () => said('FEATURE: x\nSTALE: code-review, qa'),
-    })
-    await s.start('resume')
-    await s.run(async () => {
-      await s.skill('code-review')
-      await s.tool('edit', { path: '/u/w/a.ts' })
-    })
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt  ↺ qa: changes since')
-  })
-})
-
-describe('fixes-made', () => {
-  test('a code-review run crosses it, and a verdict that the findings were addressed ticks it', async () => {
-    const s = session({ branch: [decided], reply: () => said('FEATURE: x\nSTALE: none\nADDRESSED: yes') })
-    await s.start('resume')
-    await s.run(() => s.skill('code-review'))
-    expect(s.band()).toBe('✓ cr  ✗ fm  ✓ qa  ✓ qt')
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toEqual([expect.stringContaining('ADDRESSED: <yes|no>')])
-    expect(s.band()).toBe(TICKED)
-  })
-
-  test('while findings are open, a run without edits asks whether they were addressed', async () => {
-    const reviewed = savedEntry({ checks: { ...UNCHECKED, 'code-review': true }, topic: null })
-    const s = session({ branch: [message({ role: 'user', content: 'hi' }), reviewed], reply: () => said('STALE: none\nADDRESSED: no') })
-    await s.start('resume')
-    await s.run()
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
-  })
-
-  test('re-running a ticked check keeps it through its own run\'s verdict', async () => {
-    const s = session({ branch: [decided], reply: () => said('FEATURE: x\nSTALE: code-review, qa') })
-    await s.start('resume')
-    await s.run(async () => {
-      await s.tool('edit', { path: '/u/w/a.ts' })
-      await s.skill('code-review')
-      await s.skill('qa')
-    })
-    await s.advance(IDLE_MS)
-    expect(s.prompts).toHaveLength(1)
-    expect(s.band()).toBe('✓ cr  ✗ fm  ✓ qa  ✓ qt')
-  })
-
-  test('an aborted code-review puts back findings it had marked addressed', async () => {
-    const s = session({ branch: [decided] })
-    await s.start('resume')
-    await s.run(() => s.skill('code-review'), { stop: 'aborted', aborted: true })
-    expect(s.band()).toBe(TICKED)
+    expect(s.notices).toEqual(['workbench: no credentials for openrouter/deepseek/deepseek-v4.1-flash-1017; feature names are off'])
   })
 })
 
@@ -657,45 +640,52 @@ describe('sessions and branches', () => {
     await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
-    expect(s.saved().at(-1)).toEqual({ checks: UNCHECKED, topic: null })
+    expect(s.saved().at(-1)).toEqual({ runs: {}, topic: null })
 
     const resumed = session({ branch: [message({ role: 'user', content: 'hi' }), ...s.branch] })
     await resumed.start('resume')
     expect(resumed.prompts).toEqual([])
   })
 
-  test('saved checks are restored on start without asking', async () => {
+  test('saved runs come back on start with the lines changed since, without asking', async () => {
     const s = session({
       branch: [
         message({ role: 'user', content: 'hi' }),
-        savedEntry({ checks: { ...UNCHECKED, qa: true }, topic: { name: 'login bug', at: 5, titled: 'login bug' } }),
+        savedEntry({ runs: { qa: { at: 1, tree: T1 } }, topic: { name: 'login bug', at: 5, titled: 'login bug' } }),
       ],
       sessionName: 'login bug',
+      git: { tree: T2, stats: { [T1]: ' 1 file changed, 4 insertions(+)' } },
     })
     await s.start('resume')
-    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
+    expect(s.band()).toBe('✗ cr  [✓] qa [+4]  ✗ qt')
     expect(s.prompts).toEqual([])
   })
 
-  test('a session saved before the checklist starts crossed, keeps its name and asks nothing', async () => {
-    const topic = { name: 'login bug', at: 5, titled: 'old name' }
+  test('a run saved while still open is closed by the first snapshot', async () => {
     const s = session({
-      branch: [
-        message({ role: 'user', content: 'hi' }),
-        savedEntry({ record: { phase: 'manual QA', at: 5, source: 'log' }, topic }),
-      ],
-      sessionName: 'old name',
+      branch: [message({ role: 'user', content: 'hi' }), savedEntry({ runs: { qa: { at: 1 } }, topic: null })],
+      git: { tree: T1 },
     })
     await s.start('resume')
-    expect(s.band()).toBe(CROSSED)
-    expect(s.name()).toBe('login bug')
-    expect(s.prompts).toEqual([])
+    expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 1, tree: T1 } }, topic: null })
   })
 
-  test('a session with history but nothing saved is classified once on start', async () => {
+  test('a session saved before the snapshots starts crossed, keeps its name and asks nothing', async () => {
+    const topic = { name: 'login bug', at: 5, titled: 'old name' }
+    const legacyChecks = { 'code-review': true, 'fixes-made': true, qa: true, 'qa-tour': true }
+    for (const data of [{ checks: legacyChecks, topic }, { record: { phase: 'manual QA', at: 5, source: 'log' }, topic }]) {
+      const s = session({ branch: [message({ role: 'user', content: 'hi' }), savedEntry(data)], sessionName: 'old name' })
+      await s.start('resume')
+      expect(s.band()).toBe(CROSSED)
+      expect(s.name()).toBe('login bug')
+      expect(s.prompts).toEqual([])
+    }
+  })
+
+  test('a session with history but nothing saved is named once on start', async () => {
     const s = session({
       branch: [message({ role: 'user', content: 'plan the export' })],
-      reply: () => said('FEATURE: CSV export\nSTALE: none'),
+      reply: () => said('FEATURE: CSV export'),
     })
     await s.start('resume')
     expect(s.prompts).toHaveLength(1)
@@ -704,7 +694,7 @@ describe('sessions and branches', () => {
 
   test('a name the user chose is kept while the name the mod gave follows the feature', async () => {
     const topic = { name: 'login bug', at: 1, titled: 'old name' }
-    const branch = [savedEntry({ checks: UNCHECKED, topic })]
+    const branch = [savedEntry({ runs: {}, topic })]
     const chosen = session({ branch, sessionName: 'mine' })
     await chosen.start('resume')
     expect(chosen.name()).toBe('mine')
@@ -717,9 +707,9 @@ describe('sessions and branches', () => {
   test('the mod keeps naming the session after a verdict cleared the feature', async () => {
     const topic = { name: 'login bug', at: 1, titled: 'login bug' }
     const s = session({
-      branch: [message({ role: 'user', content: 'hi' }), savedEntry({ checks: UNCHECKED, topic })],
+      branch: [message({ role: 'user', content: 'hi' }), savedEntry({ runs: {}, topic })],
       sessionName: 'login bug',
-      reply: call => said(call === 1 ? 'FEATURE: none\nSTALE: none' : 'FEATURE: CSV export\nSTALE: none'),
+      reply: call => said(call === 1 ? 'FEATURE: none' : 'FEATURE: CSV export'),
     })
     await s.start('resume')
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
@@ -729,40 +719,52 @@ describe('sessions and branches', () => {
     expect(s.name()).toBe('CSV export')
   })
 
-  test('moving to another branch shows its checks and drops a pending question', async () => {
-    const s = session({ branch: [decided] })
+  test('moving to another branch shows its runs with the lines changed since and drops a pending question', async () => {
+    const s = session({ branch: [decided], git: { stats: { [T1]: ' 3 files changed, 9 deletions(-)' } } })
     await s.start('resume')
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.moveTo([
       message({ role: 'user', content: 'hi' }),
-      savedEntry({ checks: { ...UNCHECKED, 'code-review': true }, topic: null }),
+      savedEntry({ runs: { 'code-review': { at: 1, tree: T1 } }, topic: null }),
     ])
-    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
+    expect(s.band()).toBe('[✓] cr [+9]  ✗ qa  ✗ qt')
     await s.advance(IDLE_MS)
     expect(s.prompts).toEqual([])
+  })
+
+  test('a snapshot that returns after a move to another branch is dropped', async () => {
+    const held = gate()
+    const s = session({ git: { tree: T1, held: held.opened } })
+    await s.start()
+    await s.run(() => s.skill('qa'))
+    const other = savedEntry({ runs: { 'code-review': { at: 1, tree: T1 } }, topic: null })
+    await s.moveTo([message({ role: 'user', content: 'hi' }), other])
+    held.open()
+    await flush()
+    expect(s.band()).toBe('✓ cr  ✗ qa  ✗ qt')
+    expect(s.saved()).toEqual([other.data])
   })
 
   test('moving to another branch drops a verdict that was still on its way', async () => {
     const held = gate()
     const s = session({
-      branch: [decided],
       reply: async () => {
         await held.opened
-        return said('STALE: qa')
+        return said('FEATURE: CSV export')
       },
     })
-    await s.start('resume')
+    await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     expect(s.prompts).toHaveLength(1)
-    await s.moveTo([message({ role: 'user', content: 'hi' }), savedEntry({ checks: ALL, topic: null })])
+    await s.moveTo([message({ role: 'user', content: 'hi' }), decided])
     held.open()
     await flush()
-    expect(s.band()).toBe(TICKED)
+    expect(s.saved()).toEqual([decided.data])
   })
 
-  test('moving to a branch with history but nothing saved classifies it', async () => {
-    const s = session({ branch: [decided], reply: () => said('FEATURE: CSV export\nSTALE: none') })
+  test('moving to a branch with history but nothing saved names it', async () => {
+    const s = session({ branch: [decided], reply: () => said('FEATURE: CSV export') })
     await s.start('resume')
     await s.moveTo([message({ role: 'user', content: 'plan it' })])
     expect(s.prompts).toHaveLength(1)
@@ -770,12 +772,16 @@ describe('sessions and branches', () => {
     expect(s.name()).toBe('CSV export')
   })
 
-  test('outside the terminal UI nothing is drawn or asked', async () => {
+  test('outside the terminal UI nothing is drawn, snapshotted, asked or saved', async () => {
     const s = session({ mode: 'print', branch: [message({ role: 'user', content: 'hi' })] })
     await s.start()
-    await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
+    await s.run(async () => {
+      await s.skill('qa')
+      await s.tool('edit', { path: '/u/w/a.ts' })
+    })
     await s.advance(IDLE_MS)
     expect(s.widgets).toEqual([])
+    expect(s.gitCalls).toEqual([])
     expect(s.prompts).toEqual([])
     expect(s.saved()).toEqual([])
   })
@@ -792,20 +798,19 @@ describe('sessions and branches', () => {
   test('a verdict that arrives after shutdown is discarded', async () => {
     const held = gate()
     const s = session({
-      branch: [decided],
       reply: async () => {
         await held.opened
-        return said('STALE: qa')
+        return said('FEATURE: CSV export')
       },
     })
-    await s.start('resume')
+    await s.start()
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
     await s.advance(IDLE_MS)
     await s.emit('session_shutdown', { reason: 'quit' })
     const count = s.saved().length
     held.open()
     await flush()
-    expect(s.band()).toBe(TICKED)
     expect(s.saved()).toHaveLength(count)
+    expect(s.name()).toBeUndefined()
   })
 })

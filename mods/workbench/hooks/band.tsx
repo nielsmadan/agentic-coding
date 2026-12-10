@@ -1,28 +1,28 @@
 import { atom, read } from 'claude-code'
 import type { On } from 'claude-code'
 
-import { checkItems, noteSpace, noteText, UNCHECKED } from '../core/checklist'
+import { checkItems, NO_DRIFT, NO_RUNS } from '../core/checklist'
 
-const checksAtom = atom({ plugin: 'workbench', key: 'checks' } as const, UNCHECKED)
-const noteAtom = atom({ plugin: 'workbench', key: 'note' } as const, null)
+const runsAtom = atom({ plugin: 'workbench', key: 'runs' } as const, NO_RUNS)
+const driftAtom = atom({ plugin: 'workbench', key: 'drift' } as const, NO_DRIFT)
 const callboardAtom = atom({ plugin: 'workbench', key: 'callboard' } as const, '')
 
 export function registerBand(on: On): void {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const note = noteText(await read($, noteAtom), noteSpace(e.props.bodyColumns))
+    const items = checkItems(await read($, runsAtom), await read($, driftAtom))
     const callboard = e.props.view?.agentId === undefined ? await read($, callboardAtom) : ''
     return (
       <Box width={e.props.bodyColumns} flexDirection="column">
         <Box gap={2}>
-          {checkItems(await read($, checksAtom)).map(({ check, label, mark, color }) => (
+          {items.map(({ check, label, mark, color, drift }) => (
             <Box key={check}>
               <Text color={color}>{`${mark} `}</Text>
               <Text>{label}</Text>
+              {drift === '' ? null : <Text color={color}>{` ${drift}`}</Text>}
             </Box>
           ))}
-          {note === undefined ? null : <Text dimColor>{note}</Text>}
         </Box>
         {callboard === '' ? null : (
           <Text dimColor wrap="truncate-end" maxLines={1}>
