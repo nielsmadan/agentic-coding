@@ -54,7 +54,7 @@ skills = ["blind-spots"]
 substitute = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", "web-fetching.shared" = "web-fetching.shared.studio", git-policy = "unattended.studio-agents", agent-dispatch = "agent-dispatch.autonomous" }
 
 [claude]
-settings    = ["claude", "claude-studio-agents"]
+settings    = ["claude", "claude-studio-agents", "claude-studio"]
 hooks       = ["claude", "hooklinesinker-claude"]
 permissions = []
 plugins     = ["claude", "unsandboxed", "studio", "studio-agents"]

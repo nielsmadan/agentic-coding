@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -51,6 +52,23 @@ class AgentsUpdateTests(unittest.TestCase):
 
     def test_runs_outside_the_agent_sandbox(self):
         self.assertIsNone(update_agents.sandbox_refusal({}))
+
+    def test_refuses_on_a_machine_with_a_profile(self):
+        self.assertIn("studio-deploy <tool> <version>", update_agents.profile_refusal("studio"))
+
+    def test_runs_on_a_machine_without_a_profile(self):
+        self.assertIsNone(update_agents.profile_refusal(""))
+
+    def test_reads_the_profile_from_the_profile_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            profile = Path(temp) / "rc-profile"
+            profile.write_text("studio\n")
+
+            self.assertEqual(update_agents.machine_profile({"RC_PROFILE_FILE": str(profile)}), "studio")
+
+    def test_has_no_profile_when_the_profile_file_is_missing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.assertEqual(update_agents.machine_profile({"RC_PROFILE_FILE": str(Path(temp) / "none")}), "")
 
 
 if __name__ == "__main__":

@@ -110,7 +110,8 @@ instructions defer to that note, so keep them free of claims that hold in only o
 into paths the sandbox grants read-only, so their built-in updaters fail inside it (droid reports
 only `Update to <version> was skipped.`). The script calls each updater by path, bypassing the
 sandboxed wrappers, and updates pi through `mise upgrade` because mise owns that install. It
-refuses to run when `AGENT_SANDBOX` is set.
+refuses to run when `AGENT_SANDBOX` is set, and on a machine with a profile in `/etc/rc-profile`
+(the Studio), whose agent CLIs are pinned under `/opt/bin` and change only through `studio-deploy`.
 
 **`~/rc/.zshrc` must not define these four functions.** It sources `~/.airc` first, so a wrapper
 there silently overrides the sandboxed one and the sandbox quietly stops applying. It owns the

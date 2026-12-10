@@ -52,7 +52,7 @@ and Pi's `loadout/module-config/pi/extensions/statusline/index.ts`:
 | Session history | keep forever | Claude `cleanupPeriodDays: 9999`; Droid logs kept (commit aa2af47) |
 | Commit attribution | none | Claude `attribution` empty; Droid `includeCoAuthoredByDroid: false`; Devin `attribution: false` |
 | Quiet UI | sounds, animations, hints, whimsy and recaps off; dark theme | Droid sounds/logo off; Codex `whimsy`/`auto_recap` false; Claude `awaySummaryEnabled: false`; Devin `show_hints: false` |
-| Updates | no startup check or background install; updated by `bin/update-agents` from the user's terminal | Codex `check_for_update_on_startup: false`; Devin `auto_update: false` |
+| Updates | no startup check or background install; updated by `bin/update-agents` from the user's terminal, or on the Studio only by `studio-deploy` | Codex `check_for_update_on_startup: false`; Devin `auto_update: false`; Claude `DISABLE_AUTOUPDATER` on the Studio (`claude-studio.json`) |
 | Subagents | 16 concurrent, depth 2 | Claude env vars; Codex `max_concurrent_threads_per_session`; OpenCode `subagent_depth` |
 | Harness's own sandbox | off: nono blocks a nested Seatbelt profile | Cursor `sandbox.mode: "disabled"`; Devin without `--sandbox` |
 | Imports of other harnesses' config | off, since loadout renders each harness its own copy | Devin `read_config_from.*: false` (except `agents_standard` and `cloud`) |

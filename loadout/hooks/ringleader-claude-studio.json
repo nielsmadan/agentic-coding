@@ -1,0 +1,13 @@
+{
+  "SessionEnd": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "/opt/tools/ringleader/current/lib/python3.14/site-packages/ringleader/hooks/session_end.sh",
+          "timeout": 5
+        }
+      ]
+    }
+  ]
+}

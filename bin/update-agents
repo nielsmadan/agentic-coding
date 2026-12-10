@@ -74,6 +74,23 @@ def sandbox_refusal(environ: dict[str, str]) -> str | None:
     return None
 
 
+def profile_refusal(profile: str) -> str | None:
+    if profile:
+        return (
+            f"update-agents: this machine has the {profile} profile, whose agent CLIs are deployed\n"
+            "  under /opt/bin at pinned versions. Change one with `studio-deploy <tool> <version>`."
+        )
+    return None
+
+
+def machine_profile(environ: dict[str, str]) -> str:
+    try:
+        lines = Path(environ.get("RC_PROFILE_FILE", "/etc/rc-profile")).read_text().splitlines()
+    except FileNotFoundError:
+        return ""
+    return lines[0].strip() if lines else ""
+
+
 def version(agent: Agent) -> str:
     result = subprocess.run(agent.version, capture_output=True, text=True, timeout=60)
     lines = (result.stdout or result.stderr).strip().splitlines()
@@ -89,7 +106,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    refusal = sandbox_refusal(dict(os.environ))
+    environ = dict(os.environ)
+    refusal = sandbox_refusal(environ) or profile_refusal(machine_profile(environ))
     if refusal:
         print(refusal, file=sys.stderr)
         return 78

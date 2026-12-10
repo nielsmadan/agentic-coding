@@ -38,8 +38,11 @@ substitute = { secrets = "secrets.studio", sandbox = "sandbox.studio", "web-fetc
 
 # No model defaults on the Studio: every agent and job names its model when it starts,
 # and the model a session picks with /model stays the harness's (preserve).
+# Harness versions change only through studio-deploy, so Claude's own updater is off,
+# and ringleader's hook runs the deployed copy.
 [codex]
 defaults = "codex"
+hooks = ["codex", "hooklinesinker-codex", "ringleader-codex-studio"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
@@ -56,7 +59,8 @@ instructions = [
 ]
 
 [claude]
-settings = ["claude", "claude-afk"]
+settings = ["claude", "claude-afk", "claude-studio"]
+hooks = ["claude", "hooklinesinker-claude", "ringleader-claude-studio"]
 preserve = ["model", "modelSettings", "effortLevel"]
 plugins = ["claude", "unsandboxed", "studio"]
 instructions = [
