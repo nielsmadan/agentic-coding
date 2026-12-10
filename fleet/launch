@@ -8,7 +8,7 @@ from pathlib import Path
 AC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AC / "fleet"))
 
-from launch_args import HOME_KEYS, plan
+from launch_args import FLEET_HOMES, HOME_KEYS, plan
 from launcher_config import configured_store, fleet_path, injection_env
 
 INJECTED = "--fleet-injected"
@@ -19,7 +19,14 @@ GITHUB_KEYS = (
     "GH_TOKEN_REVIEW_QUANTUMCRAFTIO",
 )
 PROVIDER_KEYS = {"claude": ("CLAUDE_CODE_OAUTH_TOKEN",)}
-OPTIONAL_KEYS = ("JINA_API_KEY",)
+# Optional so a missing key costs only its /second-opinion advisor, not the launch.
+OPTIONAL_KEYS = (
+    "JINA_API_KEY",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "OPENROUTER_API_KEY",
+    "AI_GATEWAY_API_KEY",
+    "FACTORY_API_KEY",
+)
 PROCESS_KEYS = {
     "HOME",
     "USER",
@@ -63,6 +70,14 @@ def harness_argv(harness, invocation, prompt_text):
     return [harness, *flags, *invocation.model_args, *invocation.tail]
 
 
+def fleet_homes(harness, home):
+    layout = FLEET_HOMES[harness].parts
+    if home.parts[-len(layout):] != layout:
+        raise ValueError(f"{HOME_KEYS[harness]} must end in {FLEET_HOMES[harness]}")
+    root = Path(*home.parts[: -len(layout)])
+    return {HOME_KEYS[h]: str(root / FLEET_HOMES[h]) for h in HOME_KEYS}
+
+
 def child_env(harness, role, env, ac):
     home = Path(env.get(HOME_KEYS[harness], ""))
     if not home.is_absolute() or not home.is_dir():
@@ -70,7 +85,10 @@ def child_env(harness, role, env, ac):
     return {
         **{k: v for k, v in env.items() if k in PROCESS_KEYS or k.startswith("LC_")},
         "PATH": fleet_path(env.get("PATH", os.defpath), ac / "bin"),
-        HOME_KEYS[harness]: str(home),
+        # Every harness's fleet home, so an advisor CLI never falls back to Niels's login.
+        **fleet_homes(harness, home),
+        # A nested sops-exec then re-injects the fleet store, not the Studio's.
+        "SOPS_SECRETS": env["SOPS_SECRETS"],
         "GIT_CONFIG_GLOBAL": str(ac / "fleet/gitconfig"),
         # Claude replays the shell's gh function, which runs $AC_DIR/bin/gh.
         "AC_DIR": str(ac),

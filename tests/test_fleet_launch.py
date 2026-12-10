@@ -17,8 +17,20 @@ FLEET = {
     "CLAUDE_CODE_OAUTH_TOKEN": "fixture-fleet-oauth",
 }
 GITHUB = {k: v for k, v in FLEET.items() if k.startswith("GH_")}
+ADVISORS = {
+    "OPENROUTER_API_KEY": "fixture-fleet-openrouter",
+    "AI_GATEWAY_API_KEY": "fixture-fleet-gateway",
+    "FACTORY_API_KEY": "fixture-fleet-factory",
+}
+LAYOUT = {"claude": "claude", "codex": "codex", "pi": "pi/agent"}
+HOME_KEY = {
+    "claude": "CLAUDE_CONFIG_DIR",
+    "codex": "CODEX_HOME",
+    "pi": "PI_CODING_AGENT_DIR",
+}
 WATCHED = (
     *FLEET,
+    *ADVISORS,
     "SSH_AUTH_SOCK",
     "STUDIO_CANARY",
     "ANTHROPIC_API_KEY",
@@ -44,8 +56,10 @@ class FleetLaunchTest(unittest.TestCase):
         self.home = Path(temp).resolve()
         self.bins = self.home / "bin"
         self.bins.mkdir()
-        self.harness_home = self.home / "fleet/harness"
-        self.harness_home.mkdir(parents=True)
+        self.harness_root = self.home / "fleet/harness"
+        self.harness_homes = {h: self.harness_root / rel for h, rel in LAYOUT.items()}
+        for home in self.harness_homes.values():
+            home.mkdir(parents=True)
         store = self.home / "fleet/secrets.yaml"
         store.touch(mode=0o600)
         studio = self.home / ".config/sops/secrets.yaml"
@@ -86,22 +100,18 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
 """,
         )
 
-    def run_launcher(self, harness, *args, direct=False):
-        home_key = {
-            "claude": "CLAUDE_CONFIG_DIR",
-            "codex": "CODEX_HOME",
-            "pi": "PI_CODING_AGENT_DIR",
-        }
+    def run_launcher(self, harness, *args, direct=False, home=None):
         env = {
             "HOME": str(self.home),
             "PATH": f".:{self.bins}::{os.defpath}",
-            home_key[harness]: str(self.harness_home),
+            HOME_KEY[harness]: str(home or self.harness_homes[harness]),
             "SOPS_SECRETS": str(self.home / ".config/sops/secrets.yaml"),
             "STUDIO_CANARY": "fixture",
             "GH_TOKEN": "fixture-studio",
             "GH_AS": "review",
             "ANTHROPIC_API_KEY": "fixture-studio-api-key",
             "JINA_API_KEY": "fixture-studio-jina",
+            "OPENROUTER_API_KEY": "fixture-studio-openrouter",
             "CLAUDE_CODE_OAUTH_TOKEN": "fixture-personal",
             "SSH_AUTH_SOCK": "/fixture/sock",
             "BELLHOP_RUNTIME_DIR": "/tmp/bellhop-test",
@@ -133,10 +143,11 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)
 
-    def fleet_env(self, home_key, credentials):
+    def fleet_env(self, credentials):
         return {
             **credentials,
-            home_key: str(self.harness_home),
+            **{HOME_KEY[h]: str(home) for h, home in self.harness_homes.items()},
+            "SOPS_SECRETS": str(self.home / "fleet/secrets.yaml"),
             "GIT_CONFIG_GLOBAL": str(ROOT / "fleet/gitconfig"),
             "AC_DIR": str(ROOT),
         }
@@ -171,7 +182,7 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
                 MESSAGE,
             ],
         )
-        self.assertEqual(result["env"], self.fleet_env("CLAUDE_CONFIG_DIR", FLEET))
+        self.assertEqual(result["env"], self.fleet_env(FLEET))
         self.assertEqual(result["lookup"][:2], [str(ROOT / "bin"), str(self.bins)])
 
     def test_codex_server_gets_github_credentials_and_developer_instructions(self):
@@ -200,7 +211,7 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
                 socket,
             ],
         )
-        self.assertEqual(result["env"], self.fleet_env("CODEX_HOME", GITHUB))
+        self.assertEqual(result["env"], self.fleet_env(FLEET))
 
     def test_codex_ui_connects_without_credentials(self):
         socket = "unix:///tmp/bellhop-test/brigid.sock"
@@ -208,9 +219,9 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
             "codex", "gpt-model", "high", str(self.prompt), "--remote", socket, MESSAGE
         )
         self.assertEqual(result["argv"], ["--remote", socket, MESSAGE])
-        self.assertEqual(result["env"], self.fleet_env("CODEX_HOME", {}))
+        self.assertEqual(result["env"], self.fleet_env({}))
 
-    def test_pi_gets_github_credentials_and_prompt_file(self):
+    def test_pi_gets_fleet_credentials_and_prompt_file(self):
         result = self.launch(
             "pi",
             "openai/gpt-model",
@@ -234,7 +245,7 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
                 MESSAGE,
             ],
         )
-        self.assertEqual(result["env"], self.fleet_env("PI_CODING_AGENT_DIR", GITHUB))
+        self.assertEqual(result["env"], self.fleet_env(FLEET))
 
     def test_passes_the_fleet_jina_key_when_the_store_has_one(self):
         self.write_sops({**FLEET, "JINA_API_KEY": "fixture-fleet-jina"})
@@ -243,10 +254,36 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         )
         self.assertEqual(
             result["env"],
-            self.fleet_env(
-                "PI_CODING_AGENT_DIR", {**GITHUB, "JINA_API_KEY": "fixture-fleet-jina"}
-            ),
+            self.fleet_env({**FLEET, "JINA_API_KEY": "fixture-fleet-jina"}),
         )
+
+    def test_passes_the_fleet_advisor_keys_when_the_store_has_them(self):
+        self.write_sops({**FLEET, **ADVISORS})
+        result = self.launch(
+            "pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION
+        )
+        self.assertEqual(result["env"], self.fleet_env({**FLEET, **ADVISORS}))
+
+    def test_codex_and_pi_start_without_the_claude_token(self):
+        self.write_sops(GITHUB)
+        result = self.launch(
+            "pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION
+        )
+        self.assertEqual(result["env"], self.fleet_env(GITHUB))
+
+    def test_refuses_a_harness_home_outside_the_fleet_layout(self):
+        p = self.run_launcher(
+            "pi",
+            "openai/gpt-model",
+            "max",
+            str(self.prompt),
+            "--session-id",
+            SESSION,
+            home=self.harness_root / "codex",
+        )
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("PI_CODING_AGENT_DIR must end in pi/agent", p.stderr)
+        self.assertEqual(p.stdout, "")
 
     def test_fails_naming_keys_missing_from_the_fleet_store(self):
         self.write_sops({k: v for k, v in FLEET.items() if k != "GH_TOKEN_REVIEW"})

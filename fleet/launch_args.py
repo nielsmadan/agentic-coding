@@ -8,6 +8,11 @@ HOME_KEYS = {
     "codex": "CODEX_HOME",
     "pi": "PI_CODING_AGENT_DIR",
 }
+FLEET_HOMES = {
+    "claude": Path("claude"),
+    "codex": Path("codex"),
+    "pi": Path("pi/agent"),
+}
 
 
 @dataclass(frozen=True)
