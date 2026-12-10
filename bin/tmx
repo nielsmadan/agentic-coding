@@ -18,7 +18,8 @@ NEW_HERE = "+ new session here"
 
 
 def session_name(directory, existing):
-    base = re.sub(r"[.:\s]+", "-", Path(directory).name).strip("-") or "home"
+    path = Path(directory)
+    base = re.sub(r"[.:\s]+", "-", "-".join(filter(None, (path.parent.name, path.name)))).strip("-") or "home"
     if base not in existing:
         return base
     return next(f"{base}-{n}" for n in range(2, len(existing) + 3) if f"{base}-{n}" not in existing)

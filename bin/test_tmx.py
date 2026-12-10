@@ -18,14 +18,17 @@ class StewardSessionTests(unittest.TestCase):
 
 
 class SessionNameTests(unittest.TestCase):
-    def test_names_the_session_after_the_directory(self):
-        self.assertEqual(tmx.session_name("/Users/me/wrksp/app", set()), "app")
+    def test_names_the_session_after_the_parent_and_the_directory(self):
+        self.assertEqual(tmx.session_name("/Users/me/wrksp/lightbooth/dev1", set()), "lightbooth-dev1")
+
+    def test_names_a_top_level_directory_after_itself(self):
+        self.assertEqual(tmx.session_name("/srv", set()), "srv")
 
     def test_replaces_characters_tmux_rejects(self):
-        self.assertEqual(tmx.session_name("/Users/me/my.site:v2", set()), "my-site-v2")
+        self.assertEqual(tmx.session_name("/Users/me/my.site:v2", set()), "me-my-site-v2")
 
     def test_numbers_a_name_that_is_taken(self):
-        self.assertEqual(tmx.session_name("/x/app", {"app", "app-2"}), "app-3")
+        self.assertEqual(tmx.session_name("/x/app", {"x-app", "x-app-2"}), "x-app-3")
 
 
 class ParseTests(unittest.TestCase):
