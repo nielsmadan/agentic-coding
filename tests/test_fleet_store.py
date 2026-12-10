@@ -73,7 +73,7 @@ class FleetStoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "absolute"):
             CONFIG["configured_store"](self.home)
         self.config.write_text('sops_files = "typo"\n')
-        with self.assertRaisesRegex(ValueError, "only sops_file"):
+        with self.assertRaisesRegex(ValueError, "must contain sops_file"):
             CONFIG["configured_store"](self.home)
 
     def test_only_the_fleet_provider_reaches_smoke_claude(self):

@@ -12,7 +12,10 @@ def machine_path(value, home):
     return path
 
 
-def store_path_from_config(home):
+DEFAULT_SLIMEMOLD_ENV = "/opt/tools/slimemold/current"
+
+
+def settings_from_config(home):
     import tomllib
 
     config = home / "fleet/launcher.toml"
@@ -35,9 +38,21 @@ def store_path_from_config(home):
             settings = tomllib.load(stream)
         except ValueError:
             raise ValueError("invalid TOML in fleet/launcher.toml") from None
-    if set(settings) != {"sops_file"}:
-        raise ValueError("fleet/launcher.toml must contain only sops_file")
-    return machine_path(settings["sops_file"], home)
+    if "sops_file" not in settings or set(settings) - {"sops_file", "slimemold_env"}:
+        raise ValueError(
+            "fleet/launcher.toml must contain sops_file and at most slimemold_env"
+        )
+    return settings
+
+
+def store_path_from_config(home):
+    return machine_path(settings_from_config(home)["sops_file"], home)
+
+
+# Resolved, so a session keeps the Slime Mold version it started with across deploys.
+def slimemold_env_from_config(home):
+    value = settings_from_config(home).get("slimemold_env", DEFAULT_SLIMEMOLD_ENV)
+    return machine_path(value, home).resolve(strict=True)
 
 
 def configured_store(home, inherited_store=None):

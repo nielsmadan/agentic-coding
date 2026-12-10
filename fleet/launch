@@ -9,7 +9,12 @@ AC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AC / "fleet"))
 
 from launch_args import FLEET_HOMES, HOME_KEYS, plan
-from launcher_config import configured_store, fleet_path, injection_env
+from launcher_config import (
+    configured_store,
+    fleet_path,
+    injection_env,
+    slimemold_env_from_config,
+)
 
 INJECTED = "--fleet-injected"
 GITHUB_KEYS = (
@@ -61,13 +66,23 @@ def credentials(role, harness, env):
     return {k: env[k] for k in (*keys, *OPTIONAL_KEYS) if env.get(k)}
 
 
-def harness_argv(harness, invocation, prompt_text):
+# Each harness starts through Slime Mold's exit adapter, so a steward can end only its own session.
+def adapter(harness, slimemold_env):
+    if harness in ("claude", "codex"):
+        return (str(slimemold_env / "bin/python"), "-I", "-m", f"slimemold.{harness}_host")
+    found = sorted(slimemold_env.glob("lib/python3*/site-packages/slimemold/adapters/pi.ts"))
+    if len(found) != 1:
+        raise ValueError(f"expected one Slime Mold Pi adapter under {slimemold_env}")
+    return ("pi", "-e", str(found[0]))
+
+
+def harness_argv(program, invocation, prompt_text):
     flags = (
         ("-c", "developer_instructions=" + json.dumps(prompt_text, ensure_ascii=False))
         if invocation.role == "codex-server"
         else ()
     )
-    return [harness, *flags, *invocation.model_args, *invocation.tail]
+    return [*program, *flags, *invocation.model_args, *invocation.tail]
 
 
 def fleet_homes(harness, home):
@@ -129,7 +144,8 @@ def inner(harness, args, env, home):
         Path(runtime) if runtime else None,
     )
     prompt = invocation.prompt_file.read_text(encoding="utf-8")
-    return harness_argv(harness, invocation, prompt), child_env(
+    program = adapter(harness, slimemold_env_from_config(home))
+    return harness_argv(program, invocation, prompt), child_env(
         harness, invocation.role, env, AC
     )
 

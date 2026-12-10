@@ -68,14 +68,23 @@ class FleetLaunchTest(unittest.TestCase):
         (self.home / ".config/sops/age").mkdir()
         (self.home / ".config/sops/age/keys.txt").touch()
         config = self.home / "fleet/launcher.toml"
-        config.write_text('sops_file = "~/fleet/secrets.yaml"\n')
+        self.slimemold = self.home / "slimemold-env"
+        self.pi_adapter = (
+            self.slimemold / "lib/python3.14/site-packages/slimemold/adapters/pi.ts"
+        )
+        self.pi_adapter.parent.mkdir(parents=True)
+        self.pi_adapter.write_text("// adapter")
+        (self.slimemold / "bin").mkdir()
+        config.write_text(
+            'sops_file = "~/fleet/secrets.yaml"\nslimemold_env = "~/slimemold-env"\n'
+        )
         config.chmod(0o600)
         self.prompt = self.home / "prompt file.md"
         self.prompt.write_text('Layered "prompt"\nline two 🐈\n')
         self.relay = self.home / "relay.json"
         self.relay.write_text("{}")
         self.write_sops(FLEET)
-        for name in ("claude", "codex", "pi"):
+        for name in ("claude", "codex", "pi", "python"):
             self.executable(
                 name,
                 f"""import json, os, sys
@@ -84,7 +93,7 @@ print(json.dumps({{"argv": sys.argv[1:], "env": {{k: os.environ[k] for k in {WAT
             )
 
     def executable(self, name, body):
-        path = self.bins / name
+        path = (self.slimemold / "bin" if name == "python" else self.bins) / name
         path.write_text(f"#!{sys.executable}\n{body}")
         path.chmod(0o700)
 
@@ -168,6 +177,9 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(
             result["argv"],
             [
+                "-I",
+                "-m",
+                "slimemold.claude_host",
                 "--model",
                 "claude-model",
                 "--effort",
@@ -199,6 +211,9 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(
             result["argv"],
             [
+                "-I",
+                "-m",
+                "slimemold.codex_host",
                 "-c",
                 "developer_instructions="
                 + json.dumps(self.prompt.read_text(), ensure_ascii=False),
@@ -218,7 +233,9 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         result = self.launch(
             "codex", "gpt-model", "high", str(self.prompt), "--remote", socket, MESSAGE
         )
-        self.assertEqual(result["argv"], ["--remote", socket, MESSAGE])
+        self.assertEqual(
+            result["argv"], ["-I", "-m", "slimemold.codex_host", "--remote", socket, MESSAGE]
+        )
         self.assertEqual(result["env"], self.fleet_env({}))
 
     def test_pi_gets_fleet_credentials_and_prompt_file(self):
@@ -234,6 +251,8 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(
             result["argv"],
             [
+                "-e",
+                str(self.pi_adapter),
                 "--model",
                 "openai/gpt-model",
                 "--thinking",
@@ -246,6 +265,23 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
             ],
         )
         self.assertEqual(result["env"], self.fleet_env(FLEET))
+
+    def test_refuses_pi_without_the_slimemold_exit_adapter(self):
+        self.pi_adapter.unlink()
+        p = self.run_launcher(
+            "pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION
+        )
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("expected one Slime Mold Pi adapter", p.stderr)
+
+    def test_refuses_an_unknown_launcher_setting(self):
+        config = self.home / "fleet/launcher.toml"
+        config.write_text('sops_file = "~/fleet/secrets.yaml"\nshell = "/bin/sh"\n')
+        p = self.run_launcher(
+            "pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION
+        )
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("at most slimemold_env", p.stderr)
 
     def test_passes_the_fleet_jina_key_when_the_store_has_one(self):
         self.write_sops({**FLEET, "JINA_API_KEY": "fixture-fleet-jina"})
