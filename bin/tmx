@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import json
 import os
 import re
 import shlex
@@ -29,6 +30,11 @@ def parse_sessions(output):
         {"name": name, "attached": attached != "0", "command": command, "path": path}
         for name, attached, command, path in rows
     ]
+
+
+def steward_sessions(sessions, agents_json):
+    names = {a["agent"] for a in json.loads(agents_json).get("agents", []) if a.get("configured")}
+    return [s for s in sessions if s["name"] in names]
 
 
 def describe(session, home):
@@ -89,12 +95,28 @@ def pick(sessions, offer_new):
 def cmd_pick(args):
     sessions = list_sessions()
     if not sessions:
-        if args.auto:
-            return 0
         return cmd_new(argparse.Namespace(directory=".", command=[]))
-    choice = pick(sessions, offer_new=not args.auto)
+    choice = pick(sessions, offer_new=True)
     if choice == NEW_HERE:
         return cmd_new(argparse.Namespace(directory=".", command=[]))
+    if choice:
+        enter(choice)
+    return 0
+
+
+def cmd_stewards(args):
+    if not shutil.which("bellhop"):
+        print("tmx: bellhop is not installed, so there are no stewards", file=sys.stderr)
+        return 1
+    agents = subprocess.run(["bellhop", "agents", "--json"], capture_output=True, text=True)
+    if agents.returncode != 0:
+        print(f"tmx: bellhop agents failed: {agents.stderr.strip()}", file=sys.stderr)
+        return 1
+    sessions = steward_sessions(list_sessions(), agents.stdout)
+    if not sessions:
+        print("tmx: no steward is running in tmux", file=sys.stderr)
+        return 1
+    choice = pick(sessions, offer_new=False)
     if choice:
         enter(choice)
     return 0
@@ -131,8 +153,8 @@ def main(argv=None):
         description="Run agents in tmux so a phone can attach over SSH. "
         "With no command, pick a running session to attach to.",
     )
-    parser.add_argument("--auto", action="store_true", help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("stewards", help="pick a running steward (a bellhop agent) to attach to")
     new = sub.add_parser("new", help="attach to or create the session for a directory")
     new.add_argument("-C", dest="directory", default=".", help="directory (default: current)")
     new.add_argument("command", nargs=argparse.REMAINDER,
@@ -148,6 +170,8 @@ def main(argv=None):
         return 1
     if args.cmd == "new":
         return cmd_new(args)
+    if args.cmd == "stewards":
+        return cmd_stewards(args)
     if args.cmd == "resume":
         return cmd_resume(args)
     if args.cmd == "last":

@@ -10,6 +10,13 @@ tmx = importlib.util.module_from_spec(SPEC)
 LOADER.exec_module(tmx)
 
 
+class StewardSessionTests(unittest.TestCase):
+    def test_keeps_only_sessions_named_after_a_configured_agent(self):
+        sessions = [{"name": n} for n in ("enki", "dev1", "brigid", "old")]
+        agents = '{"agents": [{"agent": "enki", "configured": true}, {"agent": "brigid", "configured": true}, {"agent": "old", "configured": false}]}'
+        self.assertEqual(tmx.steward_sessions(sessions, agents), [{"name": "enki"}, {"name": "brigid"}])
+
+
 class SessionNameTests(unittest.TestCase):
     def test_names_the_session_after_the_directory(self):
         self.assertEqual(tmx.session_name("/Users/me/wrksp/app", set()), "app")
