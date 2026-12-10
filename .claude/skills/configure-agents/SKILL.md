@@ -37,21 +37,38 @@ the result is observed, not documented.
 
 ### Step 2: nono profile
 
+Every agent must be able to run every other one: `/second-opinion` launches each
+advisor CLI under the *caller's* profile, so an agent whose files only its own
+profile grants fails as an advisor everywhere else. Devin did exactly that until
+its grants were moved.
+
 1. If a vendor pack exists, `nono pull nolabs-ai/<agent>` and extend it, as
    `claude-local` does. Otherwise write `nono/<agent>-local.json` from scratch,
-   modelled on `nono/devin-local.json`: extend `default`, `agent-common`,
-   `agent-private`, grant the install tree read-only, and grant each state path
-   one by one (`allow` for directories, `allow_file` for files).
-2. Never grant the login keychain or `~/.ssh`. A keychain login becomes an API
+   modelled on `nono/devin-local.json`: extend `default`, `agent-common` and
+   `agent-private`, and spell out the groups and `security` block.
+2. Put everything the CLI needs to run in `nono/agent-common.json`, not in its own
+   profile: the install tree read-only, each state path one by one (`allow` for
+   directories, `allow_file` for files), its config, a file-based login, and any
+   environment variable it cannot start without (droid's `FACTORY_DISABLE_KEYRING`).
+   This means every agent can read the new agent's stored login, as it can every
+   other agent's. Say so to the user before granting it. Keep only what applies
+   when the agent is the primary session, such as a credential-store setting,
+   in `<agent>-local.json`.
+3. Never grant the login keychain or `~/.ssh`. A keychain login becomes an API
    key from the sops store, plus a memory-only credential store if the CLI has one.
-3. Add the symlink to `sync.sh`'s `SYMLINKS` and run `./sync.sh`.
-4. Run `bin/nono-audit`, review what the new profile can write, then
-   `bin/nono-audit --update` and read the baseline diff.
-5. Add a paragraph to `docs/nono-grants.md` covering what is granted, what stays
+4. Add the symlink to `sync.sh`'s `SYMLINKS` and run `./sync.sh`.
+5. Run `bin/nono-audit`, review what each profile can now write (the shared grants
+   show up under all of them), then `bin/nono-audit --update` and read the
+   baseline diff.
+6. Add a paragraph to `docs/nono-grants.md` covering what is granted, what stays
    denied and why.
 
-Success: `nono why --profile <agent>-local --path ~/Library/Keychains/login.keychain-db --op read`
-denies, and the agent starts and logs in under the profile.
+Success, for every profile:
+`nono why --profile <p> --path ~/Library/Keychains/login.keychain-db --op read`
+denies, and `nono why --profile <p> --path <the agent's resolved binary> --op read`
+allows. The agent starts and logs in under its own profile, and runs as an advisor
+under another one:
+`NONO_NO_SAVE_PROMPT=1 timeout 300 sops-exec nono run --silent -p claude-local -- <agent> <print-mode flags> "Reply PONG"`.
 
 ### Step 3: Shell wrapper
 
@@ -159,9 +176,10 @@ User says: "configure-agents devin"
 1. The docs give `~/.config/devin/config.json`, `permission_mode` values, no
    status line, and `read_config_from` imports, which default on. Login writes a
    plain credentials file, so it works in nono.
-2. Write `nono/devin-local.json` from scratch, with state files listed one by
-   one. Add the `sync.sh` symlink, update the audit baseline, and document it in
-   `docs/nono-grants.md`.
+2. Write `nono/devin-local.json` from scratch, and list Devin's install, state
+   files and config in `agent-common.json` so other agents can run it as an
+   advisor. Add the `sync.sh` symlink, update the audit baseline, and document it
+   in `docs/nono-grants.md`.
 3. Write `.airc.d/devin.zsh`, add `devin-local` to `--silent`, and add it to
    `update-agents`.
 4. Add `[devin]` to `loadout.toml` and write `devin.json` with the default
@@ -189,6 +207,10 @@ fix.
 ### The agent reports "Not logged in" under nono
 **Cause:** The interactive login lives in the login keychain, which every profile denies on purpose.
 **Solution:** Authenticate with an API key from the sops store, injected by `sops-exec` through the wrapper. Ask the user to add the key; never read the store.
+
+### The agent fails as a `/second-opinion` advisor with `operation not permitted`
+**Cause:** Its install or state is granted only in `<agent>-local.json`, and the advisor runs under the caller's profile.
+**Solution:** Move those grants to `agent-common.json` (Step 2), with the user's approval, then re-run the advisor check.
 
 ### A new state file is denied after an update
 **Cause:** `allow_file` grants exact names, so a release that adds a file under the state directory is denied.

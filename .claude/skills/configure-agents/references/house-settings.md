@@ -66,7 +66,7 @@ and Pi's `loadout/module-config/pi/extensions/statusline/index.ts`:
 Devin (1b1d519, fdb2cb9, 5bfae48) and Cursor (09dc19b, bfb3608, 7fd7e24, bd1f62a,
 57e0d38, b000d6d):
 
-- `nono/<agent>-local.json`, `nono/writable-baseline.txt`, `sync.sh` symlink, `docs/nono-grants.md`
+- `nono/<agent>-local.json`, `nono/agent-common.json` (the grants every agent needs to run it), `nono/writable-baseline.txt`, `sync.sh` symlink, `docs/nono-grants.md`
 - `.airc.d/<agent>.zsh`, `.airc.d/05-sandbox.zsh` (`--silent` list)
 - `bin/update-agents` and `bin/test_update_agents.py`
 - `loadout.toml`, `loadout/settings/<agent>.json` (+ generated `.owned`), `loadout/hooks/<agent>.json`
