@@ -98,7 +98,8 @@ The denial carries **no path**, so no grant can address it — ignore nono's own
 Most of this is already handled: the wrappers set `OTHER_SWIFT_FLAGS` and
 `AGENT_BROWSER_ARGS`, and `bin/sandbox-shims/xcodebuild` appends the two
 `-IDEPackageSupport…` flags, which are NSUserDefaults and so reachable only through
-argv. A tool that spawns `xcodebuild` itself therefore works without doing anything.
+argv. A tool that finds `xcodebuild` on the agent's PATH therefore works without doing
+anything; one inside an Xcode script phase does not (see Known limits).
 `swift build` and `swift test` still take `--disable-sandbox` on their own command line.
 
 ## Known limits — report these, do not try to fix them
@@ -106,6 +107,12 @@ argv. A tool that spawns `xcodebuild` itself therefore works without doing anyth
 - **Xcode test targets with a host application** (`TEST_HOST` set) cannot run sandboxed: the app
   launches via LaunchServices, lands outside the sandbox, and its connection back never
   establishes. `swift test` on a `Package.swift` target is unaffected.
+- **`xcodebuild` called from an Xcode script phase bypasses the shim.** Xcode puts its own
+  developer `bin` first on PATH, so a nested call (e.g. `expo-modules-jsi`'s
+  `build-xcframework.sh`) runs the real `xcodebuild` and fails with `sandbox-exec:
+  sandbox_apply`. Run that script once from the agent shell, with the variables it reads from
+  Xcode set (`PODS_ROOT=<app>/ios/Pods PLATFORM_NAME=iphonesimulator` for that one), so its
+  output is cached, then build again.
 - **A profile change does not reach a running session.** Seatbelt applies the policy at process
   start. If a grant was added after this session began, it is invisible until restart — say so
   rather than asking for it again.
