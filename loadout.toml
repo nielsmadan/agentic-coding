@@ -21,7 +21,7 @@ use = ["hooks", "module-config"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
 ]
 # loadout/agents/ holds Devin's tier profiles; the other harnesses pass a model per dispatch.
 agents = false
@@ -33,7 +33,7 @@ plugins = ["claude"]
 instructions = [
     "intro-claude", "web-fetching", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
 ]
 
 [codex]
@@ -42,7 +42,7 @@ hooks = ["codex", "hooklinesinker-codex", "ringleader-codex"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
     "codex-proactivity", "codex-subagent-models",
 ]
 
@@ -53,7 +53,7 @@ agents = true
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
     "devin-subagent-models",
 ]
 
@@ -69,7 +69,7 @@ plugins = ["pi"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
 ]
 preserve = ["extensionChangelogVersions", "deviceId"]
 mcp = false

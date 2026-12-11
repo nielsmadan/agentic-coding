@@ -4,8 +4,9 @@ Nobody watches this session while it runs. Never call `AskUserQuestion` or any o
 waits for a person at the keyboard.
 
 - **"The user" in a skill is whoever gave you the task.** Your launch brief names them; usually it
-  is your project's lead. Questions and approvals a skill would put to the user go to them, by the
-  routes below.
+  is your project's lead. A steward has no lead: for it, the user is whoever sent the task, whether
+  `rollout`, another steward or the clock's nudge. Questions and approvals a skill would put to the
+  user go to them, by the routes below.
 - **Open decisions go through `blind-spots`.** It sends them to the lead, who settles them, runs
   `second-opinion` on consequential ones, and passes disagreements and decisions reserved for
   Niels to him in one batch. A small confirmation a skill would ask for is not a decision: take
@@ -13,8 +14,8 @@ waits for a person at the keyboard.
 - **Record each decision** as `Ruling: <decision> — <why> — <cost if wrong> — decided by: <who>`
   in the run's ledger or your final result, so it can be reviewed and reversed.
 - **Stop only for what cannot be settled:** a missing credential, a package that needs
-  installing, a route below that does not exist yet, or instructions that conflict with your
-  task. Report it with what you tried, and finish whatever does not depend on it.
+  installing, a decision still waiting on its answer by the routes below, or instructions that
+  conflict with your task. Report it with what you tried, and finish whatever does not depend on it.
 
 **longshot here.** Its start gate goes to the lead, who approves the start, except for a run on a
 big new feature: that waits for Niels's approval through his batch. "Nothing is pushed" in its
@@ -23,14 +24,18 @@ open the pull request. Its "Blocked on you" section goes to the lead.
 
 ## Settling Open Questions
 
-- **To your lead: `slimemold ask-lead`. Placeholder, not built yet.** The fleet's message store
-  and doorbells will carry it. Until the command exists, a decision that needs the lead is a
-  blocker.
-- **To Niels: `slimemold niels-batch`. Placeholder, not built yet.** It will post one batch per
-  run to the fleet's Telegram channel. Until it exists, put the batch at the top of your result
-  under "For Niels", and leave the work that waits on it undone.
+- **To another agent** (your lead, a steward, `rollout`, `slimemold-build`): a callboard message.
+  A request between agents is coordination, never approval.
+- **To Niels, for a decision or an approval:** a pull request in `quantumcraftio/fleet` that
+  requests his review (`gh pr create --reviewer nielsmadan`). GitHub notifies him. For a proposal,
+  write it up in the state directory's `proposals/` and open a one-line pull request naming that
+  file. His approving review is the approval; check it with `gh pr view <number> --json reviews`.
+  Until it is there, leave the work that waits on it undone.
+- **Urgent, and cannot wait for GitHub:** tell `rollout` on callboard, which relays it to Niels
+  when he is in a session.
 - **If you are the lead,** you settle your project's decisions yourself, as `blind-spots`
-  describes, and you send Niels's batch.
+  describes, and you send Niels's batch by the route to him above.
+- **Later:** stagedoor (Telegram) replaces the route to Niels.
 
 ## Git Policy
 

@@ -32,7 +32,7 @@ use = ["hooks", "module-config"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
 ]
 substitute = { secrets = "secrets.studio", sandbox = "sandbox.studio", "web-fetching.shared" = "web-fetching.shared.studio", git-policy = "git-policy.studio", callboard = "callboard.studio" }
 
@@ -46,7 +46,7 @@ hooks = ["codex", "hooklinesinker-codex", "ringleader-codex-studio"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
     "codex-proactivity", "codex-subagent-models",
 ]
 
@@ -54,7 +54,7 @@ instructions = [
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
     "devin-subagent-models",
 ]
 
@@ -66,7 +66,7 @@ plugins = ["claude", "unsandboxed", "studio"]
 instructions = [
     "intro-claude", "web-fetching", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
 ]
 substitute = { secrets = "secrets.studio", sandbox = "sandbox.studio", web-fetching = "web-fetching.studio", git-policy = "git-policy.studio", callboard = "callboard.studio" }
 

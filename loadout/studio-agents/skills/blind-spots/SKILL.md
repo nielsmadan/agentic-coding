@@ -196,10 +196,11 @@ durable jobs, and the ruling goes back in the returned brief. Niels gets nothing
 "Reserved" was read too broadly. It covers big new features and what is explicitly
 reserved for him; an uncertain call is consequential, not reserved.
 
-### The lead route or the Niels route is not there
+### The lead or Niels has not answered
 
-It is a placeholder until the fleet's messaging exists. Report it as a blocker with
-the batch attached; do not decide on the lead's or Niels's behalf.
+A batch stays pending until its rulings come back, by the routes in your global
+instructions under "Settling Open Questions". Report it as a blocker with the batch
+attached; do not decide on the lead's or Niels's behalf.
 
 ### A decision turns out to depend on one already ruled
 

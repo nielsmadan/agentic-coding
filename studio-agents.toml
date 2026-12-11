@@ -12,8 +12,8 @@
 # plugin goes, since every fleet session would poll the same bot.
 #
 # The fleet gets callboard through its rendered prompts, so its instruction
-# lists are restated without the callboard fragment, which assumes Niels at the
-# keyboard.
+# lists are restated without the callboard fragment or codex-proactivity, which
+# assume Niels at the keyboard; `interactive` swaps for its unattended version.
 #
 # The fleet's blind-spots (loadout/studio-agents/) sends open decisions to the
 # project's lead. It keeps the skill's name because longshot, brainstorm and the
@@ -55,18 +55,18 @@ skills = ["blind-spots"]
 # swaps are restated here alongside the fleet's. The unattended fragment carries
 # the fleet's git policy, so it takes git-policy's place in the order.
 [all]
-substitute = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", "web-fetching.shared" = "web-fetching.shared.studio", git-policy = "unattended.studio-agents", agent-dispatch = "agent-dispatch.autonomous" }
+substitute = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", "web-fetching.shared" = "web-fetching.shared.studio", git-policy = "unattended.studio-agents", agent-dispatch = "agent-dispatch.autonomous", interactive = "interactive.studio-agents" }
 
 [claude]
 settings    = ["claude", "claude-studio-agents", "claude-studio"]
 hooks       = ["claude", "hooklinesinker-claude"]
 permissions = []
 plugins     = ["claude", "unsandboxed", "studio", "studio-agents"]
-substitute  = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", web-fetching = "web-fetching.studio", git-policy = "unattended.studio-agents", agent-dispatch = "agent-dispatch.autonomous" }
+substitute  = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", web-fetching = "web-fetching.studio", git-policy = "unattended.studio-agents", agent-dispatch = "agent-dispatch.autonomous", interactive = "interactive.studio-agents" }
 instructions = [
     "intro-claude", "web-fetching", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
 ]
 
 [codex]
@@ -76,15 +76,15 @@ permissions = []
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style",
-    "codex-proactivity", "codex-subagent-models",
+    "functional-style", "working-style", "interactive",
+    "codex-subagent-models",
 ]
 
 [pi]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style",
+    "functional-style", "working-style", "interactive",
 ]
 
 [skills.guide]
