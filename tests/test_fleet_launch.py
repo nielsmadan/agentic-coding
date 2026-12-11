@@ -48,6 +48,32 @@ INIT = (
     "import os,runpy,sys; from pathlib import Path; "
     'runpy.run_path(sys.argv[1])["main"](sys.argv[2:],os.environ,Path(os.environ["HOME"]))'
 )
+# The fake Slime Mold python answers `slimemold policy start-check` from ~/start-check.json.
+# It leaves out the text-encoding variable macOS adds to every process.
+START_CHECK = """import json, os, sys, time
+from pathlib import Path
+if sys.argv[1:4] == ["-I", "-m", "slimemold"]:
+    home = Path(os.environ["HOME"])
+    with open(home / "start-check-calls", "a") as calls:
+        env = {k: v for k, v in os.environ.items() if k != "__CF_USER_TEXT_ENCODING"}
+        calls.write(json.dumps({"argv": sys.argv[1:], "env": env}) + "\\n")
+    answer = home / "start-check.json"
+    allowed = {"exit": 0, "decision": "allowed"}
+    spec = json.loads(answer.read_text()) if answer.exists() else allowed
+    time.sleep(spec.get("sleep", 0))
+    reply = {"schema_version": 1, "decision": spec.get("decision"), "reason": "fixture reason"}
+    if "raw" in spec:
+        sys.stdout.buffer.write(bytes.fromhex(spec["raw"]))
+    else:
+        print(spec.get("stdout", json.dumps(reply)))
+    sys.exit(spec["exit"])
+"""
+LAUNCHES = {
+    "claude": ("claude", "claude-model", "high", "PROMPT", "--session-id", SESSION),
+    "codex server": ("codex", "gpt-model", "high", "PROMPT", "app-server", "--listen", "unix:///x"),
+    "codex ui": ("codex", "gpt-model", "high", "PROMPT", "--remote", "unix:///x", MESSAGE),
+    "pi": ("pi", "openai/gpt-model", "max", "PROMPT", "--session-id", SESSION),
+}
 
 
 class FleetLaunchTest(unittest.TestCase):
@@ -87,7 +113,8 @@ class FleetLaunchTest(unittest.TestCase):
         for name in ("claude", "codex", "pi", "python"):
             self.executable(
                 name,
-                f"""import json, os, sys
+                (START_CHECK if name == "python" else "")
+                + f"""import json, os, sys
 print(json.dumps({{"argv": sys.argv[1:], "env": {{k: os.environ[k] for k in {WATCHED!r} if k in os.environ}}, "lookup": os.environ["PATH"].split(os.pathsep)}}))
 """,
             )
@@ -97,13 +124,14 @@ print(json.dumps({{"argv": sys.argv[1:], "env": {{k: os.environ[k] for k in {WAT
         path.write_text(f"#!{sys.executable}\n{body}")
         path.chmod(0o700)
 
-    def write_sops(self, values):
+    def write_sops(self, values, before=""):
         self.executable(
             "sops",
             f"""import os, shlex, sys
 from pathlib import Path
 if sys.argv[1:3] != ["exec-env", str(Path.home() / "fleet/secrets.yaml")]: sys.exit(15)
 if any(k in os.environ for k in ("GH_TOKEN", "STUDIO_CANARY", "SSH_AUTH_SOCK", "GH_AS")): sys.exit(16)
+{before}
 cmd = shlex.split(sys.argv[3])
 os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] + os.pathsep + "."}})
 """,
@@ -358,6 +386,174 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(p.returncode, 1)
         self.assertIn("not injected from the configured fleet store", p.stderr)
         self.assertEqual(p.stdout, "")
+
+    def configure_slimemold_env(self, value):
+        (self.home / "fleet/launcher.toml").write_text(
+            f'sops_file = "~/fleet/secrets.yaml"\nslimemold_env = "{value}"\n'
+        )
+
+    def answer_start_check(self, **spec):
+        (self.home / "start-check.json").write_text(json.dumps(spec))
+
+    def launch_held(self, entry):
+        harness, *args = LAUNCHES[entry]
+        args = [str(self.prompt) if a == "PROMPT" else a for a in args]
+        return self.run_launcher(harness, *args)
+
+    def holds(self):
+        log = self.home / "Library/Logs/fleet/launch-holds.log"
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    def test_checks_the_start_once_with_a_clean_environment(self):
+        self.launch("pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION)
+        calls = [
+            json.loads(line)
+            for line in (self.home / "start-check-calls").read_text().splitlines()
+        ]
+        self.assertEqual(
+            calls,
+            [
+                {
+                    "argv": ["-I", "-m", "slimemold", "policy", "start-check", "--json"],
+                    "env": {
+                        "HOME": str(self.home),
+                        "PATH": "/usr/bin:/bin",
+                        "LANG": "en_US.UTF-8",
+                    },
+                }
+            ],
+        )
+
+    def test_a_pause_holds_every_fleet_entry_before_secrets_are_injected(self):
+        self.answer_start_check(exit=75, decision="paused")
+        (self.bins / "sops").unlink()
+        for entry, (harness, *_) in LAUNCHES.items():
+            with self.subTest(entry):
+                p = self.launch_held(entry)
+                self.assertEqual(p.returncode, 75, p.stderr)
+                self.assertEqual(
+                    p.stderr, f"fleet-{harness}: fleet start held (paused): fixture reason\n"
+                )
+                self.assertEqual(p.stdout, "")
+        self.assertEqual(
+            [(h["harness"], h["decision"], h["reason"]) for h in self.holds()],
+            [(harness, "paused", "fixture reason") for harness, *_ in LAUNCHES.values()],
+        )
+
+    def test_a_start_after_the_pause_lifts_goes_ahead(self):
+        self.answer_start_check(exit=75, decision="paused")
+        self.assertEqual(self.launch_held("pi").returncode, 75)
+        self.answer_start_check(exit=0, decision="allowed")
+        self.assertEqual(self.launch_held("pi").returncode, 0)
+
+    def test_holds_as_unavailable_when_the_check_gives_no_trustworthy_answer(self):
+        def reply(schema_version):
+            return json.dumps(
+                {"schema_version": schema_version, "decision": "allowed", "reason": "r"}
+            )
+
+        cases = {
+            "unreadable policy": (
+                {"exit": 69, "decision": "unavailable"},
+                "start-check exited 69 with decision 'unavailable': fixture reason",
+            ),
+            "allowed with a failing exit": (
+                {"exit": 75, "decision": "allowed"},
+                "start-check exited 75 with decision 'allowed': fixture reason",
+            ),
+            "paused with a success exit": (
+                {"exit": 0, "decision": "paused"},
+                "start-check exited 0 with decision 'paused': fixture reason",
+            ),
+            "older Slime Mold without the command": (
+                {"exit": 2, "stdout": "usage: slimemold"},
+                "start-check exited 2 without a valid reply",
+            ),
+            "unknown schema": (
+                {"exit": 0, "stdout": reply(schema_version=2)},
+                "start-check exited 0 without a valid reply",
+            ),
+            "boolean schema": (
+                {"exit": 0, "stdout": reply(schema_version=True)},
+                "start-check exited 0 without a valid reply",
+            ),
+        }
+        for name, (spec, reason) in cases.items():
+            with self.subTest(name):
+                self.answer_start_check(**spec)
+                p = self.launch_held("claude")
+                self.assertEqual(p.returncode, 69, p.stderr)
+                self.assertEqual(
+                    p.stderr, f"fleet-claude: fleet start held (unavailable): {reason}\n"
+                )
+                self.assertEqual(self.holds()[-1]["reason"], reason)
+
+    def test_holds_when_the_check_cannot_run(self):
+        (self.slimemold / "bin/python").unlink()
+        p = self.launch_held("codex ui")
+        self.assertEqual(p.returncode, 69, p.stderr)
+        self.assertIn("fleet start held (unavailable): start-check could not run", p.stderr)
+
+    def test_holds_when_the_check_does_not_answer_in_time(self):
+        self.answer_start_check(exit=0, decision="allowed", sleep=7)
+        p = self.launch_held("pi")
+        self.assertEqual(p.returncode, 69, p.stderr)
+        self.assertIn("start-check gave no answer within 5s", p.stderr)
+
+    def test_holds_when_the_check_prints_undecodable_bytes(self):
+        self.answer_start_check(exit=0, raw="fffe7b")
+        p = self.launch_held("pi")
+        self.assertEqual(p.returncode, 69, p.stderr)
+        self.assertIn("start-check exited 0 without a valid reply", p.stderr)
+
+    def test_holds_when_the_slimemold_environment_is_missing(self):
+        self.configure_slimemold_env("~/nowhere")
+        p = self.launch_held("claude")
+        self.assertEqual(p.returncode, 69, p.stderr)
+        self.assertIn("fleet start held (unavailable): cannot resolve slimemold_env", p.stderr)
+        self.assertEqual(self.holds()[-1]["decision"], "unavailable")
+
+    def test_a_public_entry_cannot_select_the_injected_stage(self):
+        p = self.run_launcher(
+            "pi",
+            "--fleet-injected",
+            "pi",
+            str(self.slimemold),
+            "openai/gpt-model",
+            "max",
+            str(self.prompt),
+            "--session-id",
+            SESSION,
+        )
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("usage: fleet-", p.stderr)
+        self.assertEqual(p.stdout, "")
+
+    def test_the_harness_uses_the_checked_version_when_current_moves(self):
+        newer = self.home / "slimemold-v2"
+        (newer / "lib/python3.14/site-packages/slimemold/adapters").mkdir(parents=True)
+        (newer / "lib/python3.14/site-packages/slimemold/adapters/pi.ts").write_text("")
+        current = self.home / "current"
+        current.symlink_to(self.slimemold)
+        self.configure_slimemold_env("~/current")
+        self.write_sops(
+            FLEET,
+            before=f"os.unlink({str(current)!r}); os.symlink({str(newer)!r}, {str(current)!r})",
+        )
+        result = self.launch(
+            "pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION
+        )
+        self.assertEqual(current.resolve(), newer)
+        self.assertEqual(result["argv"][:2], ["-e", str(self.pi_adapter)])
+
+    def test_still_holds_when_the_hold_cannot_be_logged(self):
+        self.answer_start_check(exit=75, decision="paused")
+        (self.home / "Library/Logs").mkdir(parents=True)
+        (self.home / "Library/Logs/fleet").write_text("not a directory")
+        p = self.launch_held("pi")
+        self.assertEqual(p.returncode, 75)
+        self.assertIn("fleet-pi: could not record the hold", p.stderr)
+        self.assertIn("fleet start held (paused): fixture reason", p.stderr)
 
 
 if __name__ == "__main__":

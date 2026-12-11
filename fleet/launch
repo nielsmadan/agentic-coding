@@ -2,7 +2,9 @@
 import json
 import os
 import pwd
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 AC = Path(__file__).resolve().parents[1]
@@ -47,6 +49,9 @@ PROCESS_KEYS = {
     "BELLHOP_RUNTIME_DIR",
     "BELLHOP_HOOKLINESINKER",
 }
+START_CHECK_SECONDS = 5
+START_CHECK_EXITS = {0: "allowed", 75: "paused"}
+HOLD_EXITS = {"paused": 75, "unavailable": 69}
 USAGE = "usage: fleet-{claude,codex,pi} MODEL EFFORT PROMPT_FILE [bellhop arguments]"
 
 
@@ -111,7 +116,104 @@ def child_env(harness, role, env, ac):
     }
 
 
+class StartHeld(Exception):
+    def __init__(self, decision, reason):
+        super().__init__(f"fleet start held ({decision}): {reason}")
+        self.decision = decision
+        self.reason = reason
+
+
+def start_check_argv(slimemold_env):
+    return (
+        str(slimemold_env / "bin/python"),
+        "-I",
+        "-m",
+        "slimemold",
+        "policy",
+        "start-check",
+        "--json",
+    )
+
+
+def start_verdict(returncode, stdout):
+    try:
+        reply = json.loads(stdout)
+    except ValueError:
+        reply = None
+    if not (
+        isinstance(reply, dict)
+        and type(reply.get("schema_version")) is int
+        and reply["schema_version"] == 1
+        and isinstance(reply.get("reason"), str)
+    ):
+        return "unavailable", f"start-check exited {returncode} without a valid reply"
+    expected = START_CHECK_EXITS.get(returncode)
+    if expected is None or reply.get("decision") != expected:
+        return (
+            "unavailable",
+            f"start-check exited {returncode} with decision {reply.get('decision')!r}: "
+            f"{reply['reason']}",
+        )
+    return expected, reply["reason"]
+
+
+def check_start(slimemold_env, home):
+    try:
+        done = subprocess.run(
+            start_check_argv(slimemold_env),
+            env={"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=START_CHECK_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return "unavailable", f"start-check gave no answer within {START_CHECK_SECONDS}s"
+    except OSError as exc:
+        return "unavailable", f"start-check could not run: {exc}"
+    return start_verdict(done.returncode, done.stdout)
+
+
+def record_hold(home, harness, held, now):
+    line = {
+        "at": int(now),
+        "harness": harness,
+        "decision": held.decision,
+        "reason": held.reason,
+    }
+    try:
+        log = home / "Library/Logs/fleet/launch-holds.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps(line) + "\n")
+    except OSError as exc:
+        print(f"fleet-{harness}: could not record the hold: {exc}", file=sys.stderr)
+
+
+def checked_slimemold_env(home):
+    try:
+        slimemold_env = slimemold_env_from_config(home)
+    except (OSError, ValueError) as exc:
+        raise StartHeld("unavailable", f"cannot resolve slimemold_env: {exc}") from None
+    decision, reason = check_start(slimemold_env, home)
+    if decision != "allowed":
+        raise StartHeld(decision, reason)
+    return slimemold_env
+
+
+def pinned_slimemold_env(value):
+    path = Path(value)
+    if not path.is_absolute() or path.resolve(strict=True) != path or not path.is_dir():
+        raise ValueError("the injected stage needs the resolved Slime Mold environment")
+    return path
+
+
 def outer(harness, args, parent, home):
+    if args[:1] == [INJECTED]:
+        raise ValueError(USAGE)
+    # Every managed fleet start is checked here, before injection, with no override.
+    # The inner stage uses the version checked here, even if a deploy moves `current`.
+    slimemold_env = checked_slimemold_env(home)
     store = configured_store(home, parent.get("SOPS_SECRETS"))
     argv = [
         "/bin/zsh",
@@ -124,6 +226,7 @@ def outer(harness, args, parent, home):
         str(AC / "fleet/launch"),
         INJECTED,
         harness,
+        str(slimemold_env),
         *args,
     ]
     return argv, injection_env(parent, home, store, AC / "bin")
@@ -132,8 +235,9 @@ def outer(harness, args, parent, home):
 def inner(harness, args, env, home):
     if Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
         raise ValueError("secrets were not injected from the configured fleet store")
-    if len(args) < 3:
+    if len(args) < 4:
         raise ValueError(USAGE)
+    slimemold_env, args = pinned_slimemold_env(args[0]), args[1:]
     runtime = env.get("BELLHOP_RUNTIME_DIR")
     invocation = plan(
         harness,
@@ -144,18 +248,24 @@ def inner(harness, args, env, home):
         Path(runtime) if runtime else None,
     )
     prompt = invocation.prompt_file.read_text(encoding="utf-8")
-    program = adapter(harness, slimemold_env_from_config(home))
+    program = adapter(harness, slimemold_env)
     return harness_argv(program, invocation, prompt), child_env(
         harness, invocation.role, env, AC
     )
 
 
 def main(argv, env, home):
-    if argv[1:2] == [INJECTED]:
+    if Path(argv[0]).name == "launch" and argv[1:2] == [INJECTED]:
         # The outer stage set HOME to the account's home before injecting.
         command, child = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))
         os.execvpe(command[0], command, child)
-    command, child = outer(harness_of(argv[0]), argv[1:], env, home)
+    harness = harness_of(argv[0])
+    try:
+        command, child = outer(harness, argv[1:], env, home)
+    except StartHeld as held:
+        record_hold(home, harness, held, time.time())
+        print(f"fleet-{harness}: {held}", file=sys.stderr)
+        sys.exit(HOLD_EXITS[held.decision])
     os.execve(command[0], command, child)
 
 

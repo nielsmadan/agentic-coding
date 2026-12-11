@@ -70,6 +70,21 @@ Claude. `JINA_API_KEY` and the advisor keys (`OPENROUTER_API_KEY`,
 are passed when the file has them; a missing one leaves only its advisor
 unavailable. The Codex UI gets no credentials.
 
+Before injecting anything, every fleet start (scheduled, woken by Callboard or
+started by hand, Codex server and UI alike) asks Slime Mold's
+`slimemold policy start-check --json` from the version `slimemold_env` names
+whether it may start. Only exit 0 with `decision: "allowed"` proceeds. A pause
+holds the start with exit 75; any other answer, or none within 5 seconds, holds
+it with exit 69. Each hold appends a JSON line with its decision and reason to
+`~/Library/Logs/fleet/launch-holds.log`. There is no override: lift a pause
+with the watchdog's `resume` (see Slime Mold's `watchdog/README.md`), then wake
+the stewards that need it, since held starts are not replayed. Deploy a Slime
+Mold that has `start-check` before this launcher. While no `pause_marker` is
+configured, roll this launcher back before rolling Slime Mold back past it, or
+every fleet start holds. Once the key is set, removing the guard could let starts
+through during a pause: roll back only to a Slime Mold that reads the key, or by
+a separately approved recovery that keeps starts held.
+
 Machine prerequisites (`python3`, the agent CLIs, `npx`/`uvx`/`dart` for some
 MCP servers) are **not** auto-installed — set those up separately.
 
