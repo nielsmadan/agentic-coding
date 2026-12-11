@@ -15,7 +15,7 @@
     <key>RunAtLoad</key>
     <true/>
 
-    <!-- Brings the daemon back after an agent-device upgrade replaces it with a short-lived one. -->
+    <!-- Restarts the daemon when it dies, and moves it to a new agent-device version once its sessions end. -->
     <key>StartInterval</key>
     <integer>300</integer>
 

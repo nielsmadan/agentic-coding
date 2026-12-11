@@ -39,8 +39,11 @@ daemon whose state, signed iOS runner and device claims live in `~/.agent-device
 `agent-device-daemon status` shows it. Never point `AGENT_DEVICE_STATE_DIR` or `--state-dir`
 somewhere else to get past a stuck or busy daemon: a private state dir starts a second daemon
 whose device claims block other sessions with a non-retriable `DEVICE_IN_USE … in workspace`,
-and one under `$TMPDIR` is wiped by the next reboot together with the runner it built. When the
-daemon is stuck, ask the user to run `agent-device-daemon restart` in their own terminal.
+and one under `$TMPDIR` is wiped by the next reboot together with the runner it built. After an
+`agent-device` upgrade the old daemon keeps running, and the new CLI reports it as busy;
+`agent-device-daemon status` then says it is behind the CLI. The login agent moves it to the new
+version within five minutes of its last session closing, so close yours and wait. When the
+daemon is stuck otherwise, ask the user to run `agent-device-daemon restart` in their own terminal.
 
 **Physical devices are shared** between checkouts and agents, so claim and release them in
 pairs:
