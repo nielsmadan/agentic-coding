@@ -193,8 +193,12 @@ Claude, Codex and Devin (`loadout/hooks/`), linked into `~/.local/bin` by `sync.
 six seconds for bellhop to place the session (hooklinesinker registers it from the same event),
 does nothing when a handle is already routed to the session, joins as the bellhop agent name for a
 configured agent, joins or creates the channel, and prints one `Callboard:` line for the model.
-Codex runs a new or changed hook only after the user trusts it (`/hooks`); an untrusted one is
-skipped without a word, and the agent then joins by the fragment's rules.
+Codex runs a new or changed hook only after the user trusts it, and stops at a "Hooks need review"
+screen at startup until they do. Claude and Pi have no such gate: a folder's hooks and extensions
+run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) therefore pass
+`--dangerously-bypass-hook-trust`, which Codex accepts only on the command line, and the TUI
+forwards it to its app server. The fleet's Codex launch does not pass it yet, because Slime Mold's
+`codex_host` accepts no launch option before `--remote` other than `-c`.
 
 Channels are created by the first session that finds one missing, except under `~/wrksp/_external`
 and `~/wrksp/_scratch`. A group lives until its last member leaves it, and an ended session stays

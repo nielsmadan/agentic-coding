@@ -27,12 +27,13 @@ _codex_raw_launch() { local -a reply; _codex_command; AGENT_HARNESS=codex sops-e
 # Juggler reads the terminal from the env of the app server that runs the hooks, so
 # each session needs its own server, started from its terminal and inside its
 # sandbox. `bellhop codex` starts one that bellhop can also reach; without bellhop,
-# --no-daemon keeps it in-process.
+# --no-daemon keeps it in-process. Hook review is skipped: Claude and Pi trust a
+# folder's hooks once the folder is trusted, and Codex should not stop at startup for ours.
 _codex_command() {
   if (( $+commands[bellhop] )); then
-    reply=(bellhop codex)
+    reply=(bellhop codex --dangerously-bypass-hook-trust)
   else
-    reply=(codex --no-daemon)
+    reply=(codex --no-daemon --dangerously-bypass-hook-trust)
   fi
 }
 
