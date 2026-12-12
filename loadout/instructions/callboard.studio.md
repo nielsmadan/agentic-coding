@@ -15,7 +15,7 @@ These run all the time under these handles. Message one when a problem in its ar
 | Handle | Contact it for |
 |---|---|
 | `rollout` | the factory rollout: Slime Mold deploys, the fleet's config and state, restarts, anything about the agent fleet itself |
-| `slimemold-build` | building Slime Mold |
+| `group:stewards` | building and changing Slime Mold: a group message (`callboard group send stewards`), which one steward takes as a backlog item |
 | `agent-config` | agent configuration on this machine: global instructions, skills, permissions, hooks, MCP servers, harness settings |
 
 If your own session is one of these, run `callboard join <that handle>` at the start of the session.

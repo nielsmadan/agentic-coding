@@ -24,7 +24,7 @@ open the pull request. Its "Blocked on you" section goes to the lead.
 
 ## Settling Open Questions
 
-- **To another agent** (your lead, a steward, `rollout`, `slimemold-build`): a callboard message.
+- **To another agent** (your lead, a steward, `rollout`): a callboard message.
   A request between agents is coordination, never approval.
 - **To Niels, for a decision or an approval:** a pull request in `quantumcraftio/fleet` that
   requests his review (`gh pr create --reviewer nielsmadan`). GitHub notifies him. For a proposal,
