@@ -25,7 +25,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `claude <tier>` | Anthropic subscription | low Haiku 5.5 (xhigh), mid Sonnet 5.5 (high), high Opus 5.5 (high), xhigh Fable 5.2 (medium), max Fable 5.2 (max) | `.airc.d/07-model-tiers.zsh` |
 | `clor` | OpenRouter, through Claude Code | `/model haiku` GPT-6 Luna, `sonnet` Muse Ember (start, subagents), `opus` GPT-6.1 Sol | `.airc.d/claude.zsh` |
 | `codex` | ChatGPT subscription | GPT-6.2 Sol (max) | `loadout/defaults/codex.json` |
-| `codex <tier>`, `pix <tier>` | ChatGPT subscription | low/mid/high GPT-6.2 Sol (low/medium/max), xhigh/max GPT-6.2 Astra (high/xhigh) | `.airc.d/07-model-tiers.zsh` |
+| `codex <tier>`, `pix <tier>` | ChatGPT subscription | low/mid/high GPT-6.2 Sol (low/medium/max), xhigh/max GPT-6.3 Astra (high/max) | `.airc.d/07-model-tiers.zsh` |
 | Codex sub-agents | ChatGPT subscription | GPT-6.2 Sol: `haiku` low, `sonnet` medium, `opus` xhigh | `loadout/instructions/codex-subagent-models.md` |
 | `pix` | ChatGPT subscription | GPT-6.2 Sol (max) | `.airc.d/pi.zsh` |
 | `devin` | Devin subscription | `fusion-claude-opus-5-5-high-sidekick-swe-2-1-medium` | `loadout/settings/devin.json` |
@@ -35,7 +35,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `pi` | Token Pass | DeepSeek V4.1 Flash (max) | `loadout/settings/pi.json` |
 | `pi` `/model` | Token Pass | DeepSeek V4.1 Flash, Kimi K3.1 Pro | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | OpenRouter | GPT-6 Luna, Muse Ember, GPT-6.1 Sol | `loadout/settings/pi.json` `enabledModels` |
-| `pi` `/model` | ChatGPT subscription | GPT-6 Astra, GPT-6 Luna, GPT-5.6 Terra, GPT-6 Sol | `loadout/settings/pi.json` `enabledModels` |
+| `pi` `/model` | ChatGPT subscription | GPT-6.3 Astra, GPT-6 Luna, GPT-5.6 Terra, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
 | `picc` | Anthropic API credit | Sonnet 5.5 (high) | `.airc.d/pi.zsh` |
 | `pi10` | the GX10, through the llm router (`LLM_ROUTER_KEY`) | Qwen3.8-Flash-Next, never hosted | `.airc.d/pi.zsh`, `loadout/module-config/pi/models.json` |
 | `opencode`, `oc` | OpenRouter | Muse Ember; GPT-6.1 Sol selectable | `loadout/settings/opencode.json` |

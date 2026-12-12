@@ -102,8 +102,8 @@ The script's `fetch()` caches those pages under `$TMPDIR/agent-models/`.
 | OpenAI | low | gpt-6.2-sol | low | 40.59 | 0.184 |
 | OpenAI | mid | gpt-6.2-sol | medium | 52.68 | 0.406 |
 | OpenAI | high | gpt-6.2-sol | max | 57.3 | 1.014 |
-| OpenAI | xhigh | gpt-6.2-astra | high | 60.1 | 2.074 |
-| OpenAI | max | gpt-6.2-astra | xhigh | 61.8 | 2.521 |
+| OpenAI | xhigh | gpt-6.3-astra | high | 61.05 | 1.951 |
+| OpenAI | max | gpt-6.3-astra | max | 64.03 | 6.131 |
 
 The Anthropic ladder follows the user's explicit choices. Opus high is dominated
 by Fable low (53.92 at $3.097); flag that alternative on the next refresh.
@@ -119,3 +119,10 @@ the user moved max from Astra max to Astra xhigh (61.8, $2.521, measured that da
 Astra max (62.2, $3.998) bought 0.4 points for $1.48 more, $3.46 per point. Fable
 max is 6.98× Fable medium's cost for 8.16 more points. These are intentional
 premiums, not value-tier recommendations.
+
+On 2026-12-12 both Astra tiers moved from GPT-6.2 Astra to GPT-6.3 Astra,
+measured that day; AA deprecated 6.2 Astra when 6.3 shipped. 6.3 high
+(61.05, $1.951) beats 6.2 high (60.0, $2.07) on both axes. The user moved max
+to 6.3 max (64.03, $6.131) over 6.3 xhigh (62.17, $2.737): 1.86 points for $3.39
+more, $1.82 per point, against 0.4 points at $3.46 per point on 6.2. 6.3 Astra
+needed Codex 0.177.3; 0.174 rejected it on the ChatGPT login.

@@ -16,8 +16,8 @@ _agent_model_tier() {
         low gpt-6.2-sol:low
         mid gpt-6.2-sol:medium
         high gpt-6.2-sol:max
-        xhigh gpt-6.2-astra:high
-        max gpt-6.2-astra:xhigh
+        xhigh gpt-6.3-astra:high
+        max gpt-6.3-astra:max
       )
       ;;
     *) return 1 ;;
