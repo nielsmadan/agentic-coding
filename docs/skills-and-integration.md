@@ -198,6 +198,14 @@ Channels are created by the first session that finds one missing, except under `
 and `~/wrksp/_scratch`. A group lives until its last member leaves it, and an ended session stays
 a member, so a channel persists without a human member.
 
+Message screening is on (`[security]` in `~/.config/callboard/config.toml`, outside this repo):
+each send is scored by `typesafe/jev-1.14` through the Camlock helper, installed as a uv tool
+(`~/.local/bin/callboard-camlock`, which every sandbox profile can read), with the
+`OPENROUTER_API_KEY` that sops injects. Jev was the only candidate in callboard's benchmark
+(`docs/tests/admission.md`) to catch all confirmatory cases, and the fastest. A send without the
+key is refused, so `.airc.d/callboard.zsh` runs `callboard` through `sops-exec` in a shell that
+lacks it, such as the user's terminal.
+
 ## Permissions
 
 Shell-command and MCP permissions for all four agents (Claude, Codex, OpenCode, Pi) are generated from a single source of truth: **`loadout/permissions.toml`**. The renderers live in **`loadout`** (a separate tool, installed on `PATH`); `loadout.toml` declares which file each one writes.
