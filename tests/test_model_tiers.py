@@ -175,6 +175,24 @@ _agent_iterm_run() {
                     ],
                 )
 
+    def test_pi10_runs_the_gx10_model_and_forwards_arguments(self):
+        self.assertEqual(
+            self.run_shell("pi10", "--thinking", "off", "-p", "hello"),
+            [
+                "pi",
+                "pi-local",
+                "pi",
+                "--provider",
+                "gx10",
+                "--model",
+                "qwen3.8-flash-next",
+                "--thinking",
+                "off",
+                "-p",
+                "hello",
+            ],
+        )
+
     def test_plain_pi_keeps_its_own_argument_handling(self):
         self.assertEqual(
             self.run_shell("pi", "low", "hello"),

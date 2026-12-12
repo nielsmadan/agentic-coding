@@ -37,6 +37,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `pi` `/model` | OpenRouter | GPT-6 Luna, Muse Ember, GPT-6.1 Sol | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | ChatGPT subscription | GPT-6 Astra, GPT-6 Luna, GPT-5.6 Terra, GPT-6 Sol | `loadout/settings/pi.json` `enabledModels` |
 | `picc` | Anthropic API credit | Sonnet 5.5 (high) | `.airc.d/pi.zsh` |
+| `pi10` | the GX10, through the llm router (`LLM_ROUTER_KEY`) | Qwen3.8-Flash-Next, never hosted | `.airc.d/pi.zsh`, `loadout/module-config/pi/models.json` |
 | `opencode`, `oc` | OpenRouter | Muse Ember; GPT-6.1 Sol selectable | `loadout/settings/opencode.json` |
 | `ocs` | OpenRouter | Kimi K3.1 Pro | `.airc.d/opencode.zsh` |
 | `droid` | Factory | Gemini 4 Neon; favourites Opus 5.5, GPT-6.1 Sol | `loadout/settings/droid.json` |

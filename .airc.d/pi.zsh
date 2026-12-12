@@ -15,6 +15,9 @@ pix() {
   pi --provider openai --model "$preset" "$@"
 }
 
+# The GX10's own model through the llm router; this router model never overflows to a hosted one.
+pi10() { pi --provider gx10 --model qwen3.8-flash-next "$@"; }
+
 # Claude API credits from the Max plan. The key is stored under another name so
 # Claude Code never picks it up; map it only inside the sandboxed pi process.
 picc() {

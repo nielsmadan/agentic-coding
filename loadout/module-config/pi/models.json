@@ -6,6 +6,37 @@
           "contextWindow": 872000
         }
       }
+    },
+    "gx10": {
+      "name": "GX10",
+      "baseUrl": "http://llm-router:4000/v1",
+      "api": "openai-completions",
+      "apiKey": "$LLM_ROUTER_KEY",
+      "compat": {
+        "thinkingFormat": "qwen-chat-template",
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": false,
+        "supportsStore": false,
+        "maxTokensField": "max_tokens"
+      },
+      "models": [
+        {
+          "id": "qwen3.8-flash-next",
+          "name": "Qwen3.8 Flash Next (GX10)",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
     }
   }
 }
