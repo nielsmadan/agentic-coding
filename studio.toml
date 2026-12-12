@@ -3,7 +3,7 @@
 # shared with the fleet; it has its own secrets store and no logged-in browser.
 #
 # A child's [[source]] list replaces the parent's, so `ac` is restated before
-# the Studio source, which supplies servers started by path and a web-fetch
+# the Studio source (leaving out ac-push-deny: GitHub's authorization guards push here), which supplies servers started by path and a web-fetch
 # skill without the agent browser, and Juggler's. The Studio's Juggler hooks
 # call the deployed /opt/bin/hooklinesinker (bin/juggler-studio generates them).
 

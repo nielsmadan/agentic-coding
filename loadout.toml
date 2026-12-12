@@ -2,6 +2,11 @@
 name = "ac"
 path = "loadout"
 
+[[source]]
+name = "ac-push-deny"
+path = "loadout/push-deny"
+use = ["permissions"]
+
 # Juggler's status hooks: hooklinesinker's Claude and Codex registrations and its
 # Pi and OpenCode adapters. Every profile lists it except studio-agents, since
 # Juggler shows only Niels's sessions.

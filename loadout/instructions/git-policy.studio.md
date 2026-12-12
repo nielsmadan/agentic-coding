@@ -1,6 +1,6 @@
 ## Git Policy
 
-Leave git to the user. Do not run git commands that modify state (`add`, `commit`, `checkout`, `branch`, `merge`, `rebase`, `stash`, etc.) unless the user explicitly asks for that specific operation. Only `git push` is hard-blocked at the harness level. Commands that destroy local work — `git reset --hard`, `git clean -f`, `git branch -D`, `git stash drop` — are not blocked and will run if you invoke them, so ask the user to run those manually.
+Leave git to the user. Do not run git commands that modify state (`add`, `commit`, `checkout`, `branch`, `merge`, `rebase`, `stash`, etc.) unless the user explicitly asks for that specific operation. No git command is blocked at the harness level. `git push` is left to GitHub's own authorization: over SSH it asks me for Touch ID, and over HTTPS as the dev account it reaches only what that account can write. Push only when I ask for it. Commands that destroy local work — `git reset --hard`, `git clean -f`, `git branch -D`, `git stash drop` — are not blocked and will run if you invoke them, so ask the user to run those manually.
 
 Read-only inspection (`status`, `log`, `diff`, `show`, `branch` listing, etc.) is always fine.
 

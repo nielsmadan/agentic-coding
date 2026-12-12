@@ -1,0 +1,10 @@
+# The `git push` deny, hard-blocked on every agent of the profiles that list this
+# source. Push is the only capability left with no backstop elsewhere: the sandbox
+# leaves outbound network open, and a raw session has the ssh-agent socket a
+# sandboxed one does not. The Studio profiles leave it out and rely on GitHub's own
+# authorization: SSH pushes need Niels's Touch ID, HTTPS pushes reach only what the
+# fleet account can write, behind the rulesets.
+[shell]
+deny = [
+  "git push",
+]

@@ -106,6 +106,15 @@ A deny list is a speed bump, not a boundary: the matched string is chosen by the
 caller, so `git -C /repo push`, `env X=1 git push`, or a one-line script all miss
 the pattern. Treat raw sessions as supervised, which is what they are for.
 
+### Mac Studio — GitHub's authorization only
+
+The `studio` profile leaves out the `ac-push-deny` source, so no harness denies
+`git push` there (decided 2026-12-12). GitHub's own authorization is the guard:
+an SSH push goes through Niels's forwarded agent and asks him for Touch ID, and
+an HTTPS push as the fleet's dev account reaches only what that account can
+write, behind the repository rulesets. The fleet profile renders no permission
+rules at all.
+
 ### Interactive shell — deliberately unrestricted
 
 Nothing stops you. Your shell has the ssh keys and agent, `pushInsteadOf` routes
@@ -127,7 +136,9 @@ with no security value. What remains is:
   only**. Claude's catch-all is `permissions.defaultMode` (still `auto`) and
   Codex's is `approval_policy`; loadout writes neither, so neither was loosened.
 - `[shell] deny = ["git push"]` — the single restriction, kept because it is the
-  one capability with no backstop in a raw session.
+  one capability with no backstop in a raw session. It lives in
+  `loadout/push-deny/`, a source the default and autonomous profiles list and the
+  Studio profiles leave out.
 
 `default = "allow"` makes the deny list subtractive, which is weaker than it
 looks: spellings that miss the pattern now execute silently instead of

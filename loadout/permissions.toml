@@ -32,12 +32,9 @@ default = "allow"
 # bounded anything. `default` above is what decides now.
 allow = []
 
-# deny — hard-blocked on every agent. Push is the only capability left with no
-# backstop elsewhere: the sandbox leaves outbound network open, and a raw
-# session has the ssh-agent socket a sandboxed one does not.
-deny = [
-  "git push",
-]
+# deny — hard-blocked on every agent. The `git push` deny lives in push-deny/, a
+# source the Studio profiles leave out.
+deny = []
 
 # ask — always prompt for confirmation, even in auto/auto-accept modes.
 ask = []

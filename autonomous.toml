@@ -19,6 +19,11 @@ name = "ac"
 path = "loadout"
 
 [[source]]
+name = "ac-push-deny"
+path = "loadout/push-deny"
+use = ["permissions"]
+
+[[source]]
 name = "ac-autonomous"
 path = "loadout/autonomous"
 use = ["mcp", "permissions"]
