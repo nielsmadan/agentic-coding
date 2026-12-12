@@ -190,12 +190,17 @@ def or_index(no_cache=False):
 
 def resolve(rec, idx):
     rel = rec.get("release") or {}
+    bare = re.sub(r"\s*\([^)]*\)\s*$", "", rec.get("name") or "")
+    creator = (rec.get("creator") or {}).get("name") or rec.get("modelCreatorName")
     cands = [
         rel.get("name"),
-        re.sub(r"\s*\([^)]*\)\s*$", "", rec.get("name") or ""),
+        bare,
         rec.get("slug"),
         rel.get("slug"),
     ]
+    # AA sometimes prefixes the creator ("Tencent Hy4"); OpenRouter names it "Hy4".
+    if creator and bare.lower().startswith(creator.lower() + " "):
+        cands.append(bare[len(creator) + 1 :])
 
     for c in cands:
         hit = idx["exact"].get(norm(c))

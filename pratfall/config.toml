@@ -69,7 +69,7 @@ native_args = ["--tools", "read,grep,find,ls", "--no-session"]
 [profiles.advisor-opencode]
 agent = "opencode"
 timeout = 600
-model = "openrouter/tencent/hy4"
+model = "opencode-go/hy4"
 effort = "high"
 native_args = ["--agent", "plan"]
 
@@ -114,7 +114,7 @@ native_args = ["--sandbox", "read-only", "--skip-git-repo-check"]
 
 [profiles.cmdgen-opencode]
 agent = "opencode"
-model = "openrouter/openai/gpt-6-luna"
+model = "opencode-go/hy4-flash"
 timeout = 60
 native_args = ["--agent", "plan"]
 

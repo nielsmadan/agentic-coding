@@ -1,6 +1,6 @@
 # Where the SOPS secrets store lives. The injection itself is bin/sops-exec —
-# these exports exist for the callers that invoke `sops` directly (`clor`, and
-# ~/rc's `sec` alias), and so that sourcing ~/.airc is enough on its own.
+# these exports exist for the callers that invoke `sops` directly (~/rc's `sec`
+# alias), and so that sourcing ~/.airc is enough on its own.
 #
 # SOPS reads the age identity from this path. macOS' default is a space-padded
 # `Library/Application Support/sops/age/`; we use the XDG location instead.

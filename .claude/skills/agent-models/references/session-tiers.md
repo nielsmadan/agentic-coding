@@ -15,7 +15,7 @@ The single source of model/effort pairs is `.airc.d/07-model-tiers.zsh`:
 | `anthropic` | `claude` | `--model <id> --effort <effort>` |
 | `openai` | `codex`, `pix` | Codex: `--model <id> -c 'model_reasoning_effort="<effort>"'`; pix: `--provider openai --model <id>:<effort>` |
 
-Only Anthropic and OpenAI are eligible here. This scope does not update plain `pi`, `picc`, `clor`, OpenCode, advisor profiles,
+Only Anthropic and OpenAI are eligible here. This scope does not update plain `pi`, `picc`, OpenCode, advisor profiles,
 extraction models, or global model defaults. Preserve no-tier invocation behavior,
 authentication, sandbox routing and iTerm tracking. Codex and pix share a table;
 report that shared binding when only one is named in a refresh request.
@@ -86,7 +86,7 @@ native CLI's capabilities; do not claim a stub test proves server acceptance.
 These sources are read directly through `.airc` and the project skill symlink;
 no loadout sync is needed. Reload with `source ~/.airc` in the user's shell.
 
-## Current selection — 2026-11-20
+## Current selection — 2026-12-12
 
 Measured from the [AA leaderboard](https://artificialanalysis.ai/leaderboards/models)
 and [model details](https://artificialanalysis.ai/models) RSC records on this date.
@@ -94,19 +94,21 @@ The script's `fetch()` caches those pages under `$TMPDIR/agent-models/`.
 
 | Lab | Tier | Native model | Effort | Intelligence | USD/task |
 |---|---|---|---|---:|---:|
-| Anthropic | low | claude-haiku-5-5 | xhigh | 34.64 | 0.248 |
-| Anthropic | mid | claude-sonnet-5-5 | high | 41.52 | 1.636 |
-| Anthropic | high | claude-opus-5-5 | high | 51.84 | 3.465 |
-| Anthropic | xhigh | claude-fable-5-2 | medium | 56.41 | 3.803 |
-| Anthropic | max | claude-fable-5-2 | max | 64.56 | 26.539 |
-| OpenAI | low | gpt-6.2-sol | low | 40.59 | 0.184 |
-| OpenAI | mid | gpt-6.2-sol | medium | 52.68 | 0.406 |
-| OpenAI | high | gpt-6.2-sol | max | 57.3 | 1.014 |
+| Anthropic | low | claude-haiku-5-5 | high | 29.98 | 0.661 |
+| Anthropic | mid | claude-sonnet-5-5 | high | 41.48 | 1.636 |
+| Anthropic | high | claude-fable-5-2 | low | 53.89 | 3.097 |
+| Anthropic | xhigh | claude-fable-5-2 | medium | 56.32 | 3.803 |
+| Anthropic | max | claude-fable-5-2 | max | 64.77 | 26.539 |
+| OpenAI | low | gpt-6.2-sol | low | 40.55 | 0.184 |
+| OpenAI | mid | gpt-6.2-sol | medium | 52.43 | 0.406 |
+| OpenAI | high | gpt-6.2-sol | max | 57.26 | 1.014 |
 | OpenAI | xhigh | gpt-6.3-astra | high | 61.05 | 1.951 |
 | OpenAI | max | gpt-6.3-astra | max | 64.03 | 6.131 |
 
-The Anthropic ladder follows the user's explicit choices. Opus high is dominated
-by Fable low (53.92 at $3.097); flag that alternative on the next refresh.
+On 2026-12-12 Anthropic high moved from Opus 5.5 high (51.79, $3.465), dominated
+by Fable 5.2 low, to Fable 5.2 low. Haiku 5.5 xhigh was re-measured at $1.092 (it
+was $0.248) and became dominated by Opus 5.5 low (34.75, $0.976); the user chose
+Haiku 5.5 high (29.98, $0.661), the frontier point below it, over Opus low.
 
 OpenAI low and mid are the cheapest Sol efforts in their bands: Sol low (40.59,
 $0.184) is 2.4 points above Terra medium for $0.015 more; Sol medium (52.68,

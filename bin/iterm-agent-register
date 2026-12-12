@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
-RECIPES = {"claude", "claude-raw", "clor", "codex", "codex-raw"}
+RECIPES = {"claude", "claude-raw", "codex", "codex-raw"}
 
 
 def register(root, pane, recipe, pid, cwd, forced):

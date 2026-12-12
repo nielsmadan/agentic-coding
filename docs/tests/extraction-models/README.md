@@ -2,7 +2,8 @@
 
 Current default: **DeepSeek V4.1 Flash 1017** (`deepseek/deepseek-v4.1-flash-1017`).
 Current fallback: **Google Gemini 3.1 Flash-Lite** (`google/gemini-3.1-flash-lite`).
-Selected on the [2026-11-11 run](runs/2026-11-11-refresh.md).
+Selected on the [2026-11-11 run](runs/2026-11-11-refresh.md) and kept on the
+[2026-12-12 run](runs/2026-12-12-refresh.md).
 
 `bin/extraction.py` owns the prompt, fencing, model defaults, OpenRouter request
 and fallback. `jina-fetch` supplies fetched pages; `distill` supplies files or
@@ -71,6 +72,8 @@ IDs and wait for approval before changing the two constants in
   for the small suite; its proposed default change was never applied.
 - [2026-11-11 refresh](runs/2026-11-11-refresh.md): selected DeepSeek V4.1 Flash
   1017 as default and kept Gemini 3.1 Flash-Lite as fallback.
+- [2026-12-12 refresh](runs/2026-12-12-refresh.md): kept both; Hy4 Flash, Ling 3.2
+  Flash, Inkling 2 Mini and Muse Ember did not displace them.
 
 ## Legacy suite and historical evidence
 

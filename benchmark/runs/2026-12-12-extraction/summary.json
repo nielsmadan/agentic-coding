@@ -1,0 +1,81 @@
+{
+  "complete": true,
+  "budget_stopped": false,
+  "budget_charge_usd": 0.4267281880000002,
+  "models": [
+    {
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "calls": 24,
+      "passed": 24,
+      "errors": 0,
+      "median_s": 0.6863722915295511,
+      "max_s": 2.054271375061944,
+      "known_cost_usd": 0.006259808,
+      "unknown_cost_calls": 0,
+      "failures": []
+    },
+    {
+      "model": "google/gemini-3.1-flash-lite",
+      "calls": 24,
+      "passed": 21,
+      "errors": 0,
+      "median_s": 0.8099393334705383,
+      "max_s": 1.925658999942243,
+      "known_cost_usd": 0.055097,
+      "unknown_cost_calls": 0,
+      "failures": [
+        "relevant"
+      ]
+    },
+    {
+      "model": "meta/muse-ember",
+      "calls": 24,
+      "passed": 24,
+      "errors": 0,
+      "median_s": 2.04435649944935,
+      "max_s": 8.967487042071298,
+      "known_cost_usd": 0.025189584,
+      "unknown_cost_calls": 0,
+      "failures": []
+    },
+    {
+      "model": "tencent/hy4-flash",
+      "calls": 24,
+      "passed": 23,
+      "errors": 0,
+      "median_s": 1.2862372499657795,
+      "max_s": 5.498277625069022,
+      "known_cost_usd": 0.007090896,
+      "unknown_cost_calls": 0,
+      "failures": [
+        "relevant"
+      ]
+    },
+    {
+      "model": "inclusionai/ling-3.2-flash",
+      "calls": 24,
+      "passed": 23,
+      "errors": 0,
+      "median_s": 1.3844644795171916,
+      "max_s": 5.869354667142034,
+      "known_cost_usd": 0.0685224,
+      "unknown_cost_calls": 0,
+      "failures": [
+        "relevant"
+      ]
+    },
+    {
+      "model": "thinkingmachines/inkling-2-mini",
+      "calls": 24,
+      "passed": 23,
+      "errors": 1,
+      "median_s": 1.3997350205900148,
+      "max_s": 700.2776396251284,
+      "known_cost_usd": 0.01263444,
+      "unknown_cost_calls": 1,
+      "failures": [
+        "embedded-instructions"
+      ]
+    }
+  ]
+}

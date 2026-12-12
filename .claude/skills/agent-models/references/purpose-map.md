@@ -39,7 +39,6 @@ One table per group, in this order, with these columns:
 | `opencode` / `oc` | `loadout/settings/opencode.json`: `model` |
 | `ocs` | `.airc.d/opencode.zsh`: the `ocs` alias |
 | `droid` | `loadout/settings/droid.json`: `sessionDefaultSettings.model` |
-| `clor` | `.airc.d/claude.zsh`: `CLOR_MODEL:-` start alias resolved through its `ANTHROPIC_DEFAULT_*_MODEL` slot, `CLOR_EFFORT:-` |
 
 ### 2. Session tiers
 
@@ -48,9 +47,8 @@ row per tier per lab; note that `codex` and `pix` share the `openai` table.
 
 ### 3. Switchers inside a session
 
-`clor`'s `/model haiku|sonnet|opus` slots in `.airc.d/claude.zsh`. List pi's
-`enabledModels` and droid's `modelFavorites` in one line each: they are picker
-entries, not defaults.
+List pi's `enabledModels` and droid's `modelFavorites` in one line each: they are
+picker entries, not defaults.
 
 ### 4. Sub-agents
 
@@ -58,7 +56,6 @@ entries, not defaults.
 |---|---|
 | Claude (subscription) | `loadout/settings/claude.json` `env.CLAUDE_CODE_SUBAGENT_MODEL`; absent means each spawn chooses or inherits |
 | Codex | `loadout/instructions/codex-subagent-models.md` table |
-| `clor` | `CLAUDE_CODE_SUBAGENT_MODEL` in `.airc.d/claude.zsh` |
 | OpenCode | the session model, unless an agent in `opencode.json` sets `model` |
 
 ### 5. `/second-opinion` advisors

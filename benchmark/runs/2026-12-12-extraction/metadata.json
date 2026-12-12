@@ -1,0 +1,243 @@
+{
+  "started_utc": "2026-12-12T20:24:04.122556+00:00",
+  "models": {
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "name": "DeepSeek: DeepSeek V4.1 Flash 1017",
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0.00000015",
+        "completion": "0.0000006",
+        "input_cache_read": "0.000000003",
+        "overrides": [
+          {
+            "utc_days": [
+              "saturday",
+              "sunday"
+            ],
+            "prompt": "0.00000015",
+            "completion": "0.0000006",
+            "input_cache_read": "0.000000003"
+          },
+          {
+            "utc_days": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday"
+            ],
+            "utc_start": 0,
+            "utc_end": 100,
+            "prompt": "0.00000015",
+            "completion": "0.0000006",
+            "input_cache_read": "0.000000003"
+          },
+          {
+            "utc_days": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday"
+            ],
+            "utc_start": 100,
+            "utc_end": 400,
+            "prompt": "0.0000003",
+            "completion": "0.0000012",
+            "input_cache_read": "0.000000006"
+          },
+          {
+            "utc_days": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday"
+            ],
+            "utc_start": 400,
+            "utc_end": 600,
+            "prompt": "0.00000015",
+            "completion": "0.0000006",
+            "input_cache_read": "0.000000003"
+          },
+          {
+            "utc_days": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday"
+            ],
+            "utc_start": 600,
+            "utc_end": 1000,
+            "prompt": "0.0000003",
+            "completion": "0.0000012",
+            "input_cache_read": "0.000000006"
+          },
+          {
+            "utc_days": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday"
+            ],
+            "utc_start": 1000,
+            "utc_end": 0,
+            "prompt": "0.00000015",
+            "completion": "0.0000006",
+            "input_cache_read": "0.000000003"
+          }
+        ]
+      },
+      "max_input_price": 3e-07,
+      "max_output_price": 1.2e-06,
+      "providers": [
+        "Alibaba",
+        "Ambient",
+        "Baidu",
+        "BaseTen",
+        "Cloudflare",
+        "Cohere",
+        "CoreWeave",
+        "Crusoe",
+        "DeepInfra",
+        "DeepSeek",
+        "DigitalOcean",
+        "Doubleword",
+        "Featherless",
+        "Fireworks",
+        "Google",
+        "Inceptron",
+        "InferenceNet",
+        "Ionstream",
+        "Makora",
+        "Mistral",
+        "Modal",
+        "ModelRun",
+        "Morph",
+        "Near AI",
+        "Nebius",
+        "Parasail",
+        "Pareto Inference",
+        "Particle AI",
+        "Pearl Research",
+        "PrimaLabs",
+        "PrimeIntellect",
+        "Reka",
+        "Relace",
+        "River",
+        "Sail Research",
+        "SiliconFlow",
+        "StepFun",
+        "StreamLake",
+        "Tenstorrent",
+        "Together",
+        "Venice",
+        "Wafer"
+      ]
+    },
+    "google/gemini-3.1-flash-lite": {
+      "name": "Google: Gemini 3.1 Flash Lite",
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0.00000025",
+        "completion": "0.0000015",
+        "image": "0.00000025",
+        "audio": "0.0000005",
+        "input_audio_cache": "0.00000005",
+        "web_search": "0.014",
+        "internal_reasoning": "0.0000015",
+        "input_cache_read": "0.000000025",
+        "input_cache_write": "0.0000000833333333333333"
+      },
+      "max_input_price": 2.5e-07,
+      "max_output_price": 1.5e-06,
+      "providers": [
+        "Google",
+        "Google AI Studio"
+      ]
+    },
+    "meta/muse-ember": {
+      "name": "Meta: Muse Ember",
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0.0000001",
+        "completion": "0.0000005",
+        "web_search": "0.0025",
+        "input_cache_read": "0.000000004",
+        "input_cache_write": "0.000000125"
+      },
+      "max_input_price": 1e-07,
+      "max_output_price": 5e-07,
+      "providers": [
+        "Google",
+        "Meta"
+      ]
+    },
+    "tencent/hy4-flash": {
+      "name": "Tencent: Hy4 flash",
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0.00000007",
+        "completion": "0.000000281",
+        "input_cache_read": "0.000000003"
+      },
+      "max_input_price": 7e-08,
+      "max_output_price": 2.81e-07,
+      "providers": [
+        "DeepInfra",
+        "Fireworks",
+        "Pearl Research",
+        "Tencent"
+      ]
+    },
+    "inclusionai/ling-3.2-flash": {
+      "name": "inclusionAI: Ling 3.2 Flash",
+      "context_length": 262144,
+      "pricing": {
+        "prompt": "0.0000003",
+        "completion": "0.0000009",
+        "input_cache_read": "0.00000006"
+      },
+      "max_input_price": 3e-07,
+      "max_output_price": 9e-07,
+      "providers": [
+        "DeepInfra"
+      ]
+    },
+    "thinkingmachines/inkling-2-mini": {
+      "name": "Thinking Machines: Inkling 2 Mini",
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0.00000006",
+        "completion": "0.00000024",
+        "input_cache_read": "0.000000012"
+      },
+      "max_input_price": 6e-08,
+      "max_output_price": 2.4e-07,
+      "providers": [
+        "Chutes",
+        "Darkbloom",
+        "DeepInfra",
+        "Inferact vLLM",
+        "Io Net",
+        "NextBit",
+        "PrimeIntellect"
+      ]
+    }
+  },
+  "repeats": 3,
+  "workers": 3,
+  "budget_usd": 5.0,
+  "timeout_s": 60,
+  "seed": 42,
+  "warmup_calls": 0,
+  "temperature": 0,
+  "planned_calls": 144,
+  "source_hashes": {
+    "benchmark/extraction_benchmark.py": "dce807232c66954d0c4d3c2fd823c2062d07ac8558304b1b0210226ef82b7de6",
+    "benchmark/extraction_cases.py": "5bb8f98ca2e86814d55b46d7287b86e9941a84a30c31772486fc61f1c07d3ada",
+    "bin/extraction.py": "799e7915cf41c20c458b8742496d79043d2677d80539edce1c322129e0baa804"
+  }
+}

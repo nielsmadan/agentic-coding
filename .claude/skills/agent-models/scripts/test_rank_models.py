@@ -107,6 +107,19 @@ class RankModelsTest(unittest.TestCase):
             [],
         )
 
+    def test_resolver_drops_a_creator_prefix_openrouter_omits(self):
+        idx = {
+            "exact": {"hy4": "tencent/hy4", "hy4flash": "tencent/hy4-flash"},
+            "entries": [],
+        }
+        self.assertEqual(
+            [
+                rm.resolve({"name": name, "modelCreatorName": "Tencent"}, idx)
+                for name in ("Tencent Hy4", "Tencent Hy4 Flash (High)")
+            ],
+            ["tencent/hy4", "tencent/hy4-flash"],
+        )
+
     def test_equal_cost_keeps_only_the_stronger_model(self):
         models = [
             rm.flatten(candidate("a", "High", 40, 0.5)),

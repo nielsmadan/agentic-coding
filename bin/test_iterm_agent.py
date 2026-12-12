@@ -79,7 +79,7 @@ READ_RECORD = 'print -n "RECORD:"; cat "$HOME/.local/state/iterm-agent-resume/la
 
 class WrapperTests(unittest.TestCase):
     def test_each_wrapper_records_recipe_pid_and_preserves_exit_status(self):
-        for recipe in ("claude", "claude-raw", "clor", "codex", "codex-raw"):
+        for recipe in ("claude", "claude-raw", "codex", "codex-raw"):
             with self.subTest(recipe=recipe):
                 implementation = "_" + recipe.replace("-", "_") + "_launch"
                 code, output = run_wrapper(
@@ -145,12 +145,12 @@ class WrapperTests(unittest.TestCase):
                 root, pane, "claude", os.getpid(), directory, False
             )
             second = helper["register"](
-                root, pane, "clor", os.getpid(), directory, False
+                root, pane, "codex", os.getpid(), directory, False
             )
             helper["finish"](root, pane, first, 0)
             current = json.loads((root / "launches" / (pane + ".json")).read_text())
             self.assertEqual(current["token"], second)
-            self.assertEqual(current["recipe"], "clor")
+            self.assertEqual(current["recipe"], "codex")
             outcome = json.loads((root / "outcomes" / (first + ".json")).read_text())
             self.assertIs(outcome["ended"], True)
 

@@ -128,20 +128,6 @@ claude mcp list
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ["claude", "mcp", "list"])
 
-    def test_clor_launches_claude_with_openrouter_settings(self):
-        result = self.run_shell('''
-source .airc.d/05-sandbox.zsh
-source .airc.d/06-iterm-agent.zsh
-source .airc.d/claude.zsh
-sops() { zsh -f -c "function claude { printf '%s\\n' \\"\\$ANTHROPIC_BASE_URL\\" \\"\\$@\\"; }; $3"; }
-clor --print 'two words'
-''')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
-            "https://openrouter.ai/api", "--model", "sonnet",
-            "--permission-mode", "acceptEdits", "--print", "two words",
-        ])
-
     def test_profile_switch_is_read_on_each_call(self):
         result = self.run_shell('''
 source .airc.d/05-sandbox.zsh

@@ -38,7 +38,7 @@ at login. Use `agent-browser --cdp 9222` to attach to that browser.
 
 Use `./sync.sh --profile unsandboxed` on a machine that should inherit the
 autonomous profile without nono or Mouthfeel plugins. Agent launchers read the
-selected profile and skip nono, including `clor`; Codex uses its native sandbox
+selected profile and skip nono; Codex uses its native sandbox
 and approval settings. `AGENT_FORCE_SANDBOX` or `AGENT_REQUIRE_SANDBOX` still
 requests nono. Run `source ~/.airc` once after pulling the launcher changes.
 Switch back with `./sync.sh --autonomous` or `./sync.sh --normal`.
@@ -259,9 +259,9 @@ normal CLI arguments: `claude low`, `codex high resume --last`, or
 
 | Tier | Claude | Codex / pix |
 |---|---|---|
-| `low` | Haiku 5.5 · xhigh | GPT-6.2 Sol · low |
+| `low` | Haiku 5.5 · high | GPT-6.2 Sol · low |
 | `mid` | Sonnet 5.5 · high | GPT-6.2 Sol · medium |
-| `high` | Opus 5.5 · high | GPT-6.2 Sol · max |
+| `high` | Fable 5.2 · low | GPT-6.2 Sol · max |
 | `xhigh` | Fable 5.2 · medium | GPT-6.3 Astra · high |
 | `max` | Fable 5.2 · max | GPT-6.3 Astra · max |
 

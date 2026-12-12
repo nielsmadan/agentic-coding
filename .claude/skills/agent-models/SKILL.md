@@ -1,6 +1,6 @@
 ---
 name: agent-models
-description: Refresh model tiers for claude, codex and pix session shortcuts, the OpenRouter coding models for Pi, OpenCode and clor, or the extraction models for distill and jina-fetch. Uses Artificial Analysis intelligence versus cost per task for coding and measured benchmarks for extraction. Use for "pick models", "update the models", "refresh model tiers", "update session presets", "refresh extraction models", "where would <new model> fit", "compare <model>'s effort levels to what I use", or questions about current model bindings.
+description: Refresh model tiers for claude, codex and pix session shortcuts, the OpenRouter coding models for Pi and OpenCode, or the extraction models for distill and jina-fetch. Uses Artificial Analysis intelligence versus cost per task for coding and measured benchmarks for extraction. Use for "pick models", "update the models", "refresh model tiers", "update session presets", "refresh extraction models", "where would <new model> fit", "compare <model>'s effort levels to what I use", or questions about current model bindings.
 ---
 
 # Agent Models
@@ -10,7 +10,7 @@ Maintains three independent selections:
 - **Session tiers:** `low`, `mid`, `high`, `xhigh`, `max` for `claude`, `codex`,
   and `pix`. Anthropic only for Claude; OpenAI only for Codex and pix.
 - **OpenRouter coding:** `low`, `mid`, `high-main`, `high-fallback` for plain Pi's
-  OpenRouter extras (its default is on Token Pass), OpenCode and clor.
+  OpenRouter extras (its default is on Token Pass) and OpenCode.
 - **Extraction:** a measured default and fallback shared by `distill` and `jina-fetch`.
 
 The following constraints apply to the **OpenRouter coding** selection. Session
@@ -97,7 +97,7 @@ buys almost nothing for a lot of money is the cliff between tiers.
 
 | Tier | Rule |
 |------|------|
-| **low** | Cheapest frontier point worth running at all. Its natural home is the terse one-shot slots (`occli`, the haiku rung) — it only earns the default as well if it is *also* cheapest per input token. |
+| **low** | Cheapest frontier point worth running at all. Its natural home is the terse one-shot slot (`occli`) — it only earns the default as well if it is *also* cheapest per input token. |
 | **mid** | The next frontier point up. Usually the best value on the board, and usually the right default. |
 | **high-main** | Highest intelligence index *before* the first cost cliff. Buying past a cliff is the mistake this ranking exists to prevent. |
 | **high-fallback** | Best model from a **different creator** at comparable capability — within ~6 index points of high-main, at similar cost. A second opinion from the same lab is not a second opinion. |
@@ -227,11 +227,11 @@ authorize an unmentioned extraction-model change.
 Apply the approved session tiers using [their targets](references/session-tiers.md#apply-and-verify).
 
 Read `references/targets.md` and update the targets in the approved scope. It carries the exact key
-names, prefix rules (`openrouter/` on some keys, not others), the `[1m]` context
-suffix on `clor`, and which files are loadout sources vs generated.
+names, prefix rules (`openrouter/` on some keys, not others, `opencode-go/` where
+Go carries the model), and which files are loadout sources vs generated.
 
-Preserve unrelated content in every file: pi's `openai/*` entries, the
-`clor` continuation backslashes, `CLOR_MODEL` / `CLOR_EFFORT` overrides.
+Preserve unrelated content in every file: pi's `openai/*` and
+`vercel-ai-gateway/*` entries, and the user-selected advisor overrides.
 
 For extraction, update `DEFAULT_MODEL` and `FALLBACK_MODEL` in
 `bin/extraction.py`, which both CLIs import, and the matching `MODELS` pair in
@@ -260,7 +260,7 @@ No loadout sync is needed for extraction constants. For coding changes:
 
 ```bash
 loadout sync --global     # required for opencode; needs an unsandboxed shell
-source ~/.airc            # reloads clor / ocs / occli
+source ~/.airc            # reloads ocs
 loadout check --global    # must be clean
 prat --config pratfall/config.toml config validate
 ```
@@ -275,13 +275,10 @@ sandbox does not cover. If it fails on a grant, report it — do not relocate fi
 Then confirm what landed:
 
 ```bash
-grep -n "MODEL=\|CLOR_MODEL:-" .airc.d/claude.zsh   # 4 model slots + the start alias
-grep -n "openrouter/" .airc.d/opencode.zsh pratfall/config.toml publish/overrides/second-opinion/SKILL.md
+grep -n "openrouter/\|opencode-go/" .airc.d/opencode.zsh pratfall/config.toml publish/overrides/second-opinion/SKILL.md
 python3 -c "import json;d=json.load(open('loadout/settings/pi.json'));print(d['defaultModel'],d['defaultThinkingLevel'],d['enabledModels'])"
 ```
 
-Confirm the start alias resolves to the default tier — that is the one edit with
-no model id in it, so a stale value survives every id-based check.
 Confirm the `advisor-*` profiles match the approved advisor models and reasoning
 levels, preserving the user-selected overrides in `references/targets.md`. The
 local `/second-opinion` skill names no model, but the public override in
@@ -308,22 +305,21 @@ User says: "refresh the model tiers"
 3. Run the four sanity checks. Costs rise across the ladder ✓, no pick is
    dominated ✓. But check 3 fires: Luna costs **more per input token** than mid
    ($0.20/M vs $0.15/M) and only wins `$/task` on terseness (136k tokens/task vs
-   700k). So **mid holds the default** — low keeps `occli` and the haiku rung.
+   700k). So **mid holds the default** — low keeps `occli`.
 4. Present the four with runners-up, the default-tier call, and the binding
    table. Wait.
-5. On approval: the six targets, `loadout sync --global`, `source ~/.airc`,
+5. On approval: the targets, `loadout sync --global`, `source ~/.airc`,
    `loadout check --global`.
 
-Result: pi, OpenCode and `clor` default to GLM-5.3-Flash; `clor` opens on
-`sonnet` so it lands on that default; subagents take it too; `occli` and the
-haiku rung keep Luna.
+Result: OpenCode defaults to GLM-5.3-Flash and pi's `/model` picker carries the
+ladder; `occli` keeps Luna.
 
 ### Example 2: Read-only question
 
-User says: "what is clor running right now?"
+User says: "what is ocs running right now?"
 
-Read `.airc.d/claude.zsh` and report `clor`'s rows from the purpose map: its
-startup model, the three switcher slots, the sub-agent model and the effort. Do not
+Read `.airc.d/opencode.zsh` and report the `ocs` row from the purpose map: its
+model, the account that bills it and the effort. Do not
 run the ranking or edit anything — this is a question, not an instruction to re-pick.
 
 User says: "which model is used for what?" — report the whole purpose map.

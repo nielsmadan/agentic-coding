@@ -2,7 +2,7 @@
 
 OpenRouter coding and extraction write targets. Session shortcuts for Claude,
 Codex and pix have a separate [target and selection workflow](session-tiers.md).
-All six OpenRouter coding targets must move together or the trio drifts apart.
+All OpenRouter coding targets must move together or the harnesses drift apart.
 
 Ranking uses OpenRouter ids (`vendor/model`), and `rank_models.py` prints the
 exact id — never hand-guess one. **OpenCode, the OpenCode prat profiles
@@ -12,8 +12,7 @@ Go subscription instead** whenever Go carries the model: write those as
 Token Pass (`vercel-ai-gateway/<id>`) and are user-selected, not tier bindings.
 Go ids are bare (`kimi-k3`, `mimo-v2.6-pro`); `opencode models` lists them once
 `OPENCODE_API_KEY` is set. A model Go lacks (GPT-6 Sol) stays on OpenRouter, and
-so does any Go model sold as "Contributor", which trains on prompts. `clor`
-stays on OpenRouter: Go's Anthropic endpoint serves only a few models. `deepseek/deepseek-v4-pro` is the **0423** build;
+so does any Go model sold as "Contributor", which trains on prompts. `deepseek/deepseek-v4-pro` is the **0423** build;
 `deepseek/deepseek-v4-pro-0813` is the newer one. Names collide; ids do not.
 
 ## Default tier bindings
@@ -28,18 +27,22 @@ so it has to be the cheapest option that can actually do the job.
 **"Cheapest" is not always the low tier.** `$/task` is a benchmark blend; a very
 cheap model can win low on terseness while costing *more per input token* than the
 tier above it. When low is also a real capability drop, mid is the correct default
-and low keeps only the terse one-shot slots (`occli`, the haiku rung). Whichever
-tier wins, everything above it must be reached deliberately: `clor`'s opus alias
-and `ocs`.
+and low keeps only the terse one-shot slot (`occli`). Whichever tier wins,
+everything above it must be reached deliberately: pi's `/model` picker and `ocs`.
 
-**This cycle (2026-11-11):** low = GPT-6 Luna (medium), mid = Muse Ember (max),
-high-main = GPT-6.1 Sol (max), high-fallback = Kimi K3.1 Pro (max, user-selected
-over Claude Fable 5.2 for cost) — and **mid holds the default**. Ember ties Luna
-on input price ($0.10/M) and is 17 index points stronger.
+**This cycle (2026-12-12):** low = Tencent Hy4 Flash (24.3, $0.056/task,
+$0.07/M in; `opencode-go/hy4-flash` for `occli`), mid = Muse Ember (max),
+high-main = GPT-6.2 Sol, high-fallback = MiniMax-M4 (max, 46.7, $1.737/task,
+$0.80/M in, `opencode-go/minimax-m4`) — and **mid holds the default**. Hy4 Flash
+beats GPT-6 Luna at high on both axes. AA dropped Muse Ember from its leaderboard
+once Muse Ember 1.1 shipped (free API, rounded: 36, $0.18/task); it stays because
+GPT-6.1 Terra medium, the nearest frontier point, costs 10× per input token, and
+Ember 1.1 (40.8, $0.077/task) is sold only as a free SKU on OpenRouter and Go.
+MiniMax-M4 beats Kimi K3.1 Pro (46.6, $3.681/task, $2.00/M in) on both axes.
 
 **User-selected advisors:** Pi uses Kimi K3.1 Pro through Token Pass
 (`vercel-ai-gateway/moonshotai/kimi-k3.1-pro`) at `max`; OpenCode uses Tencent Hy4
-(`openrouter/tencent/hy4`) at `high`, a lab no other advisor covers. Both override
+(`opencode-go/hy4`) at `high`, a lab no other advisor covers. Both override
 their tier bindings.
 
 **User-selected Pi default:** `pi.json` defaults to DeepSeek V4.1 Flash on Token
@@ -52,15 +55,10 @@ Flash), so the OpenRouter tiers stay in `enabledModels` as extras.
 | 1 | `loadout/settings/pi.json` | `enabledModels` `openrouter/*` entries | low, mid, high-main |
 | 2 | `loadout/settings/opencode.json` | `model` | **default** |
 | 2 | `loadout/settings/opencode.json` | `provider.openrouter.models` | all four |
-| 3 | `.airc.d/claude.zsh` | `clor` → `CLOR_MODEL` start alias | the alias holding the default |
-| 3 | `.airc.d/claude.zsh` | `clor` → `ANTHROPIC_DEFAULT_HAIKU_MODEL` | low |
-| 3 | `.airc.d/claude.zsh` | `clor` → `ANTHROPIC_DEFAULT_SONNET_MODEL` | mid |
-| 3 | `.airc.d/claude.zsh` | `clor` → `ANTHROPIC_DEFAULT_OPUS_MODEL` | high-main |
-| 3 | `.airc.d/claude.zsh` | `clor` → `CLAUDE_CODE_SUBAGENT_MODEL` | **default** |
-| 4 | `.airc.d/opencode.zsh` | `ocs` alias | high-fallback |
-| 5 | `pratfall/config.toml` | `cmdgen-opencode` → `model` | low |
-| 6 | `pratfall/config.toml` | `advisor-pi` → `model`, `effort` | Kimi K3.1 Pro on Token Pass, `max` (user override) |
-| 6 | `pratfall/config.toml` | `advisor-opencode` → `model`, `effort` | Tencent Hy4 on OpenRouter, `high` (user override) |
+| 3 | `.airc.d/opencode.zsh` | `ocs` alias | high-fallback |
+| 4 | `pratfall/config.toml` | `cmdgen-opencode` → `model` | low |
+| 5 | `pratfall/config.toml` | `advisor-pi` → `model`, `effort` | Kimi K3.1 Pro on Token Pass, `max` (user override) |
+| 5 | `pratfall/config.toml` | `advisor-opencode` → `model`, `effort` | Tencent Hy4 on OpenCode Go, `high` (user override) |
 
 Subagents take the **default**, not low: they run long-context exploration, which
 is exactly where a terse-but-pricier low tier loses on both capability and cost.
@@ -154,56 +152,24 @@ file is `~/.config/opencode/opencode.json`.
   the maps as `{}` unless you have tested the behaviour, and say so rather than
   claiming effort is configured.
 
-## 3. `.airc.d/claude.zsh` — the `clor` function
-
-Runs Claude Code against OpenRouter. **No Anthropic model is involved.**
-`ANTHROPIC_DEFAULT_*_MODEL` overrides what each slot *resolves to*, so
-`haiku`/`sonnet`/`opus` survive only as the labels on Claude Code's model
-switcher — `/model sonnet` in a `clor` session runs the mid-tier OpenRouter
-model. The three slots are remapped cheap→strong so the switcher becomes a
-low/mid/high control.
+## 3. `.airc.d/opencode.zsh` — the `ocs` alias
 
 ```zsh
-local start="${CLOR_MODEL:-<alias holding the default tier>}"
-…
-ANTHROPIC_DEFAULT_HAIKU_MODEL='<low id>[1m]'
-ANTHROPIC_DEFAULT_SONNET_MODEL='<mid id>[1m]'
-ANTHROPIC_DEFAULT_OPUS_MODEL='<high-main id>[1m]'
-CLAUDE_CODE_SUBAGENT_MODEL='<default tier id>[1m]'
-```
-
-- **`start` is a fifth edit, and it is easy to miss.** The three `ANTHROPIC_*`
-  slots only decide what each alias *resolves to*; `start` decides which alias a
-  `clor` session opens on. Point it at whichever alias carries the default tier —
-  `sonnet` when mid is the default, `haiku` when low is. Leaving it on `haiku`
-  while the default moved to mid silently opens every session on the weak tier.
-
-- **Keep the `[1m]` suffix.** It declares the 1M context window to Claude Code.
-  Only append it to a model whose `context` column in the ranking is ≥ 1000k;
-  for a smaller-context model drop the suffix rather than lying about the window.
-- Keep the backslash line continuations and the single quotes intact — the whole
-  block is one `sops exec-env` argument string.
-- `CLOR_MODEL` / `CLOR_EFFORT` still override the starting tier and effort at
-  call time; do not hardcode those.
-
-## 4. `.airc.d/opencode.zsh` — the `ocs` alias
-
-```zsh
-alias ocs='OPENCODE_CONFIG_CONTENT='\''{"model":"openrouter/<high-fallback id>"}'\'' opencode'
+alias ocs='OPENCODE_CONFIG_CONTENT='\''{"model":"opencode-go/<high-fallback go id>"}'\'' opencode'
 ```
 
 `ocs` exists to reach *past* the configured default, so it has to stay strictly
 above whichever tier holds it. It tracks high-fallback however the default moves,
 which is why it is pinned to a named tier rather than to "one above the default".
 
-## 5. `pratfall/config.toml` — the `cmdgen-opencode` profile
+## 4. `pratfall/config.toml` — the `cmdgen-opencode` profile
 
 One-shot shell-command generation, behind the `occli` alias in
 `.airc.d/llmcli.zsh`:
 
 ```toml
 [profiles.cmdgen-opencode]
-model = "openrouter/<low id>"
+model = "opencode-go/<low go id>"
 ```
 
 Cheap and latency-sensitive — this slot wants the low tier regardless of what
@@ -214,7 +180,7 @@ subscription, and `cmdgen-codex` pins a Codex-ladder model; neither is
 OpenRouter, which is all this ranking covers. `cmdgen-codex` additionally cannot
 take a `-mini`: Codex on a ChatGPT account rejects those with a 400.
 
-## 6. `pratfall/config.toml` — the `advisor-pi` and `advisor-opencode` profiles
+## 5. `pratfall/config.toml` — the `advisor-pi` and `advisor-opencode` profiles
 
 The `/second-opinion` advisors. Default bindings follow high-main for Pi and
 high-fallback for OpenCode. Preserve the user-selected advisor overrides above
@@ -237,7 +203,7 @@ and reasoning flags. Update it in the same pass, or the published skill drifts.
 
 ## After writing
 
-1. `loadout sync --global` — required for targets 1, 2 and 6. Needs an
+1. `loadout sync --global` — required for targets 1, 2 and 5. Needs an
    unsandboxed shell (`claude-raw`), since it writes outside `~/wrksp`.
-2. `source ~/.airc` — reloads targets 3–5 in the current shell. Idempotent.
+2. `source ~/.airc` — reloads `ocs` (target 3) in the current shell. Idempotent.
 3. `loadout check --global` — must be clean.
