@@ -116,6 +116,13 @@ anything; one inside an Xcode script phase does not (see Known limits).
 - **A profile change does not reach a running session.** Seatbelt applies the policy at process
   start. If a grant was added after this session began, it is invisible until restart — say so
   rather than asking for it again.
+- **A granted path created after launch stays denied until restart.** nono drops a grant whose
+  path does not exist when the session starts, so a tool that creates its config or state
+  directory mid-session (callboard's `~/.config/callboard` did) is denied there even though
+  the profile grants it. `nono why --self` then reports it denied and suggests a grant the
+  profile already has; `nono why -p <profile>` says ALLOWED. Check the directory's creation time
+  (`stat -f %SB <dir>`) against the session's start; if it is newer, ask for a restart, not a
+  grant. Tell `nono` so the directory joins `seed_granted_state_dirs` in `~/ac/sync.sh`.
 
 ## `uvx`: redirect its directories, do not grant them
 

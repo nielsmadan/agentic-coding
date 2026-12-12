@@ -167,7 +167,11 @@ seed_private_profile() {
 # nono/agent-common.json that nothing else creates first.
 seed_granted_state_dirs() {
   local dir
-  for dir in "$HOME/.local/state/mouthfeel" \
+  for dir in "$HOME/.config/callboard" \
+             "$HOME/.local/share/callboard" \
+             "$HOME/.config/bellhop" \
+             "$HOME/.local/state/bellhop" \
+             "$HOME/.local/state/mouthfeel" \
              "$HOME/Library/pnpm/global" \
              "$HOME/Library/pnpm/package-manager-store" \
              "$HOME/.gradle/notifications" \
