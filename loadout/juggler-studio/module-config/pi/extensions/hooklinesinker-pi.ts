@@ -1,7 +1,7 @@
 // hooklinesinker-generated protocol=1
 import { spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 
 const HOOKLINESINKER_BIN: string = "/opt/bin/hooklinesinker";

@@ -12,6 +12,10 @@ STUDIO_BIN = "/opt/bin/hooklinesinker"
 REWRITES = [
     ('join(homedir(), ".local/share/hooklinesinker/bin/hooklinesinker")', f'"{STUDIO_BIN}"'),
     ("~/.local/share/hooklinesinker/bin/hooklinesinker", STUDIO_BIN),
+    # The imports hooklinesinker's own `hooks install` drops for an absolute path, so an upgrade's
+    # reinstall writes the same file and loadout does not see it as hand-edited.
+    ('import { homedir } from "node:os";\nimport { join } from "node:path";\n', ""),
+    ('import { homedir, tmpdir } from "node:os";', 'import { tmpdir } from "node:os";'),
 ]
 
 
