@@ -43,6 +43,8 @@ WATCHED = (
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
     "PI_CODING_AGENT_DIR",
+    "SLIMEMOLD_LAUNCH_ID",
+    "SLIMEMOLD_LAUNCH_AGENT",
 )
 INIT = (
     "import os,runpy,sys; from pathlib import Path; "
@@ -520,6 +522,33 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
                               caller={"SOPS_SECRETS": str(self.home / "fleet/secrets.yaml")})
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(json.loads(p.stdout)["argv"][:2], ["-e", str(self.pi_adapter)])
+
+    def agent_prompt(self, name):
+        prompt = self.home / f"{name}.md"
+        prompt.write_text("prompt\n")
+        return str(prompt)
+
+    def test_a_claude_launch_carries_the_agent_and_a_fresh_launch_id(self):
+        args = ("--session-id", SESSION, "--mcp-config", str(self.relay))
+        first = self.launch("claude", "m", "high", self.agent_prompt("enki"), *args)
+        second = self.launch("claude", "m", "high", self.agent_prompt("enki"), *args)
+        self.assertEqual(first["env"]["SLIMEMOLD_LAUNCH_AGENT"], "enki")
+        self.assertRegex(first["env"]["SLIMEMOLD_LAUNCH_ID"], r"^[0-9a-f]{32}$")
+        self.assertNotEqual(first["env"]["SLIMEMOLD_LAUNCH_ID"], second["env"]["SLIMEMOLD_LAUNCH_ID"])
+
+    def test_codex_server_and_client_share_the_launch_id_of_their_socket(self):
+        socket = "unix:///tmp/bellhop-test/codex-brigid-2f7ca337.sock"
+        prompt = self.agent_prompt("brigid")
+        server = self.launch("codex", "gpt-model", "high", prompt, "app-server", "--listen", socket)
+        client = self.launch("codex", "gpt-model", "high", prompt, "--remote", socket, MESSAGE)
+        for result in (server, client):
+            self.assertEqual(result["env"]["SLIMEMOLD_LAUNCH_ID"], "2f7ca337")
+            self.assertEqual(result["env"]["SLIMEMOLD_LAUNCH_AGENT"], "brigid")
+
+    def test_no_identity_when_the_codex_socket_names_another_agent(self):
+        socket = "unix:///tmp/bellhop-test/codex-enki-2f7ca337.sock"
+        result = self.launch("codex", "gpt-model", "high", self.agent_prompt("brigid"), "--remote", socket, MESSAGE)
+        self.assertNotIn("SLIMEMOLD_LAUNCH_ID", result["env"])
 
     def test_a_public_entry_cannot_select_the_injected_stage(self):
         p = self.run_launcher(

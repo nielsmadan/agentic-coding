@@ -2,9 +2,11 @@
 import json
 import os
 import pwd
+import re
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 AC = Path(__file__).resolve().parents[1]
@@ -248,6 +250,27 @@ def outer(harness, args, parent, home):
     return argv, injection_env(parent, home, store, AC / "bin")
 
 
+AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+CODEX_SOCKET = re.compile(r"/codex-([a-z0-9_-]+)-([0-9a-f]{6,64})\.sock$")
+
+
+# Slime Mold's hosts record each launch under this identity; without it they record nothing.
+# Codex's server and client are two launches of one session, sharing bellhop's socket token.
+def launch_identity(harness, args, prompt_file, new_id):
+    agent = prompt_file.stem
+    if not AGENT_NAME.fullmatch(agent):
+        return {}
+    launch_id = new_id
+    if harness == "codex":
+        tokens = {
+            m.group(2) for a in args if (m := CODEX_SOCKET.search(a)) and m.group(1) == agent
+        }
+        if len(tokens) != 1:
+            return {}
+        launch_id = tokens.pop()
+    return {"SLIMEMOLD_LAUNCH_ID": launch_id, "SLIMEMOLD_LAUNCH_AGENT": agent}
+
+
 def inner(harness, args, env, home):
     if Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
         raise ValueError("secrets were not injected from the configured fleet store")
@@ -265,9 +288,11 @@ def inner(harness, args, env, home):
     )
     prompt = invocation.prompt_file.read_text(encoding="utf-8")
     program = adapter(harness, slimemold_env)
-    return harness_argv(program, invocation, prompt), child_env(
-        harness, invocation.role, env, AC
-    )
+    identity = launch_identity(harness, args[3:], invocation.prompt_file, uuid.uuid4().hex)
+    return harness_argv(program, invocation, prompt), {
+        **child_env(harness, invocation.role, env, AC),
+        **identity,
+    }
 
 
 def main(argv, env, home):
