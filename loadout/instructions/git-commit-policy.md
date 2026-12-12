@@ -23,3 +23,5 @@ Do **not** use parentheses/scopes: write `feat: add login button`, not `feat(ui)
 Keep the subject short — a single clause, no trailing "instead of X, Y, or Z" enumerations.
 
 **Body**: default to **no body at all**. The subject alone is the whole commit message unless the user explicitly asks for more. When they do, the body identifies *what* was done, not *why* or *how* — no essays, no implications, no test counts, no rationale, max 4 sentences.
+
+**Changelogs**: in a repo whose `scripts/release.json` sets `changelog`, never edit `CHANGELOG.md`. curtains writes each release's section from the commit subjects, and refuses to release while the file starts with a hand-written `## Unreleased` section. The subject is the changelog entry, so write it the way a user of the project should read it.
