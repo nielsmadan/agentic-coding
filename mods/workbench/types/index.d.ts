@@ -17,6 +17,7 @@ declare module 'claude-code' {
       drift: DevDrift
       topic: DevTopic | null
       callboard: string
+      peers: Readonly<Record<string, string | null>>
     }
   }
 }

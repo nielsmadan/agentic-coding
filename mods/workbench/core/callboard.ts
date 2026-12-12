@@ -18,11 +18,30 @@ WHERE p.route = '${route}'
 ORDER BY p.created_at DESC, m.joined_at DESC;`
     : undefined
 
-export const membershipCommand = (route: string): readonly string[] | undefined => {
-  const query = membershipQuery(route)
-  if (query === undefined) return undefined
+const storeQuery = (query: string): readonly string[] => {
   const script = `exec sqlite3 -json -cmd '.timeout 2000' -cmd 'PRAGMA query_only = ON' "${STORE}" "$1"`
   return ['sh', '-c', script, 'sh', query]
+}
+
+export const membershipCommand = (route: string): readonly string[] | undefined => {
+  const query = membershipQuery(route)
+  return query === undefined ? undefined : storeQuery(query)
+}
+
+const MESSAGE_ID = /^cb_[0-9a-f]{1,64}$/u
+
+export const messageCommand = (id: string): readonly string[] | undefined =>
+  MESSAGE_ID.test(id) ? storeQuery(`SELECT body, flagged FROM messages WHERE id = '${id}';`) : undefined
+
+export type StoredMessage = { body: string; isFlagged: boolean }
+
+export const parseMessage = (stdout: string): StoredMessage | undefined => {
+  if (stdout.trim() === '') return undefined
+  const rows: unknown = JSON.parse(stdout)
+  const row: unknown = Array.isArray(rows) ? rows[0] : undefined
+  if (typeof row !== 'object' || row === null) return undefined
+  const { body, flagged } = row as { body?: unknown; flagged?: unknown }
+  return typeof body === 'string' ? { body, isFlagged: flagged !== 0 } : undefined
 }
 
 export const parseMembership = (stdout: string): Membership | null => {
