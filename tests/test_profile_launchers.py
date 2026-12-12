@@ -50,9 +50,10 @@ sops-exec() {{ printf '%s\\n' "$@"; }}
 
     def test_codex_launchers_run_under_bellhop_when_installed(self):
         self.isolate_path("bellhop")
+        command = ["bellhop", "codex", "--dangerously-bypass-hook-trust"]
         expected = {
-            "codex": ["bellhop", "codex", "resume", "two words"],
-            "codex-raw": ["bellhop", "codex", "-s", "danger-full-access", "resume", "two words"],
+            "codex": [*command, "resume", "two words"],
+            "codex-raw": [*command, "-s", "danger-full-access", "resume", "two words"],
         }
         for launcher, argv in expected.items():
             with self.subTest(launcher=launcher):
@@ -62,9 +63,10 @@ sops-exec() {{ printf '%s\\n' "$@"; }}
 
     def test_codex_launchers_keep_their_own_server_without_bellhop(self):
         self.isolate_path()
+        command = ["codex", "--no-daemon", "--dangerously-bypass-hook-trust"]
         expected = {
-            "codex": ["codex", "--no-daemon", "resume", "two words"],
-            "codex-raw": ["codex", "--no-daemon", "-s", "danger-full-access", "resume", "two words"],
+            "codex": [*command, "resume", "two words"],
+            "codex-raw": [*command, "-s", "danger-full-access", "resume", "two words"],
         }
         for launcher, argv in expected.items():
             with self.subTest(launcher=launcher):
@@ -74,7 +76,10 @@ sops-exec() {{ printf '%s\\n' "$@"; }}
 
     def test_launchers_keep_arguments_without_nono(self):
         self.isolate_path()
-        standalone = {"codex": ["--no-daemon"], "opencode": ["--standalone"]}
+        standalone = {
+            "codex": ["--no-daemon", "--dangerously-bypass-hook-trust"],
+            "opencode": ["--standalone"],
+        }
         for agent in ("claude", "codex", "opencode", "pi"):
             with self.subTest(agent=agent):
                 result = self.run_shell(f'''
