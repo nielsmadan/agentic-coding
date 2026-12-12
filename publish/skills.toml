@@ -39,9 +39,9 @@ local = ["time-reconstruct"]
     "review-typescript", "codebase-review-typescript",
 ]
 "Planning & research" = [
-    "approaches", "blind-spots", "chipshot", "code-guide", "evaluate-tech", "ideation", "longshot",
+    "approaches", "blind-spots", "chipshot", "code-guide", "design-review", "evaluate-tech", "ideation", "longshot",
     "release-review", "research-general", "research-tech",
-    "review-design", "review-plan", "review-product",
+    "review-plan", "review-product",
 ]
 "Testing & debugging" = [
     "debug-log", "hard-fix", "perf-test", "pre-existing",
@@ -56,7 +56,7 @@ local = ["time-reconstruct"]
     "improve-agent-instructions", "library-docs", "read-docs",
 ]
 "Web & mobile" = [
-    "flutter-upgrade", "optimize-seo", "rn-upgrade",
+    "design-workbench", "flutter-upgrade", "optimize-seo", "rn-upgrade",
 ]
 "Environment & tools" = [
     "guide", "pdf", "skill-creator", "temp",
