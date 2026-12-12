@@ -208,13 +208,19 @@ def pinned_slimemold_env(value):
     return path
 
 
+def fleet_caller(parent):
+    return parent.get("GIT_CONFIG_GLOBAL") == str(AC / "fleet/gitconfig")
+
+
 def outer(harness, args, parent, home):
     if args[:1] == [INJECTED]:
         raise ValueError(USAGE)
     # Every managed fleet start is checked here, before injection, with no override.
     # The inner stage uses the version checked here, even if a deploy moves `current`.
     slimemold_env = checked_slimemold_env(home)
-    store = configured_store(home, parent.get("SOPS_SECRETS"))
+    # A fleet session waking another passes on the fleet store itself, which is no misconfiguration.
+    inherited = None if fleet_caller(parent) else parent.get("SOPS_SECRETS")
+    store = configured_store(home, inherited)
     argv = [
         "/bin/zsh",
         "-f",
