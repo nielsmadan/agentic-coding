@@ -29,6 +29,10 @@ python3 .claude/skills/agent-models/scripts/rank_models.py --ladder anthropic
 python3 .claude/skills/agent-models/scripts/rank_models.py --ladder openai
 ```
 
+For the current picks' own numbers, and a new release beside them, run
+`rank_models.py --compare "<model>"` (see SKILL.md): a pick whose release AA has
+since deprecated is missing from the `--ladder` tables.
+
 `--json` includes the scores, costs, frontier and marginal cost per index point.
 `--no-cache` refreshes the source pages. These modes do not query OpenRouter or
 apply the OpenRouter token-price cap or alternative-lab preference.

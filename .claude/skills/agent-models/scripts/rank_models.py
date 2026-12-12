@@ -12,6 +12,8 @@ import urllib.request
 
 AA_URL = "https://artificialanalysis.ai/leaderboards/models"
 AA_DETAIL_URL = "https://artificialanalysis.ai/models"
+AA_API_URL = "https://artificialanalysis.ai/api/v2/language/models/free"
+AA_API_KEY_ENV = "ARTIFICIAL_ANALYSIS_KEY"
 OR_URL = "https://openrouter.ai/api/v1/models"
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -27,6 +29,11 @@ BIG_LABS = {"openai", "anthropic", "google"}
 
 CACHE_TTL = 6 * 3600
 
+REPO_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(os.path.realpath(__file__)), *[os.pardir] * 4)
+)
+TIERS_FILE = os.path.join(REPO_ROOT, ".airc.d", "07-model-tiers.zsh")
+
 # USD per 1M tokens; real sessions bill by token, so this caps the coding ladder.
 MAX_PRICE_IN = 2.0
 MAX_PRICE_OUT = 10.0
@@ -38,7 +45,7 @@ def cache_dir():
     return d
 
 
-def fetch(url, name, no_cache=False, ttl=CACHE_TTL):
+def fetch(url, name, no_cache=False, ttl=CACHE_TTL, headers=None):
     path = os.path.join(cache_dir(), name)
     if (
         not no_cache
@@ -47,7 +54,7 @@ def fetch(url, name, no_cache=False, ttl=CACHE_TTL):
     ):
         with open(path, encoding="utf-8", errors="replace") as fh:
             return fh.read()
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
     with urllib.request.urlopen(req, timeout=90) as resp:
         body = resp.read().decode("utf-8", errors="replace")
     with open(path, "w", encoding="utf-8") as fh:
@@ -138,6 +145,23 @@ def aa_models(no_cache=False):
             "Artificial Analysis records missing; inspect the cached RSC payloads"
         )
     return [{**rec, **detail.get(identity, {})} for identity, rec in board.items()]
+
+
+def aa_api_models(key, no_cache=False):
+    out, page = [], 1
+    while True:
+        body = json.loads(
+            fetch(
+                f"{AA_API_URL}?page={page}",
+                f"aa-api-{page}.json",
+                no_cache,
+                headers={"x-api-key": key},
+            )
+        )
+        out += body["data"]
+        if not body["pagination"]["has_more"]:
+            return out
+        page += 1
 
 
 def norm(s):
@@ -247,6 +271,42 @@ def flatten(rec, idx=None):
     }
 
 
+def flatten_api(rec):
+    """A free-API record in flatten()'s shape; its scores are rounded."""
+    effort = effort_of(rec)
+    slug = rec.get("slug") or ""
+    cost = rec.get("artificial_analysis_intelligence_index_cost") or {}
+    pricing = rec.get("pricing") or {}
+    creator = rec.get("model_creator") or {}
+    return {
+        "name": rec.get("name"),
+        "release": None,
+        "release_slug": slug.removesuffix(f"-{effort}") if effort else slug,
+        "creator": norm(creator.get("name")),
+        "creator_name": creator.get("name"),
+        "effort": effort,
+        "intelligence": (rec.get("evaluations") or {}).get(
+            "artificial_analysis_intelligence_index"
+        ),
+        "cost_per_task": (cost.get("cost_per_task") or {}).get("total_cost"),
+        "price_in": pricing.get("price_1m_input_tokens"),
+        "price_out": pricing.get("price_1m_output_tokens"),
+        "context": None,
+        "open_weights": None,
+        "deprecated": False,
+        "off_leaderboard": True,
+        "aa_url": "https://artificialanalysis.ai/models/" + slug,
+        "openrouter_id": None,
+    }
+
+
+def with_off_leaderboard(board, api):
+    seen = {r.get("id") for r in board}
+    return [flatten(r) for r in board] + [
+        flatten_api(r) for r in api if r.get("id") not in seen
+    ]
+
+
 def eligible(m, max_in=MAX_PRICE_IN, max_out=MAX_PRICE_OUT, ladder="openrouter"):
     """Reasons this model cannot be picked, or [] if it can."""
     why = []
@@ -310,6 +370,112 @@ def fmt_table(models, front_ids, ladder="openrouter"):
     return "\n".join(lines)
 
 
+TIER_LAB_RE = re.compile(r"^\s*(anthropic|openai)\)\s*$")
+TIER_ROW_RE = re.compile(r"^\s*(low|mid|high|xhigh|max)\s+([\w.\-]+):(\w+)\s*$")
+
+
+def parse_tiers(text):
+    tiers, lab = [], None
+    for line in text.splitlines():
+        if hit := TIER_LAB_RE.match(line):
+            lab = hit.group(1)
+        elif lab and (hit := TIER_ROW_RE.match(line)):
+            tier, model, effort = hit.groups()
+            tiers.append({"lab": lab, "tier": tier, "model": model, "effort": effort})
+    return tiers
+
+
+def is_tier_pick(m, t):
+    return norm(m["release_slug"]) == norm(t["model"]) and m["effort"] == t["effort"]
+
+
+def matches_pattern(m, pattern):
+    wanted = set(tokens(pattern))
+    return bool(wanted) and (
+        wanted <= set(tokens(m["name"])) or wanted <= set(tokens(m["release_slug"]))
+    )
+
+
+def dominated_by(m, rows):
+    if m["intelligence"] is None or m["cost_per_task"] is None:
+        return None
+    better = [
+        o
+        for o in rows
+        if o is not m
+        and o["intelligence"] is not None
+        and o["cost_per_task"] is not None
+        and o["intelligence"] >= m["intelligence"]
+        and o["cost_per_task"] <= m["cost_per_task"]
+        and (
+            o["intelligence"] > m["intelligence"]
+            or o["cost_per_task"] < m["cost_per_task"]
+        )
+    ]
+    return min(better, key=lambda o: o["cost_per_task"])["name"] if better else None
+
+
+def compare(models, tiers, patterns):
+    """In-use tier picks plus every record matching a pattern, strongest first."""
+    rows = [
+        {
+            **m,
+            "tiers": [f"{t['lab']}:{t['tier']}" for t in tiers if is_tier_pick(m, t)],
+            "matched": any(matches_pattern(m, p) for p in patterns),
+        }
+        for m in models
+    ]
+    shown = [r for r in rows if r["tiers"] or r["matched"]]
+    shown.sort(key=lambda r: -(r["intelligence"] or 0))
+    missing = [t for t in tiers if not any(is_tier_pick(m, t) for m in models)]
+    return [{**r, "dominated_by": dominated_by(r, shown)} for r in shown], missing
+
+
+def fmt_compare(rows):
+    hdr = (
+        f"{'model':44} {'intel':>6} {'$/task':>8} {'in$':>6} {'out$':>6}  "
+        f"{'in use as':16} note"
+    )
+    lines = [hdr, "-" * len(hdr)]
+    for r in rows:
+        notes = [f"dominated by {r['dominated_by']}"] if r["dominated_by"] else []
+        if r["deprecated"]:
+            notes.append("deprecated")
+        if r.get("off_leaderboard"):
+            notes.append("off the leaderboard; free API, rounded")
+        lines.append(
+            f"{str(r['name'])[:44]:44} {num(r['intelligence'], 6, 1)} "
+            f"{num(r['cost_per_task'], 8, 3)} {num(r['price_in'], 6, 2)} "
+            f"{num(r['price_out'], 6, 2)}  {', '.join(r['tiers']) or '-':16} "
+            f"{'; '.join(notes)}"
+        )
+    return "\n".join(lines)
+
+
+def run_compare(args):
+    with open(args.tiers_file, encoding="utf-8") as fh:
+        tiers = parse_tiers(fh.read())
+    key = os.environ.get(AA_API_KEY_ENV)
+    board = aa_models(args.no_cache)
+    api = aa_api_models(key, args.no_cache) if key else []
+    rows, missing = compare(with_off_leaderboard(board, api), tiers, args.compare)
+    if args.json:
+        json.dump({"rows": rows, "missing_tiers": missing}, sys.stdout, indent=1)
+        print()
+        return
+    print(fmt_compare(rows))
+    for t in missing:
+        print(f"\nnot on AA: {t['lab']}:{t['tier']} = {t['model']} at {t['effort']}")
+    if missing and not key:
+        print(
+            f"Set {AA_API_KEY_ENV} to fill picks the leaderboard dropped "
+            "from the free API."
+        )
+    for p in args.compare:
+        if not any(matches_pattern(r, p) for r in rows):
+            print(f"\nno AA record matches {p!r}")
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -337,7 +503,23 @@ def main():
         default=MAX_PRICE_OUT,
         help="USD per 1M output tokens (default %(default)s)",
     )
+    ap.add_argument(
+        "--compare",
+        nargs="*",
+        metavar="MODEL",
+        help="show only the session-tier picks, plus every effort of each named model "
+        "(words in any order: 'astra 6.3')",
+    )
+    ap.add_argument(
+        "--tiers-file",
+        default=TIERS_FILE,
+        help="session tier presets to read for --compare (default %(default)s)",
+    )
     args = ap.parse_args()
+
+    if args.compare is not None:
+        run_compare(args)
+        return
 
     idx = or_index(args.no_cache) if args.ladder == "openrouter" else None
     raw = [flatten(r, idx) for r in aa_models(args.no_cache)]

@@ -146,7 +146,9 @@ appear in unrelated projects. Verified against codex-cli 0.147.0.
   Artificial Analysis pages are JS-rendered — fetchers return prose with no
   numbers. `scripts/rank_models.py` parses the per-model datasets out of the RSC
   payload (`self.__next_f`) that `/leaderboards/models` and `/models` server-render,
-  joins them on model/effort record `id`, then resolves exact
+  joins them on model/effort record `id` (`--compare` also fills records the
+  leaderboard dropped from the free Data API, keyed by `ARTIFICIAL_ANALYSIS_KEY`),
+  then resolves exact
   OpenRouter ids from `openrouter.ai/api/v1/models`. Model *names* collide across
   builds (`deepseek/deepseek-v4-pro` is the 0423 build, not the 0813 one), so ids
   always come from that API, never from a name.

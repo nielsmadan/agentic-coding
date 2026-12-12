@@ -1,6 +1,6 @@
 ---
 name: agent-models
-description: Refresh model tiers for claude, codex and pix session shortcuts, the OpenRouter coding models for Pi, OpenCode and clor, or the extraction models for distill and jina-fetch. Uses Artificial Analysis intelligence versus cost per task for coding and measured benchmarks for extraction. Use for "pick models", "update the models", "refresh model tiers", "update session presets", "refresh extraction models", or questions about current model bindings.
+description: Refresh model tiers for claude, codex and pix session shortcuts, the OpenRouter coding models for Pi, OpenCode and clor, or the extraction models for distill and jina-fetch. Uses Artificial Analysis intelligence versus cost per task for coding and measured benchmarks for extraction. Use for "pick models", "update the models", "refresh model tiers", "update session presets", "refresh extraction models", "where would <new model> fit", "compare <model>'s effort levels to what I use", or questions about current model bindings.
 ---
 
 # Agent Models
@@ -64,6 +64,30 @@ Do **not** read the chart through a fetcher instead. The page is JS-rendered:
 `WebFetch` and `jina-fetch` both return prose with no numbers in it.
 
 Read the `Frontier` and `Cost cliffs` sections — that is where the tiers are.
+
+### Comparing a new release against what runs now
+
+For "where would X fit" questions, and for the `current` side of every
+session-tier proposal, use the curated view instead of the full board:
+
+```bash
+python3 .claude/skills/agent-models/scripts/rank_models.py --compare "astra 6.3"
+```
+
+It shows only the ten session-tier picks read from `.airc.d/07-model-tiers.zsh`,
+labelled `openai:xhigh` and so on, plus every effort of each named model (words in
+any order, matched against AA's name or release slug), strongest first. Each row
+names the cheapest shown row that beats it on both index and cost. With no names
+it shows the tier picks alone. This is a read-only answer: it authorizes no change.
+
+AA deprecates a release as soon as its successor ships, and the leaderboard page
+then drops its scores, so the pick a new release would replace goes missing from
+the scrape. `--compare` fills those rows from the free Data API when
+`ARTIFICIAL_ANALYSIS_KEY` is set, joined on record `id` and marked
+`off the leaderboard; free API, rounded`: the free API rounds the index to
+integers and cost to cents. Everything else stays on the scraped records, which
+carry full precision and tokens per task. The free tier allows 100 requests a
+day; one pull costs 4 and is cached with the pages.
 
 ### Step 2: Choose four models
 

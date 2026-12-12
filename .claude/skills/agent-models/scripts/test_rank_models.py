@@ -127,5 +127,106 @@ class RankModelsTest(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
 
 
+TIERS = """
+    anthropic)
+      presets=(
+        low claude-example-1-5:xhigh
+      )
+      ;;
+    openai)
+      presets=(
+        mid example-model:high
+        max gone-model-6.2:xhigh
+      )
+      ;;
+"""
+
+
+def api_record(identity, name, slug, score, cost):
+    return {
+        "id": identity,
+        "name": name,
+        "slug": slug,
+        "model_creator": {"name": "OpenAI"},
+        "evaluations": {"artificial_analysis_intelligence_index": score},
+        "artificial_analysis_intelligence_index_cost": {
+            "cost_per_task": {"total_cost": cost}
+        },
+        "pricing": {"price_1m_input_tokens": 8, "price_1m_output_tokens": 40},
+    }
+
+
+class CompareTest(unittest.TestCase):
+    def test_parse_tiers_reads_both_labs(self):
+        self.assertEqual(
+            [
+                (t["lab"], t["tier"], t["model"], t["effort"])
+                for t in rm.parse_tiers(TIERS)
+            ],
+            [
+                ("anthropic", "low", "claude-example-1-5", "xhigh"),
+                ("openai", "mid", "example-model", "high"),
+                ("openai", "max", "gone-model-6.2", "xhigh"),
+            ],
+        )
+
+    def test_shows_tier_picks_and_named_models_only(self):
+        models = [
+            rm.flatten(candidate("h", "High", 40, 1.0)),
+            rm.flatten(candidate("m", "Max", 50, 3.0)),
+            {
+                **rm.flatten(candidate("n", "Max", 55, 0.5)),
+                "name": "New Model 6.3 (Max)",
+                "release_slug": "new-model-6-3",
+            },
+        ]
+        rows, missing = rm.compare(models, rm.parse_tiers(TIERS), ["model 6.3"])
+        self.assertEqual(
+            [(r["name"], r["tiers"], r["dominated_by"]) for r in rows],
+            [
+                ("New Model 6.3 (Max)", [], None),
+                ("Example Model (High)", ["openai:mid"], "New Model 6.3 (Max)"),
+            ],
+        )
+        self.assertEqual(
+            [m["model"] for m in missing], ["claude-example-1-5", "gone-model-6.2"]
+        )
+
+    def test_dropped_leaderboard_records_come_from_the_api(self):
+        board = [candidate("kept", "High", 40, 1.0)]
+        api = [
+            api_record("kept", "Example Model (High)", "example-model-high", 40, 1),
+            api_record(
+                "gone", "Gone Model 6.2 (Xhigh)", "gone-model-6-2-xhigh", 62, 2.52
+            ),
+        ]
+        models = rm.with_off_leaderboard(board, api)
+        self.assertEqual(
+            [(m["name"], m.get("off_leaderboard", False)) for m in models],
+            [("Example Model (High)", False), ("Gone Model 6.2 (Xhigh)", True)],
+        )
+        rows, _ = rm.compare(models, rm.parse_tiers(TIERS), [])
+        self.assertEqual(
+            {r["name"]: r["tiers"] for r in rows}["Gone Model 6.2 (Xhigh)"],
+            ["openai:max"],
+        )
+
+    def test_compare_reads_the_api_only_with_a_key(self):
+        for key, calls in ((None, 0), ("k", 1)):
+            with (
+                self.subTest(key=key),
+                patch.dict(
+                    "os.environ", {rm.AA_API_KEY_ENV: key} if key else {}, clear=True
+                ),
+                patch.object(rm, "aa_models", return_value=[]),
+                patch.object(rm, "aa_api_models", return_value=[]) as api,
+                patch("builtins.open", unittest.mock.mock_open(read_data=TIERS)),
+                patch("sys.argv", ["rank_models.py", "--compare", "x", "--json"]),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                rm.main()
+            self.assertEqual(api.call_count, calls)
+
+
 if __name__ == "__main__":
     unittest.main()
