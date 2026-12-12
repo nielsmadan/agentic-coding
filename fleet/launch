@@ -16,6 +16,7 @@ from launcher_config import (
     fleet_path,
     injection_env,
     slimemold_env_from_config,
+    store_path_from_config,
 )
 
 INJECTED = "--fleet-injected"
@@ -208,8 +209,19 @@ def pinned_slimemold_env(value):
     return path
 
 
-def fleet_caller(parent):
-    return parent.get("GIT_CONFIG_GLOBAL") == str(AC / "fleet/gitconfig")
+# A fleet session waking another passes on the fleet store itself, and bellhop forwards
+# SOPS_SECRETS but nothing else that would tell the two apart.
+def inherited_store(parent, home):
+    inherited = parent.get("SOPS_SECRETS")
+    if not inherited:
+        return None
+    try:
+        same = os.path.samestat(
+            Path(inherited).expanduser().stat(), store_path_from_config(home).stat()
+        )
+    except FileNotFoundError:
+        return inherited
+    return None if same else inherited
 
 
 def outer(harness, args, parent, home):
@@ -218,9 +230,7 @@ def outer(harness, args, parent, home):
     # Every managed fleet start is checked here, before injection, with no override.
     # The inner stage uses the version checked here, even if a deploy moves `current`.
     slimemold_env = checked_slimemold_env(home)
-    # A fleet session waking another passes on the fleet store itself, which is no misconfiguration.
-    inherited = None if fleet_caller(parent) else parent.get("SOPS_SECRETS")
-    store = configured_store(home, inherited)
+    store = configured_store(home, inherited_store(parent, home))
     argv = [
         "/bin/zsh",
         "-f",

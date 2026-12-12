@@ -514,19 +514,12 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertIn("fleet start held (unavailable): cannot resolve slimemold_env", p.stderr)
         self.assertEqual(self.holds()[-1]["decision"], "unavailable")
 
-    def test_a_fleet_session_can_wake_another_with_its_own_store(self):
-        fleet = {"SOPS_SECRETS": str(self.home / "fleet/secrets.yaml"),
-                 "GIT_CONFIG_GLOBAL": str(ROOT / "fleet/gitconfig")}
-        p = self.run_launcher("pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION,
-                              caller=fleet)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(json.loads(p.stdout)["argv"][:2], ["-e", str(self.pi_adapter)])
-
-    def test_any_other_caller_with_the_fleet_store_is_refused(self):
+    def test_a_fleet_session_can_wake_another_through_bellhop(self):
+        # bellhop forwards SOPS_SECRETS from the waking session and drops GIT_CONFIG_GLOBAL.
         p = self.run_launcher("pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION,
                               caller={"SOPS_SECRETS": str(self.home / "fleet/secrets.yaml")})
-        self.assertEqual(p.returncode, 1)
-        self.assertIn("sops_file must be distinct from the Studio and inherited stores", p.stderr)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout)["argv"][:2], ["-e", str(self.pi_adapter)])
 
     def test_a_public_entry_cannot_select_the_injected_stage(self):
         p = self.run_launcher(
