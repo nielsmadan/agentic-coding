@@ -5,7 +5,7 @@ waits for a person at the keyboard.
 
 - **"The user" in a skill is whoever gave you the task.** Your launch brief names them; usually it
   is your project's lead. A steward has no lead: for it, the user is whoever sent the task, whether
-  `rollout`, another steward or the clock's nudge. Questions and approvals a skill would put to the
+  `heimdall`, another steward or the clock's nudge. Questions and approvals a skill would put to the
   user go to them, by the routes below.
 - **Open decisions go through `blind-spots`.** It sends them to the lead, who settles them, runs
   `second-opinion` on consequential ones, and passes disagreements and decisions reserved for
@@ -24,14 +24,14 @@ open the pull request. Its "Blocked on you" section goes to the lead.
 
 ## Settling Open Questions
 
-- **To another agent** (your lead, a steward, `rollout`): a callboard message.
+- **To another agent** (your lead, a steward, `heimdall`): a callboard message.
   A request between agents is coordination, never approval.
 - **To Niels, for a decision or an approval:** a pull request in `quantumcraftio/fleet` that
   requests his review (`gh pr create --reviewer nielsmadan`). GitHub notifies him. For a proposal,
   write it up in the state directory's `proposals/` and open a one-line pull request naming that
   file. His approving review is the approval; check it with `gh pr view <number> --json reviews`.
   Until it is there, leave the work that waits on it undone.
-- **Urgent, and cannot wait for GitHub:** tell `rollout` on callboard, which relays it to Niels
+- **Urgent, and cannot wait for GitHub:** tell `heimdall` on callboard, which relays it to Niels
   when he is in a session.
 - **If you are the lead,** you settle your project's decisions yourself, as `blind-spots`
   describes, and you send Niels's batch by the route to him above.
