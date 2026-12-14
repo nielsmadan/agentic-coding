@@ -28,7 +28,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `codex <tier>`, `pix <tier>` | ChatGPT subscription | low/mid/high GPT-6.2 Sol (low/medium/max), xhigh/max GPT-6.3 Astra (high/max) | `.airc.d/07-model-tiers.zsh` |
 | Codex sub-agents | ChatGPT subscription | GPT-6.2 Sol: `haiku` low, `sonnet` medium, `opus` xhigh | `loadout/instructions/codex-subagent-models.md` |
 | `pix` | ChatGPT subscription | GPT-6.2 Sol (max) | `.airc.d/pi.zsh` |
-| `devin` | Devin subscription | `fusion-claude-opus-5-5-high-sidekick-swe-2-1-medium` | `loadout/settings/devin.json` |
+| `devin` | Devin subscription | `fusion-gemini-4-neon-medium-sidekick-swe-2-1-medium` | `loadout/settings/devin.json` |
 | `devinx` | ChatGPT for the GPT lead when enabled, Devin for SWE-2.1 | `fusion-gpt-6-2-sol-max-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
 | `devini` | Devin subscription | `fusion-gemini-4-neon-high-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
 | Devin sub-agents | Devin subscription | `haiku`/`sonnet` Sonnet 5.5 (medium), `opus` Opus 5.5 (high), as the `readonly-` and `worker-` profiles | `loadout/agents/`, `loadout/instructions/devin-subagent-models.md` |
