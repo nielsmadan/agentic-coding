@@ -25,6 +25,8 @@ import {
 import type { Snapshot } from '../core/checklist'
 import { bandLine } from './band'
 import type { BandTheme } from './band'
+import { askModel } from './model'
+import type { ModelRegistry, Reply } from './model'
 import {
   ENTRY_TYPE,
   hasHistory,
@@ -56,18 +58,6 @@ export type Deps<S extends Signal = Signal> = {
 }
 
 export type Ran = { exitCode: number; stdout: string; stderr: string }
-
-type ModelReply = { stopReason: string; content: readonly { type: string; text?: string }[]; errorMessage?: string }
-
-type ModelRegistry<S> = {
-  find(provider: string, modelId: string): object | undefined
-  hasConfiguredAuth(model: object): boolean
-  streamSimple(
-    model: object,
-    context: { messages: { role: 'user'; content: string; timestamp: number }[] },
-    options: { maxTokens: number; signal: S },
-  ): { result(): Promise<ModelReply> }
-}
 
 type Repaint = { requestRender(): void }
 
@@ -110,15 +100,13 @@ export type PiEvents = {
 
 type Ask = { generation: number; serial: number }
 
-type Reply = { kind: 'answered'; text: string } | { kind: 'failed'; reason: string; isRetryable: boolean } | { kind: 'unavailable' }
-
 type Outcome = 'settled' | 'retry'
 
 const WIDGET = 'workbench-checklist'
 const DIGEST_ENTRIES = 400
 
 // Same picks as bin/extraction.py; the agent-models skill updates both.
-const MODELS = [
+export const MODELS = [
   ['openrouter', 'deepseek/deepseek-v4.1-flash-1017'],
   ['openrouter', 'google/gemini-3.1-flash-lite'],
 ] as const
@@ -129,12 +117,6 @@ const withoutCheck = (drift: DevDrift, check: DevCheck): DevDrift => {
   const { [check]: _, ...rest } = drift
   return rest
 }
-
-const replyText = (reply: ModelReply): string =>
-  reply.content
-    .filter(block => block.type === 'text')
-    .map(block => block.text ?? '')
-    .join('')
 
 export const createChecklist =
   <S extends Signal>(deps: Deps<S>) =>
@@ -273,32 +255,14 @@ export const createChecklist =
       idleTimer = undefined
     }
 
-    const askModel = async (context: PiContext<S>, prompt: string): Promise<Reply> => {
-      let failure: Reply = { kind: 'unavailable' }
-      for (const [provider, id] of MODELS) {
-        const model = context.modelRegistry.find(provider, id)
-        if (model === undefined || !context.modelRegistry.hasConfiguredAuth(model)) continue
-        const reply = await context.modelRegistry
-          .streamSimple(
-            model,
-            { messages: [{ role: 'user', content: prompt, timestamp: deps.now() }] },
-            { maxTokens: MAX_TOKENS, signal: deps.deadline(shutdown.signal, MODEL_TIMEOUT_MS) },
-          )
-          .result()
-        switch (reply.stopReason) {
-          case 'stop':
-          case 'length':
-            return { kind: 'answered', text: replyText(reply) }
-          case 'aborted':
-            if (shutdown.signal.aborted) return { kind: 'failed', reason: 'shut down', isRetryable: false }
-            failure = { kind: 'failed', reason: 'timed out', isRetryable: true }
-            break
-          default:
-            failure = { kind: 'failed', reason: reply.errorMessage ?? reply.stopReason, isRetryable: true }
-        }
-      }
-      return failure
-    }
+    const complete = (context: PiContext<S>, prompt: string): Promise<Reply> =>
+      askModel(context.modelRegistry, prompt, {
+        models: MODELS,
+        maxTokens: MAX_TOKENS,
+        now: deps.now,
+        signal: () => deps.deadline(shutdown.signal, MODEL_TIMEOUT_MS),
+        isShutDown: () => shutdown.signal.aborted,
+      })
 
     const applyVerdict = (ask: Ask, text: string): void => {
       const topic = verdictTopic(text, state.topic, deps.now())
@@ -315,7 +279,7 @@ export const createChecklist =
       const entries = context.sessionManager.getBranch().slice(-DIGEST_ENTRIES)
       const rows = digest(toDigestMessages(entries, skillOf))
       if (rows === '') return 'settled'
-      const reply = await askModel(context, digestPrompt(state.topic, rows))
+      const reply = await complete(context, digestPrompt(state.topic, rows))
       if (isDisposed) return 'settled'
       switch (reply.kind) {
         case 'answered':

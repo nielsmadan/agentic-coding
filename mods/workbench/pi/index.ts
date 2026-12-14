@@ -10,6 +10,8 @@ import { createCallboard } from './callboard'
 import type { CallboardPi } from './callboard'
 import { createChecklist } from './checklist'
 import type { Pi } from './checklist'
+import { createPeer } from './peer'
+import type { PeerPi } from './peer'
 
 const LOG = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent'), 'workbench.log')
 
@@ -67,7 +69,16 @@ const checklist = createChecklist({
 
 const callboard = createCallboard({ truncate: (text, width) => truncateToWidth(text, width), debug })
 
-export default (pi: Pi<AbortSignal> & CallboardPi): void => {
+const peer = createPeer({
+  abortController: () => new AbortController(),
+  deadline: (signal, ms) => AbortSignal.any([signal, AbortSignal.timeout(ms)]),
+  now: () => Date.now(),
+  wait: ms => new Promise(resolve => setTimeout(resolve, ms).unref()),
+  debug,
+})
+
+export default (pi: Pi<AbortSignal> & CallboardPi & PeerPi<AbortSignal>): void => {
   checklist(pi)
   callboard(pi)
+  peer(pi)
 }

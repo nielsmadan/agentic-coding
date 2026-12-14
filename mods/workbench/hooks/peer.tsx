@@ -35,7 +35,7 @@ async function summarise($: Dollar, ring: Ring): Promise<string | null> {
   const reply = await $.model.complete({
     model: 'haiku',
     prompt: summaryPrompt(ring.sender, ring.place, message.body),
-    maxTokens: 80,
+    maxTokens: 120,
     effort: 'low',
     timeoutMs: 20_000,
   })
