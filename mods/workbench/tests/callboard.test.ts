@@ -89,6 +89,7 @@ function engine(on: On, lookups: Lookup[]) {
   const commands: (readonly string[])[] = []
   mock.store(on, {})
   const clock = mock.clock(on)
+  on('tool.register', ($, e) => ({ value: { tool: `mcp__workbench__${e.name}` } }))
   on('session.id', () => ({ value: ROUTE }))
   on('session.root', () => ({ value: '/Users/u/ac' }))
   on('session.turns', () => ({ value: 0 }))

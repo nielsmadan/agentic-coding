@@ -6,9 +6,11 @@ export type DigestToolUse = { tool: string; input: Readonly<Record<string, unkno
 
 export type DigestMessage = { role: 'user' | 'assistant'; text: string; toolUses: readonly DigestToolUse[] }
 
-export const CHECKS: readonly DevCheck[] = ['code-review', 'qa', 'qa-tour']
+export const CHECKS: readonly DevCheck[] = ['code-review', 'fixes-made', 'qa', 'qa-tour']
 
-const CHECK_LABELS: Record<DevCheck, string> = { 'code-review': 'cr', qa: 'qa', 'qa-tour': 'qt' }
+const CHECK_LABELS: Record<DevCheck, string> = { 'code-review': 'cr', 'fixes-made': 'fm', qa: 'qa', 'qa-tour': 'qt' }
+
+export const TALLY: DevCheck = 'fixes-made'
 
 export const NO_RUNS: DevRuns = {}
 
@@ -30,8 +32,16 @@ const checkItem = (check: DevCheck, run: DevRun | undefined, drift: number | nul
   return { check, label, mark: '✓', color: 'warning', drift: `+${drift}` }
 }
 
+const tallyItem = (runs: DevRuns, drift: number | null | undefined): CheckItem => {
+  const tally = runs[TALLY]
+  const review = runs['code-review']
+  const isCurrent = tally !== undefined && (review === undefined || review.at <= tally.at)
+  if (!isCurrent || (tally.open ?? 0) === 0) return checkItem(TALLY, isCurrent ? tally : undefined, drift)
+  return { check: TALLY, label: CHECK_LABELS[TALLY], mark: '✗', color: 'error', drift: `${tally.open} open` }
+}
+
 export const checkItems = (runs: DevRuns, drift: DevDrift): CheckItem[] =>
-  CHECKS.map(check => checkItem(check, runs[check], drift[check]))
+  CHECKS.map(check => (check === TALLY ? tallyItem(runs, drift[check]) : checkItem(check, runs[check], drift[check])))
 
 export const itemText = ({ mark, label, drift }: CheckItem): string => `${mark} ${label}${drift === '' ? '' : ` ${drift}`}`
 
@@ -52,11 +62,39 @@ export type SkillEffect = { check: DevCheck | undefined; isDirtying: boolean }
 
 export const skillEffect = (skill: string): SkillEffect => {
   const bare = bareName(skill)
-  const check = CHECKS.find(name => name === bare)
+  const check = CHECKS.find(name => name === bare && name !== TALLY)
   return { check, isDirtying: check !== undefined || NEW_WORK_SKILLS.has(bare) }
 }
 
-export const openRun = (runs: DevRuns, check: DevCheck, at: number): DevRuns => ({ ...runs, [check]: { at } })
+export const openRun = (runs: DevRuns, check: DevCheck, at: number, open?: number): DevRuns => ({
+  ...runs,
+  [check]: open === undefined ? { at } : { at, open },
+})
+
+export type Tally = { open: number; fixed: number; declined: number }
+
+const COUNT = { type: 'integer', minimum: 0 }
+
+export const TALLY_TOOL = {
+  description:
+    'Records how the findings of the latest code-review run stand, for the checklist above the prompt. Call it once the fixes are applied or the user chose not to fix, and again after each re-review. Count every finding in Must Fix, Should Fix and Nice to Have: fixed, declined (the user chose not to fix it, it was declined with a reason, or no chosen fix option covered it), and open (still to be fixed, including any awaiting the user). A review with no findings reports zeros.',
+  inputSchema: {
+    type: 'object',
+    properties: { open: COUNT, fixed: COUNT, declined: COUNT },
+    required: ['open', 'fixed', 'declined'],
+    additionalProperties: false,
+  },
+} as const
+
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+export const asTally = (input: Readonly<Record<string, unknown>>): Tally | undefined => {
+  const { open, fixed, declined } = input
+  return isCount(open) && isCount(fixed) && isCount(declined) ? { open, fixed, declined } : undefined
+}
+
+export const tallyText = ({ open, fixed, declined }: Tally): string =>
+  `Recorded: ${fixed} fixed, ${declined} declined, ${open} open.`
 
 export const hasOpenRun = (runs: DevRuns): boolean => CHECKS.some(check => runs[check] !== undefined && runs[check].tree === undefined)
 
@@ -81,10 +119,11 @@ const TREE = /^[0-9a-f]{40,64}$/
 
 const asRun = (value: unknown): DevRun | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
-  const { at, tree } = value as Record<string, unknown>
-  if (typeof at !== 'number') return undefined
-  if (tree === undefined) return { at }
-  if (tree === null || (typeof tree === 'string' && TREE.test(tree))) return { at, tree }
+  const { at, tree, open } = value as Record<string, unknown>
+  if (typeof at !== 'number' || (open !== undefined && !isCount(open))) return undefined
+  const counted = open === undefined ? {} : { open }
+  if (tree === undefined) return { at, ...counted }
+  if (tree === null || (typeof tree === 'string' && TREE.test(tree))) return { at, tree, ...counted }
   return undefined
 }
 

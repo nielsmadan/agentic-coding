@@ -163,7 +163,7 @@ describe('saved state', () => {
 
   test('runs that are malformed or for unknown checks are left out', () => {
     const entry = saved({
-      runs: { qa: { at: 'soon' }, 'qa-tour': { at: 2, tree: 'not-a-tree' }, 'fixes-made': { at: 1 }, 'code-review': { at: 4 } },
+      runs: { qa: { at: 'soon' }, 'qa-tour': { at: 2, tree: 'not-a-tree' }, 'fixes-applied': { at: 1 }, 'fixes-made': { at: 3, open: 1.5 }, 'code-review': { at: 4 } },
       topic: null,
     })
     expect(latestState([entry])).toEqual({ runs: { 'code-review': { at: 4 } }, topic: null })

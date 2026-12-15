@@ -54,14 +54,14 @@ describe('skillEffect', () => {
 
 describe('checkItems', () => {
   test('a check that never ran is crossed in red', () => {
-    expect(checkItems(NO_RUNS, NO_DRIFT).map(itemText)).toEqual(['✗ cr', '✗ qa', '✗ qt'])
-    expect(checkItems(NO_RUNS, NO_DRIFT).map(item => item.color)).toEqual(['error', 'error', 'error'])
+    expect(checkItems(NO_RUNS, NO_DRIFT).map(itemText)).toEqual(['✗ cr', '✗ fm', '✗ qa', '✗ qt'])
+    expect(checkItems(NO_RUNS, NO_DRIFT).map(item => item.color)).toEqual(['error', 'error', 'error', 'error'])
   })
 
   test('a run with nothing changed since, or still running, is ticked in green', () => {
     const items = checkItems({ 'code-review': { at: 1, tree: A }, qa: { at: 2 } }, { 'code-review': 0 })
-    expect(items.map(itemText)).toEqual(['✓ cr', '✓ qa', '✗ qt'])
-    expect(items.map(item => item.color)).toEqual(['success', 'success', 'error'])
+    expect(items.map(itemText)).toEqual(['✓ cr', '✗ fm', '✓ qa', '✗ qt'])
+    expect(items.map(item => item.color)).toEqual(['success', 'error', 'success', 'error'])
   })
 
   test('changes since a run show how many lines, in yellow', () => {
@@ -71,7 +71,7 @@ describe('checkItems', () => {
   })
 
   test('a run whose snapshot can no longer be compared shows a question mark', () => {
-    expect(checkItems({ qa: { at: 1, tree: A } }, { qa: null }).map(itemText)).toEqual(['✗ cr', '✓ qa ?', '✗ qt'])
+    expect(checkItems({ qa: { at: 1, tree: A } }, { qa: null }).map(itemText)).toEqual(['✗ cr', '✗ fm', '✓ qa ?', '✗ qt'])
   })
 })
 
@@ -94,16 +94,19 @@ describe('runs', () => {
     expect(snapshotTrees({ qa: { at: 2 } })).toEqual([])
   })
 
-  test('stored runs keep only known checks with a valid time and tree', () => {
+  test('stored runs keep only known checks with a valid time, tree and open count', () => {
     expect(
       asRuns({
         qa: { at: 1, tree: A },
         'qa-tour': { at: 2 },
         'code-review': { at: 3, tree: null },
-        'fixes-made': { at: 4, tree: A },
+        'fixes-made': { at: 4, tree: A, open: 2 },
+        'fixes-applied': { at: 5 },
       }),
-    ).toEqual({ qa: { at: 1, tree: A }, 'qa-tour': { at: 2 }, 'code-review': { at: 3, tree: null } })
-    expect(asRuns({ qa: { at: '1', tree: A }, 'qa-tour': { at: 2, tree: 'HEAD; rm -rf /' } })).toEqual({})
+    ).toEqual({ qa: { at: 1, tree: A }, 'qa-tour': { at: 2 }, 'code-review': { at: 3, tree: null }, 'fixes-made': { at: 4, tree: A, open: 2 } })
+    expect(
+      asRuns({ qa: { at: '1', tree: A }, 'qa-tour': { at: 2, tree: 'HEAD; rm -rf /' }, 'fixes-made': { at: 4, open: -1 } }),
+    ).toEqual({})
     expect(asRuns('qa')).toBeUndefined()
   })
 })

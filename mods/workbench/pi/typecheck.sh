@@ -22,7 +22,8 @@ cat >"$tmp/tsconfig.json" <<EOF
     "typeRoots": ["$modules/.mise/node_modules/@types"],
     "paths": {
       "@earendil-works/pi-coding-agent": ["$modules/@earendil-works/pi-coding-agent/dist/index.d.ts"],
-      "@earendil-works/*": ["$modules/.mise/node_modules/@earendil-works/*"]
+      "@earendil-works/*": ["$modules/.mise/node_modules/@earendil-works/*"],
+      "typebox": ["$modules/.mise/node_modules/typebox"]
     }
   },
   "files": ["$here/api-check.ts"]

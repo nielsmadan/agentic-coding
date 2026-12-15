@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { IDLE_MS, SNAPSHOT_TIMEOUT_MS } from '../core/checklist'
 import { createChecklist } from '../pi/checklist'
-import type { Deps, Pi, PiContext, Ran } from '../pi/checklist'
+import type { Deps, Pi, PiContext, Ran, TallyToolDefinition } from '../pi/checklist'
 import type { BandTheme } from '../pi/band'
 import type { PiEntry } from '../pi/transcript'
 
@@ -39,9 +39,9 @@ const T3 = 'd'.repeat(40)
 
 const ALL = { 'code-review': { at: 1, tree: T0 }, qa: { at: 1, tree: T0 }, 'qa-tour': { at: 1, tree: T0 } }
 
-const CROSSED = '✗ cr  ✗ qa  ✗ qt'
+const CROSSED = '✗ cr  ✗ fm  ✗ qa  ✗ qt'
 
-const TICKED = '✓ cr  ✓ qa  ✓ qt'
+const TICKED = '✓ cr  ✗ fm  ✓ qa  ✓ qt'
 
 const message = (value: Record<string, unknown>): PiEntry => ({ type: 'message', message: value })
 
@@ -97,6 +97,7 @@ function session(world: World = {}) {
       const rows = argv.slice(4).map(tree => `${tree}\t${git.stats[tree] ?? ''}\n`)
       return { exitCode: 0, stdout: `${git.tree}\n${rows.join('')}`, stderr: '' }
     },
+    tallyParameters: { type: 'object' },
     home: '/u',
     debug: text => debugs.push(text),
   }
@@ -124,8 +125,10 @@ function session(world: World = {}) {
     },
     isIdle: world.isIdle ?? (() => true),
   }
+  const tools: TallyToolDefinition<unknown>[] = []
   const pi: Pi<FakeSignal> = {
     on: (event, handler) => handlers.set(event, handler),
+    registerTool: definition => tools.push(definition),
     appendEntry: (customType, data) => branch.push({ type: 'custom', customType, data }),
     setSessionName: next => {
       name = next
@@ -199,6 +202,12 @@ function session(world: World = {}) {
     band: () => widgetLines?.(200).at(-1) ?? '',
     lines: () => widgetLines?.(200) ?? [],
     name: () => name,
+    tools,
+    findings: async (params: Record<string, unknown>) => {
+      const result = await tools[0]?.execute('call-1', params)
+      await flush()
+      return result
+    },
     start: (reason = 'startup') => emit('session_start', { reason }),
   }
 }
@@ -227,7 +236,7 @@ test('the Pi preview renders the original skill command line', async () => {
   await s.emit('message_end', {
     message: { role: 'user', content: '<skill name="qa" location="/s">\nbody\n</skill>\n\nCheck login\nAll browsers' },
   })
-  expect(s.lines()).toEqual(['› /skill:qa Check login', '✗ cr  ✓ qa  ✗ qt'])
+  expect(s.lines()).toEqual(['› /skill:qa Check login', '✗ cr  ✗ fm  ✓ qa  ✗ qt'])
 })
 
 describe('check runs', () => {
@@ -246,10 +255,10 @@ describe('check runs', () => {
     await s.start()
     await s.run(async () => {
       await s.skill('qa')
-      expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
+      expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
       expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0 } }, topic: null })
     })
-    expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
     expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0, tree: T1 } }, topic: null })
     expect(s.gitCalls).toEqual([
       { argv: ['sh', '-c', expect.stringContaining('git write-tree'), 'sh'], cwd: '/u/w', timeoutMs: SNAPSHOT_TIMEOUT_MS },
@@ -263,7 +272,7 @@ describe('check runs', () => {
     s.git.tree = T2
     s.git.stats[T1] = ' 2 files changed, 10 insertions(+), 2 deletions(-)'
     await s.run(() => s.tool('edit', { path: '/u/w/a.ts' }))
-    expect(s.band()).toBe('✗ cr  [✓] qa [+12]  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✗ fm  [✓] qa [+12]  ✗ qt')
     expect(s.gitCalls.at(-1)?.argv.slice(3)).toEqual(['sh', T1])
   })
 
@@ -274,7 +283,7 @@ describe('check runs', () => {
     s.git.tree = T2
     s.git.stats[T1] = ' 1 file changed, 0 insertions(+), 0 deletions(-)'
     await s.run()
-    expect(s.band()).toBe('✗ cr  ✗ qa  [✓] qt [+1]')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✗ qa  [✓] qt [+1]')
   })
 
   test('a snapshot git can no longer compare shows a question mark', async () => {
@@ -284,7 +293,7 @@ describe('check runs', () => {
     s.git.tree = T2
     s.git.stats[T1] = '?'
     await s.run()
-    expect(s.band()).toBe('✗ cr  [✓] qa [?]  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✗ fm  [✓] qa [?]  ✗ qt')
   })
 
   test('the next check skill closes the run before it at its own start', async () => {
@@ -297,7 +306,7 @@ describe('check runs', () => {
       s.git.tree = T3
       s.git.stats[T2] = ' 1 file changed, 5 insertions(+)'
     })
-    expect(s.band()).toBe('✓ cr  [✓] qa [+5]  ✗ qt')
+    expect(s.band()).toBe('✓ cr  ✗ fm  [✓] qa [+5]  ✗ qt')
     expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0, tree: T2 }, 'code-review': { at: 0, tree: T3 } }, topic: null })
   })
 
@@ -311,22 +320,22 @@ describe('check runs', () => {
       s.git.tree = T3
       s.git.stats[T2] = ' 1 file changed, 3 deletions(-)'
     })
-    expect(s.band()).toBe('✗ cr  [✓] qa [+3]  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✗ fm  [✓] qa [+3]  ✗ qt')
   })
 
   test('running a check again starts its count over', async () => {
     const s = session({ branch: [decided], git: { tree: T1, stats: { [T0]: ' 1 file changed, 7 insertions(+)' } } })
     await s.start('resume')
-    expect(s.band()).toBe('[✓] cr [+7]  [✓] qa [+7]  [✓] qt [+7]')
+    expect(s.band()).toBe('[✓] cr [+7]  ✗ fm  [✓] qa [+7]  [✓] qt [+7]')
     await s.run(() => s.skill('qa'))
-    expect(s.band()).toBe('[✓] cr [+7]  ✓ qa  [✓] qt [+7]')
+    expect(s.band()).toBe('[✓] cr [+7]  ✗ fm  ✓ qa  [✓] qt [+7]')
   })
 
   test('an aborted run keeps the checks its skills ran and closes them', async () => {
     const s = session({ git: { tree: T1 } })
     await s.start()
     await s.run(() => s.skill('code-review'), { stop: 'aborted', aborted: true })
-    expect(s.band()).toBe('✓ cr  ✗ qa  ✗ qt')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
     expect(s.saved().at(-1)).toEqual({ runs: { 'code-review': { at: 0, tree: T1 } }, topic: null })
   })
 
@@ -334,7 +343,7 @@ describe('check runs', () => {
     const s = session({ git: { isRepo: false } })
     await s.start()
     await s.run(() => s.skill('qa'))
-    expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
     expect(s.saved().at(-1)).toEqual({ runs: { qa: { at: 0, tree: null } }, topic: null })
     expect(s.debugs).toEqual(['snapshot exited 128: fatal: not a git repository'])
   })
@@ -351,14 +360,14 @@ describe('check runs', () => {
     const s = session()
     await s.start()
     await s.run(() => s.tool('read', { path: '~/.pi/agent/skills/code-review/SKILL.md' }))
-    expect(s.band()).toBe('✓ cr  ✗ qa  ✗ qt')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
   })
 
   test('the model printing a skill file in the shell opens its run', async () => {
     const s = session()
     await s.start()
     await s.run(() => s.tool('bash', { command: `cat ${QA_SKILL} | head -50` }))
-    expect(s.band()).toBe('✗ cr  ✓ qa  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✗ fm  ✓ qa  ✗ qt')
   })
 
   test('a failed read of a skill file opens nothing', async () => {
@@ -657,7 +666,7 @@ describe('sessions and branches', () => {
       git: { tree: T2, stats: { [T1]: ' 1 file changed, 4 insertions(+)' } },
     })
     await s.start('resume')
-    expect(s.band()).toBe('✗ cr  [✓] qa [+4]  ✗ qt')
+    expect(s.band()).toBe('✗ cr  ✗ fm  [✓] qa [+4]  ✗ qt')
     expect(s.prompts).toEqual([])
   })
 
@@ -727,7 +736,7 @@ describe('sessions and branches', () => {
       message({ role: 'user', content: 'hi' }),
       savedEntry({ runs: { 'code-review': { at: 1, tree: T1 } }, topic: null }),
     ])
-    expect(s.band()).toBe('[✓] cr [+9]  ✗ qa  ✗ qt')
+    expect(s.band()).toBe('[✓] cr [+9]  ✗ fm  ✗ qa  ✗ qt')
     await s.advance(IDLE_MS)
     expect(s.prompts).toEqual([])
   })
@@ -741,7 +750,7 @@ describe('sessions and branches', () => {
     await s.moveTo([message({ role: 'user', content: 'hi' }), other])
     held.open()
     await flush()
-    expect(s.band()).toBe('✓ cr  ✗ qa  ✗ qt')
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
     expect(s.saved()).toEqual([other.data])
   })
 
@@ -812,5 +821,50 @@ describe('sessions and branches', () => {
     await flush()
     expect(s.saved()).toHaveLength(count)
     expect(s.name()).toBeUndefined()
+  })
+})
+
+describe('review tally', () => {
+  test('the findings tool is registered once at load', () => {
+    const s = session()
+    expect(s.tools.map(tool => tool.name)).toEqual(['workbench_findings'])
+  })
+
+  test('a tally with nothing open ticks fm, saved and closed with the snapshot at the run end', async () => {
+    const s = session({ git: { tree: T1 } })
+    await s.start()
+    await s.run(async () => {
+      await s.skill('code-review')
+      expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
+      const result = await s.findings({ open: 0, fixed: 2, declined: 1 })
+      expect(result?.content).toEqual([{ type: 'text', text: 'Recorded: 2 fixed, 1 declined, 0 open.' }])
+      expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✗ qt')
+    })
+    expect(s.saved().at(-1)).toEqual({
+      runs: { 'code-review': { at: 0, tree: T1 }, 'fixes-made': { at: 0, open: 0, tree: T1 } },
+      topic: null,
+    })
+  })
+
+  test('open findings show their count until a later tally clears them', async () => {
+    const s = session()
+    await s.start()
+    await s.run(async () => {
+      await s.skill('code-review')
+      await s.findings({ open: 3, fixed: 0, declined: 0 })
+    })
+    expect(s.band()).toBe('✓ cr  ✗ fm 3 open  ✗ qa  ✗ qt')
+    await s.run(() => s.findings({ open: 0, fixed: 3, declined: 0 }).then(() => undefined))
+    expect(s.band()).toBe('✓ cr  ✓ fm  ✗ qa  ✗ qt')
+  })
+
+  test('a malformed tally is refused and records nothing', async () => {
+    const s = session()
+    await s.start()
+    await s.skill('code-review')
+    await expect(s.findings({ open: 'none', fixed: 1, declined: 0 })).rejects.toThrow(
+      'open, fixed and declined must each be a whole number of findings',
+    )
+    expect(s.band()).toBe('✓ cr  ✗ fm  ✗ qa  ✗ qt')
   })
 })

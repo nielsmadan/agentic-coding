@@ -1,6 +1,6 @@
-export type DevCheck = 'code-review' | 'qa' | 'qa-tour'
+export type DevCheck = 'code-review' | 'fixes-made' | 'qa' | 'qa-tour'
 
-export type DevRun = { at: number; tree?: string | null }
+export type DevRun = { at: number; tree?: string | null; open?: number }
 
 export type DevRuns = Readonly<Partial<Record<DevCheck, DevRun>>>
 

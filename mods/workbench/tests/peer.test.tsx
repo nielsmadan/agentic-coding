@@ -121,6 +121,7 @@ function engine(on: On, world: World = {}) {
     store.delete(e.key)
     return { value: undefined }
   })
+  on('tool.register', ($, e) => ({ value: { tool: `mcp__workbench__${e.name}` } }))
   on('store.keys', () => ({ value: [...store.keys()] }))
   const clock = mock.clock(on)
   on('session.id', () => ({ value: 'sess-1' }))

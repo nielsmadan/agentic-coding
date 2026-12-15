@@ -4,6 +4,7 @@ import type { Args, On } from 'claude-code'
 import type { DevCheck, DevDrift, DevRuns, DevTopic } from '../types'
 import {
   asRuns,
+  asTally,
   asTopic,
   bareName,
   closeRuns,
@@ -30,6 +31,9 @@ import {
   snapshotArgv,
   snapshotTrees,
   staleKeys,
+  TALLY,
+  TALLY_TOOL,
+  tallyText,
   topicKey,
   verdictTopic,
 } from '../core/checklist'
@@ -56,6 +60,7 @@ const driftAtom = atom({ plugin: 'workbench', key: 'drift' } as const, NO_DRIFT)
 const topicAtom = atom({ plugin: 'workbench', key: 'topic' } as const, null)
 
 const KEPT_SESSIONS = 300
+const TALLY_TOOL_MATCH = /^(?:mcp__workbench__)?findings$/
 
 async function isCurrentSession($: Dollar, sessionId: string): Promise<boolean> {
   return (await $.session.id()) === sessionId
@@ -124,9 +129,9 @@ async function refreshRuns($: Dollar): Promise<void> {
   if (!sameDrift(drift, await read($, driftAtom))) await update($, driftAtom, () => drift)
 }
 
-async function startRun($: Dollar, check: DevCheck): Promise<void> {
+async function startRun($: Dollar, check: DevCheck, open?: number): Promise<void> {
   if (hasOpenRun(await read($, runsAtom))) await refreshRuns($)
-  const runs = openRun(await read($, runsAtom), check, await $.clock.now())
+  const runs = openRun(await read($, runsAtom), check, await $.clock.now(), open)
   await saveRuns($, await $.session.id(), runs)
   await update($, driftAtom, drift => withoutCheck(drift, check))
 }
@@ -267,6 +272,16 @@ export function registerChecklist(on: On, tracker: Tracker): void {
     return next(e)
   })
 
+  on('tool.check', { tool: TALLY_TOOL_MATCH }, async () => ({ decision: 'allow' }))
+
+  on('tool.run', { tool: TALLY_TOOL_MATCH }, async ($, e) => {
+    const tally = asTally(e as unknown as Readonly<Record<string, unknown>>)
+    if (tally === undefined) return { deny: 'open, fixed and declined must each be a whole number of findings' }
+    if (e.agentId !== undefined) return { result: 'Not recorded: only the main agent records the review tally.' }
+    await serially($, tracker, () => startRun($, TALLY, tally.open))
+    return { result: tallyText(tally) }
+  })
+
   on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit'] }, async ($, e, next) => {
     const ran = await next(e)
     if (ran.deny === undefined && ran.isError !== true) markDirty(tracker)
@@ -282,6 +297,16 @@ export function registerChecklist(on: On, tracker: Tracker): void {
     debug($, `retitling from ${JSON.stringify(e.session_title)} to ${JSON.stringify(title)}`)
     await saveTopic($, e.session_id, { ...topic, titled: title })
     return { ...result, sessionTitle: title }
+  })
+}
+
+export async function registerTallyTool($: Dollar): Promise<void> {
+  await $.tool.register({
+    name: 'findings',
+    title: 'Review findings',
+    description: TALLY_TOOL.description,
+    inputSchema: TALLY_TOOL.inputSchema,
+    isDeferred: false,
   })
 }
 

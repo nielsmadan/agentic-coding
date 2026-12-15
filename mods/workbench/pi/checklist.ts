@@ -1,5 +1,6 @@
 import type { DevCheck, DevDrift, DevRuns, DevState } from '../types'
 import {
+  asTally,
   closeRuns,
   digest,
   digestPrompt,
@@ -20,6 +21,9 @@ import {
   SNAPSHOT_TIMEOUT_MS,
   snapshotArgv,
   snapshotTrees,
+  TALLY,
+  TALLY_TOOL,
+  tallyText,
   verdictTopic,
 } from '../core/checklist'
 import type { Snapshot } from '../core/checklist'
@@ -44,7 +48,7 @@ import type { PiCommand, PiEntry, SkillOf } from './transcript'
 
 export type Signal = { readonly aborted: boolean }
 
-export type Deps<S extends Signal = Signal> = {
+export type Deps<S extends Signal = Signal, P = unknown> = {
   setTimer(run: () => void, ms: number): unknown
   clearTimer(handle: unknown): void
   now(): number
@@ -53,6 +57,7 @@ export type Deps<S extends Signal = Signal> = {
   truncate(text: string, width: number): string
   createPromptHeader(tui: Repaint, preview: Widget): PromptHeader
   run(argv: readonly string[], options: { cwd: string; timeoutMs: number }): Promise<Ran>
+  tallyParameters: P
   home: string
   debug(text: string): void
 }
@@ -77,8 +82,20 @@ export type PiContext<S extends Signal = Signal> = {
   isIdle(): boolean
 }
 
-export type Pi<S extends Signal = Signal> = {
+type ToolResult = { content: { type: 'text'; text: string }[]; details: unknown }
+
+export type TallyToolDefinition<P> = {
+  name: string
+  label: string
+  description: string
+  promptSnippet: string
+  parameters: P
+  execute(toolCallId: string, params: Record<string, unknown>): Promise<ToolResult>
+}
+
+export type Pi<S extends Signal = Signal, P = unknown> = {
   on(event: string, handler: (event: never, ctx: PiContext<S>) => unknown): unknown
+  registerTool(definition: TallyToolDefinition<P>): void
   appendEntry(customType: string, data: DevState): void
   setSessionName(name: string): void
   getSessionName(): string | undefined
@@ -119,8 +136,8 @@ const withoutCheck = (drift: DevDrift, check: DevCheck): DevDrift => {
 }
 
 export const createChecklist =
-  <S extends Signal>(deps: Deps<S>) =>
-  (pi: Pi<S>): void => {
+  <S extends Signal, P>(deps: Deps<S, P>) =>
+  (pi: Pi<S, P>): void => {
     const shutdown = deps.abortController()
     let ctx: PiContext<S> | undefined
     let isActive = false
@@ -228,9 +245,9 @@ export const createChecklist =
       return chain
     }
 
-    const startRun = async (check: DevCheck): Promise<void> => {
+    const startRun = async (check: DevCheck, open?: number): Promise<void> => {
       if (hasOpenRun(state.runs)) await refreshRuns()
-      setRuns(openRun(state.runs, check, deps.now()))
+      setRuns(openRun(state.runs, check, deps.now(), open))
       setDrift(withoutCheck(drift, check))
     }
 
@@ -335,6 +352,20 @@ export const createChecklist =
       repaint?.requestRender()
       void serially(refreshRuns)
     }
+
+    pi.registerTool({
+      name: 'workbench_findings',
+      label: 'Review findings',
+      description: TALLY_TOOL.description,
+      promptSnippet: 'Record how the latest code-review findings stand: fixed, declined and open',
+      parameters: deps.tallyParameters,
+      async execute(_id, params) {
+        const tally = asTally(params)
+        if (tally === undefined) throw new Error('open, fixed and declined must each be a whole number of findings')
+        if (isActive) await serially(() => startRun(TALLY, tally.open))
+        return { content: [{ type: 'text', text: tallyText(tally) }], details: tally }
+      },
+    })
 
     on('session_start', (e, c) => {
       ctx = c

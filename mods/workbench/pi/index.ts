@@ -4,6 +4,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { isViewportTUI, truncateToWidth, VStack } from '@earendil-works/pi-tui'
+import { Type } from 'typebox'
+import type { TSchema } from 'typebox'
 import type { Component, TUI } from '@earendil-works/pi-tui'
 
 import { createCallboard } from './callboard'
@@ -63,6 +65,11 @@ const checklist = createChecklist({
         resolve({ exitCode, stdout, stderr })
       })
     }),
+  tallyParameters: Type.Object({
+    open: Type.Integer({ minimum: 0 }),
+    fixed: Type.Integer({ minimum: 0 }),
+    declined: Type.Integer({ minimum: 0 }),
+  }),
   home: homedir(),
   debug,
 })
@@ -77,7 +84,7 @@ const peer = createPeer({
   debug,
 })
 
-export default (pi: Pi<AbortSignal> & CallboardPi & PeerPi<AbortSignal>): void => {
+export default (pi: Pi<AbortSignal, TSchema> & CallboardPi & PeerPi<AbortSignal>): void => {
   checklist(pi)
   callboard(pi)
   peer(pi)

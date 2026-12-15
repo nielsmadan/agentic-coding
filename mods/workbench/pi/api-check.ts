@@ -1,3 +1,5 @@
+import type { TSchema } from 'typebox'
+
 import type { ExtensionAPI, ExtensionContext, ExtensionEvent } from '@earendil-works/pi-coding-agent'
 
 import type { CallboardContext, CallboardEvents, CallboardPi } from './callboard'
@@ -7,11 +9,11 @@ import workbench from './index'
 
 type Payload<K extends string> = Extract<ExtensionEvent, { type: K }>
 
-export const entry: (pi: Pi<AbortSignal> & CallboardPi & PeerPi<AbortSignal>) => void = workbench
+export const entry: (pi: Pi<AbortSignal, TSchema> & CallboardPi & PeerPi<AbortSignal>) => void = workbench
 
 export const context = (ctx: ExtensionContext): PiContext<AbortSignal> & CallboardContext & PeerContext<AbortSignal> => ctx
 
-export const api = (pi: ExtensionAPI): Omit<Pi<AbortSignal>, 'on'> & Omit<CallboardPi, 'on'> & Omit<PeerPi<AbortSignal>, 'on'> =>
+export const api = (pi: ExtensionAPI): Omit<Pi<AbortSignal, TSchema>, 'on'> & Omit<CallboardPi, 'on'> & Omit<PeerPi<AbortSignal>, 'on'> =>
   pi
 
 export const events: { [K in keyof PiEvents]: (event: Payload<K>) => PiEvents[K] } = {
