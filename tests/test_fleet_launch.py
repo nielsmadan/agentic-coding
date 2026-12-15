@@ -12,11 +12,13 @@ MESSAGE = "[bellhop test] one literal argument; $(false)"
 FLEET = {
     "GH_TOKEN": "fixture-dev",
     "GH_TOKEN_QUANTUMCRAFTIO": "fixture-org-dev",
-    "GH_TOKEN_REVIEW": "fixture-review",
-    "GH_TOKEN_REVIEW_QUANTUMCRAFTIO": "fixture-org-review",
     "CLAUDE_CODE_OAUTH_TOKEN": "fixture-fleet-oauth",
 }
 GITHUB = {k: v for k, v in FLEET.items() if k.startswith("GH_")}
+LEGACY_REVIEW_TOKENS = {
+    "GH_TOKEN_REVIEW": "fixture-review",
+    "GH_TOKEN_REVIEW_QUANTUMCRAFTIO": "fixture-org-review",
+}
 ADVISORS = {
     "OPENROUTER_API_KEY": "fixture-fleet-openrouter",
     "AI_GATEWAY_API_KEY": "fixture-fleet-gateway",
@@ -30,6 +32,7 @@ HOME_KEY = {
 }
 WATCHED = (
     *FLEET,
+    *LEGACY_REVIEW_TOKENS,
     *ADVISORS,
     "SSH_AUTH_SOCK",
     "STUDIO_CANARY",
@@ -338,6 +341,15 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         )
         self.assertEqual(result["env"], self.fleet_env(GITHUB))
 
+    def test_starts_with_or_without_legacy_review_tokens(self):
+        for review_tokens in ({}, LEGACY_REVIEW_TOKENS):
+            with self.subTest(review_entries_present=bool(review_tokens)):
+                self.write_sops({**FLEET, **review_tokens})
+                result = self.launch(
+                    "pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION
+                )
+                self.assertEqual(result["env"], self.fleet_env(FLEET))
+
     def test_refuses_a_harness_home_outside_the_fleet_layout(self):
         p = self.run_launcher(
             "pi",
@@ -353,12 +365,12 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(p.stdout, "")
 
     def test_fails_naming_keys_missing_from_the_fleet_store(self):
-        self.write_sops({k: v for k, v in FLEET.items() if k != "GH_TOKEN_REVIEW"})
+        self.write_sops({k: v for k, v in FLEET.items() if k != "GH_TOKEN_QUANTUMCRAFTIO"})
         p = self.run_launcher(
             "pi", "openai/gpt-model", "max", str(self.prompt), "--session-id", SESSION
         )
         self.assertEqual(p.returncode, 1)
-        self.assertIn("fleet store lacks GH_TOKEN_REVIEW", p.stderr)
+        self.assertIn("fleet store lacks GH_TOKEN_QUANTUMCRAFTIO", p.stderr)
         self.assertEqual(p.stdout, "")
 
     def test_claude_requires_the_fleet_provider_token(self):

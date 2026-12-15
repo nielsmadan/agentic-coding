@@ -22,12 +22,7 @@ from launcher_config import (
 )
 
 INJECTED = "--fleet-injected"
-GITHUB_KEYS = (
-    "GH_TOKEN",
-    "GH_TOKEN_QUANTUMCRAFTIO",
-    "GH_TOKEN_REVIEW",
-    "GH_TOKEN_REVIEW_QUANTUMCRAFTIO",
-)
+GITHUB_KEYS = ("GH_TOKEN", "GH_TOKEN_QUANTUMCRAFTIO")
 PROVIDER_KEYS = {"claude": ("CLAUDE_CODE_OAUTH_TOKEN",)}
 # Optional so a missing key costs only its /second-opinion advisor, not the launch.
 OPTIONAL_KEYS = (

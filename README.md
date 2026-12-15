@@ -63,9 +63,9 @@ three run `fleet/launch`: it injects the separate fleet SOPS file named in
 environment, then starts the harness with all three fleet homes (so a
 `/second-opinion` advisor never falls back to Niels's login), `SOPS_SECRETS`
 naming the fleet file (so a nested `sops-exec` re-injects it, not the Studio's),
-`fleet/gitconfig`, `AC_DIR`, this checkout's `bin/` first on `PATH`, the dev and
-review GitHub tokens, and the fleet's own `CLAUDE_CODE_OAUTH_TOKEN`, required for
-Claude. `JINA_API_KEY` and the advisor keys (`OPENROUTER_API_KEY`,
+`fleet/gitconfig`, `AC_DIR`, this checkout's `bin/` first on `PATH`, the dev
+account's GitHub tokens, and the fleet's own `CLAUDE_CODE_OAUTH_TOKEN`, required
+for Claude. `JINA_API_KEY` and the advisor keys (`OPENROUTER_API_KEY`,
 `AI_GATEWAY_API_KEY`, `FACTORY_API_KEY`, and the Claude token for Codex and Pi)
 are passed when the file has them; a missing one leaves only its advisor
 unavailable. The Codex UI gets no credentials.
