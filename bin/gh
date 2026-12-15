@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run `gh` with the read-only token that matches the repository's owner.
+"""Run `gh` with the token that matches the repository's owner.
 
 Invoked through the `gh` zsh function in .airc.d/gh.zsh — a PATH shim cannot work
 here because mise re-prepends its own bin directories on every prompt.
@@ -9,9 +9,6 @@ cover both a personal account and an organisation. This picks `GH_TOKEN_<OWNER>`
 (uppercased, non-alphanumerics to `_`) from the owner of `-R owner/repo` when
 given, otherwise from the origin remote of the working directory. Falls back to
 whatever `GH_TOKEN` already holds.
-
-With `GH_AS=review` it acts as the fleet's review account instead: it picks
-`GH_TOKEN_REVIEW_<OWNER>`, then `GH_TOKEN_REVIEW`, and fails if neither is set.
 
 Set the per-owner variables in the sops store, never here.
 """
@@ -30,7 +27,6 @@ SELF = Path(__file__).resolve()
 REMOTE = re.compile(r"github\.com[:/]([^/]+)/")
 
 
-ACCOUNT_VAR = "GH_AS"
 DEPTH_VAR = "AC_GH_WRAPPER_DEPTH"
 MAX_DEPTH = 5
 
@@ -114,18 +110,10 @@ def owner_from_cwd() -> str | None:
 
 def token_for(owner: str | None, environ: Mapping[str, str]) -> str | None:
     """The token to run gh with, or None to keep the inherited `GH_TOKEN`."""
-    account = environ.get(ACCOUNT_VAR, "")
-    if account not in ("", "review"):
-        raise ValueError(f"{ACCOUNT_VAR}={account!r}; the only account is 'review'")
-    prefix = "GH_TOKEN_REVIEW" if account else "GH_TOKEN"
-    keys = [f"{prefix}_{re.sub(r'[^A-Za-z0-9]', '_', owner).upper()}"] if owner else []
-    if account:
-        keys.append(prefix)
-    token = next((environ[key] for key in keys if environ.get(key)), None)
-    # Never fall back to the inherited token: that would act as the dev account.
-    if account and not token:
-        raise ValueError(f"{ACCOUNT_VAR}=review but none of {', '.join(keys)} is set")
-    return token
+    if not owner:
+        return None
+    owner_key = re.sub(r"[^A-Za-z0-9]", "_", owner).upper()
+    return environ.get(f"GH_TOKEN_{owner_key}") or None
 
 
 def main() -> int:
@@ -136,10 +124,7 @@ def main() -> int:
     owner = owner_from_args(argv) or owner_from_cwd()
 
     environment = dict(os.environ)
-    try:
-        token = token_for(owner, os.environ)
-    except ValueError as error:
-        sys.exit(f"gh: {error}")
+    token = token_for(owner, environment)
     if token:
         environment["GH_TOKEN"] = token
 
