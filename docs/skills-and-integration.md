@@ -197,8 +197,8 @@ Codex runs a new or changed hook only after the user trusts it, and stops at a "
 screen at startup until they do. Claude and Pi have no such gate: a folder's hooks and extensions
 run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) therefore pass
 `--dangerously-bypass-hook-trust`, which Codex accepts only on the command line, and the TUI
-forwards it to its app server. The fleet's Codex launch does not pass it yet, because Slime Mold's
-`codex_host` accepts no launch option before `--remote` other than `-c`.
+forwards it to its app server. The fleet launcher passes the same flag to Slime Mold's
+`codex_host` before `--remote` for Codex terminal launches.
 
 Channels are created by the first session that finds one missing, except under `~/wrksp/_external`
 and `~/wrksp/_scratch`. A group lives until its last member leaves it, and an ended session stays
