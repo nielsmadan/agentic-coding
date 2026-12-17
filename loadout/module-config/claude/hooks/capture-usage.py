@@ -4,13 +4,19 @@ import sys
 import tempfile
 from pathlib import Path
 
+RINGLEADER_CAPTURE_TTL_SECONDS = 600
 
-def would_lower_usage(previous: dict, snapshot: dict) -> bool:
+
+def keep_previous_capture(previous: dict, snapshot: dict) -> bool:
     try:
+        age = snapshot["captured_at"] - previous["captured_at"]
+        if age < 0:
+            return True
         last = previous["rate_limits"]["seven_day"]
         current = snapshot["rate_limits"]["seven_day"]
         return (
-            last["resets_at"] == current["resets_at"]
+            age <= RINGLEADER_CAPTURE_TTL_SECONDS
+            and last["resets_at"] == current["resets_at"]
             and current["used_percentage"] < last["used_percentage"] <= 100
         )
     except (KeyError, TypeError):
@@ -25,7 +31,7 @@ def save_usage(path: Path, snapshot: dict) -> None:
             previous = json.loads(path.read_text(encoding="utf-8"))
         except (FileNotFoundError, ValueError):
             previous = {}
-        if would_lower_usage(previous, snapshot):
+        if keep_previous_capture(previous, snapshot):
             return
         with tempfile.NamedTemporaryFile(
             mode="w",

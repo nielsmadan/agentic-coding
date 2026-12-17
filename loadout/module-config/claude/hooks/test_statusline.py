@@ -57,6 +57,21 @@ def calculate_fields(at: datetime) -> dict[str, str]:
     return dict(part.split("=", 1) for part in shlex.split(result.stdout))
 
 
+def capture_weekly_usage(directory: str, weekly: dict) -> None:
+    env = dict(os.environ, XDG_DATA_HOME=directory)
+    env.pop("ANTHROPIC_BASE_URL", None)
+    payload = {"cwd": directory, "rate_limits": {"seven_day": weekly}}
+    subprocess.run(
+        ["bash", str(STATUSLINE), "--capture-usage"],
+        input=json.dumps(payload),
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+
+
 class StatuslineUsageTest(unittest.TestCase):
     def test_daily_allowance_advances_at_five_am_local_time(self) -> None:
         before = calculate_fields(datetime(2026, 8, 24, 4, 59, tzinfo=TIMEZONE))
@@ -77,8 +92,6 @@ class StatuslineUsageTest(unittest.TestCase):
     def test_captures_current_weekly_usage_across_session_redraws(self) -> None:
         reset = (datetime.now(TIMEZONE) + timedelta(days=3)).timestamp()
         with tempfile.TemporaryDirectory() as directory:
-            env = dict(os.environ, XDG_DATA_HOME=directory)
-            env.pop("ANTHROPIC_BASE_URL", None)
             capture = Path(directory) / "ringleader/claude-limits.json"
 
             for used, resets_at, expected in (
@@ -88,20 +101,37 @@ class StatuslineUsageTest(unittest.TestCase):
                 (3, reset + 604800, 3),
             ):
                 weekly = {"used_percentage": used, "resets_at": resets_at}
-                payload = {"cwd": directory, "rate_limits": {"seven_day": weekly}}
-                subprocess.run(
-                    ["bash", str(STATUSLINE), "--capture-usage"],
-                    input=json.dumps(payload),
-                    env=env,
-                    text=True,
-                    capture_output=True,
-                    timeout=5,
-                    check=True,
-                )
+                capture_weekly_usage(directory, weekly)
                 self.assertEqual(
                     json.loads(capture.read_text())["rate_limits"]["seven_day"],
                     {"used_percentage": expected, "resets_at": resets_at},
                 )
+
+    def test_replaces_an_expired_capture_with_the_current_reading(self) -> None:
+        now = datetime.now(TIMEZONE)
+        reset = (now + timedelta(days=2)).timestamp()
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "ringleader/claude-limits.json"
+            capture.parent.mkdir()
+            capture.write_text(
+                json.dumps(
+                    {
+                        "captured_at": (now - timedelta(days=3)).timestamp(),
+                        "rate_limits": {
+                            "seven_day": {"used_percentage": 98, "resets_at": reset}
+                        },
+                    }
+                )
+            )
+
+            weekly = {"used_percentage": 88, "resets_at": reset}
+            capture_weekly_usage(directory, weekly)
+
+            snapshot = json.loads(capture.read_text())
+            self.assertEqual(snapshot["rate_limits"]["seven_day"], weekly)
+            self.assertGreater(
+                snapshot["captured_at"], (now - timedelta(minutes=1)).timestamp()
+            )
 
 
 if __name__ == "__main__":
