@@ -90,5 +90,41 @@ instructions = [
 [skills.guide]
 harnesses = []
 
+[skills.huh]
+harnesses = []
+
 [skills.qa-tour]
+harnesses = []
+
+[skills.ringleader-analyze]
+harnesses = []
+
+[skills.ringleader-cleanup]
+harnesses = []
+
+[skills.ringleader-finish]
+harnesses = []
+
+[skills.ringleader-init]
+harnesses = []
+
+[skills.ringleader-overview]
+harnesses = []
+
+[skills.ringleader-publish]
+harnesses = []
+
+[skills.ringleader-recommend]
+harnesses = []
+
+[skills.ringleader-triage]
+harnesses = []
+
+[skills.ringleader-usage]
+harnesses = []
+
+[skills.status]
+harnesses = []
+
+[skills.temp]
 harnesses = []
