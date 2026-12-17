@@ -1,0 +1,38 @@
+---
+name: brief
+description: Prepare and supervise spore work for a fleet project. Use when a lead or steward needs to split work, write a spore brief, give a plan the go-ahead, or accept a spore's result.
+---
+
+# Brief
+
+## Instructions
+
+1. Establish the outcome. For a large change, take decisions that need Niels through the fleet's proposal process. Split the work into independently verifiable tasks, each sized for one spore. Queue dependent work until its prerequisites are ready.
+2. Write one brief per task using the form below. Leave the implementation design to the spore. Choose its tier from `spores/profiles.toml` and name the flow. Use `chipshot` for a bounded change and `longshot` for a multi-hour build.
+3. Use the project's dispatch instructions when dispatch is enabled. Start one spore, answer its questions over Callboard, and check its plan and readiness against the brief. Give an explicit go-ahead on the plan through Callboard before starting the next spore.
+4. Accept when the spore's evidence establishes every done criterion. For a change, read the QA scenarios, results, and gaps, the review findings and their resolution, and the task PRs. Verify that each PR's `Reviewed` section covers its current head. For a diagnosis, check the requested findings against their sources, command output, or saved artifacts.
+
+## Brief form
+
+```markdown
+## Outcome
+
+## Why
+
+## Constraints the repo does not tell you
+
+## Done
+
+## Out of scope
+
+## Tier and flow
+```
+
+## Examples
+
+For a CSV import bug, ask for a row-specific error when an uploaded file has an invalid date. The support team needs the row number to help users correct their files. Use redacted fixtures because customer files contain personal data. Require CLI output for an invalid row and a passing import of a valid file. Leave export behaviour out of scope. Pick the lowest suitable tier in `spores/profiles.toml` and use `chipshot`.
+
+## Troubleshooting
+
+- If a plan exceeds the brief, explain the mismatch to the spore and review the revised plan before giving the go-ahead.
+- If a required result lacks evidence, keep the task open and ask for the specific check or artifact that would establish it.
