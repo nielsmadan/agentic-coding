@@ -9,8 +9,15 @@ description: Prepare and supervise spore work for a fleet project. Use when a le
 
 1. Establish the outcome. For a large change, take decisions that need Niels through the fleet's proposal process. Split the work into independently verifiable tasks, each sized for one spore. Queue dependent work until its prerequisites are ready.
 2. Write one brief per task using the form below. Leave the implementation design to the spore. Choose its tier from `spores/profiles.toml` and name the flow. Use `chipshot` for a bounded change and `longshot` for a multi-hour build.
+   Give the spore a readable path or attachment for the evidence it needs. For a private Callboard
+   message, relay the needed passage you can share in the brief or a direct message to the spore.
+   Keep the original message ID so you can verify the findings against the source.
 3. Use the project's dispatch instructions when dispatch is enabled. Start one spore, answer its questions over Callboard, and check its plan and readiness against the brief. Give an explicit go-ahead on the plan through Callboard before starting the next spore.
-4. Accept when the spore's evidence establishes every done criterion. For a change, read the QA scenarios, results, and gaps, the review findings and their resolution, and the task PRs. Verify that each PR's `Reviewed` section covers its current head. For a diagnosis, check the requested findings against their sources, command output, or saved artifacts.
+4. Before accepting, ask for the summary the spore will submit at finish. Verify its reported
+   harness, provider, exact model ID and effort against the worker's own session metadata. Match
+   the record to the native session ID confirmed at startup. If evidence is missing or a value
+   differs, ask for the relevant metadata or a corrected summary before recording acceptance.
+5. Accept when the spore's evidence establishes every done criterion. For a change, read the QA scenarios, results, and gaps, the review findings and their resolution, and the task PRs. Verify that each PR's `Reviewed` section covers its current head. For a diagnosis, check the requested findings against their sources, command output, or saved artifacts.
 
 ## Brief form
 
