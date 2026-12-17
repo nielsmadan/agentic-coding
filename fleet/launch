@@ -80,11 +80,11 @@ def adapter(harness, slimemold_env):
 
 
 def harness_argv(program, invocation, prompt_text):
-    flags = (
-        ("-c", "developer_instructions=" + json.dumps(prompt_text, ensure_ascii=False))
-        if invocation.role == "codex-server"
-        else ()
-    )
+    flags = ()
+    if invocation.role == "codex-server":
+        flags = ("-c", "developer_instructions=" + json.dumps(prompt_text, ensure_ascii=False))
+    elif invocation.role == "codex-ui":
+        flags = ("--dangerously-bypass-hook-trust",)
     return [*program, *flags, *invocation.model_args, *invocation.tail]
 
 

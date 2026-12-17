@@ -268,7 +268,16 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
             "codex", "gpt-model", "high", str(self.prompt), "--remote", socket, MESSAGE
         )
         self.assertEqual(
-            result["argv"], ["-I", "-m", "slimemold.codex_host", "--remote", socket, MESSAGE]
+            result["argv"],
+            [
+                "-I",
+                "-m",
+                "slimemold.codex_host",
+                "--dangerously-bypass-hook-trust",
+                "--remote",
+                socket,
+                MESSAGE,
+            ],
         )
         self.assertEqual(result["env"], self.fleet_env({}))
 
