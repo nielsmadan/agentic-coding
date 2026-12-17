@@ -7,7 +7,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from agent_weekly_usage import weekly_usage_lines
+from agent_weekly_usage import subscription_usage_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 Model = tuple[str | None, str | None]
@@ -35,7 +35,9 @@ def model_with_effort(model: str | None, effort: str | None) -> str:
     return f"{model} ({effort})" if effort else model
 
 
-def defaults(pix: str, home: Path, environ: dict[str, str]) -> dict[str, Model]:
+def defaults(
+    pix: str, pig: str, home: Path, environ: dict[str, str]
+) -> dict[str, Model]:
     claude_dir = Path(environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
     codex_dir = Path(environ.get("CODEX_HOME") or home / ".codex")
     config_dir = Path(environ.get("XDG_CONFIG_HOME") or home / ".config")
@@ -57,10 +59,12 @@ def defaults(pix: str, home: Path, environ: dict[str, str]) -> dict[str, Model]:
     )
     devin_model = environ.get("DEVIN_MODEL") or (devin.get("agent") or {}).get("model")
     pix_model, pix_effort = pix.rsplit(":", 1)
+    pig_model, pig_effort = pig.rsplit(":", 1)
     return {
         "claude": (claude_model, claude_effort),
         "codex": (codex.get("model"), codex.get("model_reasoning_effort")),
         "pix": (pix_model, pix_effort),
+        "pig": (pig_model, pig_effort),
         "devin": (devin_model, None),
     }
 
@@ -95,7 +99,7 @@ def advisor_models(startup_models: dict[str, Model]) -> list[tuple[str, str]]:
     return models
 
 
-def presets() -> tuple[str, list[list[str]]]:
+def presets() -> tuple[str, str, list[list[str]]]:
     output = subprocess.check_output(
         [
             "zsh",
@@ -103,11 +107,12 @@ def presets() -> tuple[str, list[list[str]]]:
             "-c",
             r"""
 source "$1/07-model-tiers.zsh" && source "$1/pi.zsh" || exit
-_pix_default_preset
+_pix_default_preset && _pig_default_preset || exit
 for tier in low mid high xhigh max; do
   claude=$(_agent_model_tier anthropic "$tier") || exit
   openai=$(_agent_model_tier openai "$tier") || exit
-  printf '%s\t%s\t%s\n' "$tier" "$claude" "$openai"
+  google=$(_agent_model_tier google-ai-ultra "$tier") || exit
+  printf '%s\t%s\t%s\t%s\n' "$tier" "$claude" "$openai" "$google"
 done
 """,
             "agents",
@@ -116,33 +121,34 @@ done
         text=True,
         timeout=5,
     )
-    pix, *rows = output.splitlines()
-    return pix, [row.split("\t") for row in rows]
+    pix, pig, *rows = output.splitlines()
+    return pix, pig, [row.split("\t") for row in rows]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Show agent models, tiers, advisor models, and weekly usage."
+        description="Show agent models, tiers, advisor models, and subscription usage."
     )
     parser.add_argument(
         "--refresh", action="store_true", help="refresh quotas configured in Ringleader"
     )
     args = parser.parse_args()
     try:
-        pix, tiers = presets()
+        pix, pig, tiers = presets()
     except (OSError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "agents: could not read shell model presets\n")
 
-    startup_models = defaults(pix, Path.home(), dict(os.environ))
+    startup_models = defaults(pix, pig, Path.home(), dict(os.environ))
     print("Default models")
     for agent, model in startup_models.items():
         print(f"  {agent:<7} {model_with_effort(*model)}")
 
-    print(f"\n  {'Tier':<6} {'claude':<30} codex / pix")
-    for tier, claude, openai in tiers:
+    print(f"\n  {'Tier':<6} {'claude':<30} {'codex / pix':<26} pig")
+    for tier, claude, openai, google in tiers:
         claude_model = model_with_effort(*claude.rsplit(":", 1))
         openai_model = model_with_effort(*openai.rsplit(":", 1))
-        print(f"  {tier:<6} {claude_model:<30} {openai_model}")
+        google_model = model_with_effort(*google.rsplit(":", 1))
+        print(f"  {tier:<6} {claude_model:<30} {openai_model:<26} {google_model}")
 
     print("\n/second-opinion models")
     advisors = advisor_models(startup_models)
@@ -151,10 +157,8 @@ def main() -> int:
     if not advisors:
         print("  No advisor profiles available from Pratfall")
 
-    print("\nWeekly subscription usage", flush=True)
-    for line in weekly_usage_lines(
-        args.refresh, ROOT / "loadout/module-config/claude/hooks"
-    ):
+    print("\nSubscription usage", flush=True)
+    for line in subscription_usage_lines(args.refresh, ROOT):
         print(line)
     return 0
 

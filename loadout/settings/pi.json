@@ -15,7 +15,11 @@
     "openrouter/meta/muse-ember",
     "openrouter/openai/gpt-6.2-sol",
     "vercel-ai-gateway/deepseek/deepseek-v4.1-flash",
-    "vercel-ai-gateway/moonshotai/kimi-k3.1-pro"
+    "vercel-ai-gateway/moonshotai/kimi-k3.1-pro",
+    "google-ai-ultra/gemini-4-carbon",
+    "google-ai-ultra/gemini-4-neon",
+    "google-ai-ultra/gemini-4-hydrogen",
+    "google-ai-ultra/gemini-3.5-flash-lite"
   ],
   "subagents": {
     "agentOverrides": {

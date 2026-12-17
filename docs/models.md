@@ -12,6 +12,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | Claude Max subscription | Claude Code login | `claude`, its tiers, `advisor-claude`, `cmdgen-claude` |
 | Claude API credit from the Max plan | `ANTHROPIC_COUNT_TOKENS_KEY`, mapped to `ANTHROPIC_API_KEY` inside pi only | `picc` |
 | ChatGPT subscription | Codex login, pi's `openai` login, Devin's ChatGPT connection | `codex`, its tiers, `pix`, `advisor-codex`, `cmdgen-codex`, the GPT lead in `devinx` when ChatGPT billing is enabled |
+| Google AI Ultra subscription | Pi's `google-ai-ultra` login | `pig`, its tiers, Pi's Gemini models under `/model` |
 | OpenRouter balance | `OPENROUTER_API_KEY` | pi's OpenRouter extras, OpenCode, `jina-fetch`, `distill`, the workbench checklist on pi |
 | OpenCode Go subscription | `OPENCODE_API_KEY` | `ocs`, `advisor-opencode`, `cmdgen-opencode` |
 | Factory | `FACTORY_API_KEY` | `droid`, `advisor-droid` |
@@ -28,6 +29,8 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `codex <tier>`, `pix <tier>` | ChatGPT subscription | low/mid/high GPT-6.2 Sol (low/medium/max), xhigh/max GPT-6.3 Astra (high/max) | `.airc.d/07-model-tiers.zsh` |
 | Codex sub-agents | ChatGPT subscription | GPT-6.2 Sol: `haiku` low, `sonnet` medium, `opus` xhigh | `loadout/instructions/codex-subagent-models.md` |
 | `pix` | ChatGPT subscription | GPT-6.2 Sol (max) | `.airc.d/pi.zsh` |
+| `pig` | Google AI Ultra subscription | Gemini 4 Neon (medium) | `.airc.d/pi.zsh`, `.airc.d/07-model-tiers.zsh` |
+| `pig <tier>` | Google AI Ultra subscription | Flash-Lite, Hydrogen, Neon, or Carbon by tier | `.airc.d/07-model-tiers.zsh` |
 | `devin` | Devin subscription | `fusion-gemini-4-neon-medium-sidekick-swe-2-1-medium` | `loadout/settings/devin.json` |
 | `devinx` | ChatGPT for the GPT lead when enabled, Devin for SWE-2.1 | `fusion-gpt-6-2-sol-max-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
 | `devini` | Devin subscription | `fusion-gemini-4-neon-high-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
@@ -36,6 +39,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `pi` `/model` | Token Pass | DeepSeek V4.1 Flash, Kimi K3.1 Pro | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | OpenRouter | Tencent Hy4 Flash, Muse Ember, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | ChatGPT subscription | GPT-6.3 Astra, GPT-6 Luna, GPT-5.6 Terra, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
+| `pi` `/model` | Google AI Ultra subscription | Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.5 Flash-Lite | `loadout/settings/pi.json` `enabledModels` |
 | `picc` | Anthropic API credit | Sonnet 5.5 (high) | `.airc.d/pi.zsh` |
 | `pi10` | the GX10, through the llm router (`LLM_ROUTER_KEY`) | Qwen3.8-Flash-Next, never hosted | `.airc.d/pi.zsh`, `loadout/module-config/pi/models.json` |
 | `opencode`, `oc` | OpenRouter | Muse Ember; GPT-6.2 Sol selectable | `loadout/settings/opencode.json` |

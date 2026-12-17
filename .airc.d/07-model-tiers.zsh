@@ -20,6 +20,15 @@ _agent_model_tier() {
         max gpt-6.3-astra:max
       )
       ;;
+    google-ai-ultra)
+      presets=(
+        low gemini-3.5-flash-lite:low
+        mid gemini-4-hydrogen:medium
+        high gemini-4-neon:medium
+        xhigh gemini-4-neon:xhigh
+        max gemini-4-carbon:high
+      )
+      ;;
     *) return 1 ;;
   esac
   [[ -n $tier && -n ${presets[$tier]} ]] || return 1

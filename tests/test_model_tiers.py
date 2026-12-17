@@ -175,6 +175,31 @@ _agent_iterm_run() {
                     ],
                 )
 
+    def test_pig_runs_tiers_and_default_through_google_ai_ultra(self):
+        prompt = "two words\nsecond line"
+        for tier in (None, "low", "mid", "high", "xhigh", "max"):
+            with self.subTest(tier=tier):
+                if tier is None:
+                    args = ()
+                    preset = "gemini-4-neon:medium"
+                else:
+                    args = (tier,)
+                    preset = ":".join(self.preset("google-ai-ultra", tier))
+                self.assertEqual(
+                    self.run_shell("pig", *args, "-p", prompt),
+                    [
+                        "pi",
+                        "pi-local",
+                        "pi",
+                        "--provider",
+                        "google-ai-ultra",
+                        "--model",
+                        preset,
+                        "-p",
+                        prompt,
+                    ],
+                )
+
     def test_pi10_runs_the_gx10_model_and_forwards_arguments(self):
         self.assertEqual(
             self.run_shell("pi10", "--thinking", "off", "-p", "hello"),

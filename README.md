@@ -253,32 +253,33 @@ To extend it:
 Reload with `source ~/.airc` (idempotent — re-sourcing won't duplicate PATH
 entries).
 
-`claude`, `codex`, and `pix` accept a tier as the first argument, followed by
+`claude`, `codex`, `pix`, and `pig` accept a tier as the first argument, followed by
 normal CLI arguments: `claude low`, `codex high resume --last`, or
 `pix mid -p "Explain this error"`. These select a model and effort for that session:
 
-| Tier | Claude | Codex / pix |
-|---|---|---|
-| `low` | Haiku 5.5 · high | GPT-6.2 Sol · low |
-| `mid` | Sonnet 5.5 · high | GPT-6.2 Sol · medium |
-| `high` | Fable 5.2 · low | GPT-6.2 Sol · max |
-| `xhigh` | Fable 5.2 · medium | GPT-6.3 Astra · high |
-| `max` | Fable 5.2 · max | GPT-6.3 Astra · max |
+| Tier | Claude | Codex / pix | pig |
+|---|---|---|---|
+| `low` | Haiku 5.5 · high | GPT-6.2 Sol · low | Gemini 3.5 Flash-Lite · low |
+| `mid` | Sonnet 5.5 · high | GPT-6.2 Sol · medium | Gemini 4 Hydrogen · medium |
+| `high` | Fable 5.2 · low | GPT-6.2 Sol · max | Gemini 4 Neon · medium |
+| `xhigh` | Fable 5.2 · medium | GPT-6.3 Astra · high | Gemini 4 Neon · xhigh |
+| `max` | Fable 5.2 · max | GPT-6.3 Astra · max | Gemini 4 Carbon · high |
 
-The mappings live in `.airc.d/07-model-tiers.zsh`; a normal `agent-models` run
-refreshes them alongside the other models using Artificial Analysis intelligence
-versus cost per task.
-Bare commands retain their existing defaults. Use `--` before a literal prompt
-that is exactly a tier name. Plain `pi` keeps its own configuration.
+The mappings live in `.airc.d/07-model-tiers.zsh`. The `agent-models` skill
+refreshes the Claude and Codex / pix tiers using Artificial Analysis intelligence
+versus cost per task. `pig` uses the Google AI Ultra login and defaults to
+Gemini 4 Neon at medium reasoning. Use `--` before a literal prompt that is
+exactly a tier name.
 
-Run `agents` to see the default models for Claude Code, Codex, pix and Devin,
-alongside the tier shortcuts, `/second-opinion` models from
-Pratfall, and weekly usage.
+Run `agents` to see the default models for Claude Code, Codex, pix, pig, and
+Devin, alongside the tier shortcuts, `/second-opinion` models from
+Pratfall, and subscription usage.
 Claude and Codex usage come from the latest available Ringleader snapshots.
 The signed number shows how many percentage points of today's allowance remain,
 with another seventh of the weekly allowance added at 5 a.m. local time.
 `agents --refresh` asks Ringleader to refresh quotas using its configured
-sign-ins. Devin shows its weekly quota in `/usage`.
+sign-ins. Google AI Ultra shows the live monthly allowance used by `pig`.
+Devin shows its weekly quota in `/usage`.
 
 ## Further reading
 

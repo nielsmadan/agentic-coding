@@ -1,13 +1,17 @@
 import json
 import shutil
 import subprocess
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
 
 
 @dataclass(frozen=True)
-class WeeklyUsage:
+class UsageWindow:
     used_percent: float
     observed_at: datetime
     resets_at: datetime | None
@@ -32,7 +36,40 @@ def ringleader_usage(*args: str, timeout: int = 10) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def window(snapshot: dict, observed: str | None, now: datetime) -> WeeklyUsage | None:
+def google_ai_ultra_quota(airc: Path) -> dict:
+    try:
+        token = subprocess.check_output(
+            [
+                "zsh",
+                "-f",
+                "-c",
+                'source "$1" && pi auth print-bearer-token --provider google-ai-ultra',
+                "agents",
+                str(airc),
+            ],
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        ).strip()
+        if not token or any(character.isspace() for character in token):
+            return {}
+        with closing(
+            HTTPSConnection("generativelanguage.googleapis.com", timeout=5)
+        ) as connection:
+            connection.request(
+                "GET",
+                "/v1alpha:getUsagePerUserQuota",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            response = connection.getresponse()
+            data = json.loads(response.read(65536)) if response.status == 200 else {}
+    except (OSError, ValueError, HTTPException, subprocess.SubprocessError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def window(snapshot: dict, observed: str | None, now: datetime) -> UsageWindow | None:
     used = snapshot.get("used_percent")
     if type(used) not in (int, float) or not 0 <= used < float("inf") or not observed:
         return None
@@ -44,12 +81,12 @@ def window(snapshot: dict, observed: str | None, now: datetime) -> WeeklyUsage |
             return None
     except (TypeError, ValueError):
         return None
-    return WeeklyUsage(used, observed_at, resets_at)
+    return UsageWindow(used, observed_at, resets_at)
 
 
 def current_window(
     provider: str, local: dict, report: dict, now: datetime
-) -> WeeklyUsage | None:
+) -> UsageWindow | None:
     candidates = [window(local, local.get("as_of"), now)]
     candidates.extend(
         window(snapshot, report.get("fetched_at"), now)
@@ -68,7 +105,7 @@ def current_window(
     )
 
 
-def daily_balance(sample: WeeklyUsage, now: datetime, jq_dir: Path) -> str:
+def daily_balance(sample: UsageWindow, now: datetime, jq_dir: Path) -> str:
     if sample.resets_at is None:
         return "reset time unavailable"
     payload = {
@@ -98,6 +135,16 @@ def daily_balance(sample: WeeklyUsage, now: datetime, jq_dir: Path) -> str:
     return f"{points:+d} pp today" if points else "0 pp today"
 
 
+def usage_summary(usage: UsageWindow, reset_format: str, *details: str) -> str:
+    reset = (
+        [usage.resets_at.astimezone().strftime(reset_format)]
+        if usage.resets_at is not None
+        else []
+    )
+    observed = usage.observed_at.astimezone().strftime("as of %b %d %H:%M")
+    return "  ·  ".join((*details, *reset, observed))
+
+
 def weekly_usage_lines(refresh: bool, jq_dir: Path) -> list[str]:
     local = ringleader_usage("windows")
     remote = ringleader_usage(
@@ -118,14 +165,42 @@ def weekly_usage_lines(refresh: bool, jq_dir: Path) -> list[str]:
             else:
                 summary = "No current weekly snapshot"
         else:
-            details = [
+            summary = usage_summary(
+                usage,
+                "resets %a %H:%M",
                 f"{usage.used_percent:g}% used",
                 daily_balance(usage, now, jq_dir),
-            ]
-            if usage.resets_at is not None:
-                details.append(usage.resets_at.astimezone().strftime("resets %a %H:%M"))
-            details.append(usage.observed_at.astimezone().strftime("as of %b %d %H:%M"))
-            summary = "  ·  ".join(details)
-        lines.append(f"  {label:<10} {summary}")
-    lines.append(f"  {'Devin':<10} Open /usage in Devin")
+            )
+        lines.append(f"  {label:<15} {summary}")
+    lines.append(f"  {'Devin':<15} Open /usage in Devin")
     return lines
+
+
+def google_usage_line(payload: dict, now: datetime) -> str:
+    remaining = payload.get("remainingPercentage")
+    monthly = None
+    if type(remaining) in (int, float) and 0 <= remaining <= 100:
+        monthly = window(
+            {
+                "used_percent": round(100 - remaining, 1),
+                "resets_at": payload.get("resetTime"),
+            },
+            now.isoformat(),
+            now,
+        )
+    summary = (
+        usage_summary(
+            monthly, "resets %b %d %H:%M", f"{monthly.used_percent:g}% used (monthly)"
+        )
+        if monthly is not None
+        else "Monthly usage unavailable"
+    )
+    return f"  {'Google AI Ultra':<15} {summary}"
+
+
+def subscription_usage_lines(refresh: bool, root: Path) -> Iterator[str]:
+    jq_dir = root / "loadout/module-config/claude/hooks"
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        ultra = executor.submit(google_ai_ultra_quota, root / ".airc")
+        yield from weekly_usage_lines(refresh, jq_dir)
+        yield google_usage_line(ultra.result(), datetime.now(UTC))
