@@ -69,6 +69,21 @@ def google_ai_ultra_quota(airc: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def antigravity_quota() -> dict:
+    try:
+        output = subprocess.check_output(
+            ["agy", "usage", "--json"],
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=8,
+        )
+        data = json.loads(output)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def window(snapshot: dict, observed: str | None, now: datetime) -> UsageWindow | None:
     used = snapshot.get("used_percent")
     if type(used) not in (int, float) or not 0 <= used < float("inf") or not observed:
@@ -176,18 +191,19 @@ def weekly_usage_lines(refresh: bool, jq_dir: Path) -> list[str]:
     return lines
 
 
+def window_from_remaining(
+    remaining: object, total: int, resets_at: object, now: datetime
+) -> UsageWindow | None:
+    if type(remaining) not in (int, float) or not 0 <= remaining <= total:
+        return None
+    used = round(100 * (total - remaining) / total, 1)
+    return window({"used_percent": used, "resets_at": resets_at}, now.isoformat(), now)
+
+
 def google_usage_line(payload: dict, now: datetime) -> str:
-    remaining = payload.get("remainingPercentage")
-    monthly = None
-    if type(remaining) in (int, float) and 0 <= remaining <= 100:
-        monthly = window(
-            {
-                "used_percent": round(100 - remaining, 1),
-                "resets_at": payload.get("resetTime"),
-            },
-            now.isoformat(),
-            now,
-        )
+    monthly = window_from_remaining(
+        payload.get("remainingPercentage"), 100, payload.get("resetTime"), now
+    )
     summary = (
         usage_summary(
             monthly, "resets %b %d %H:%M", f"{monthly.used_percent:g}% used (monthly)"
@@ -198,9 +214,51 @@ def google_usage_line(payload: dict, now: datetime) -> str:
     return f"  {'Google AI Ultra':<15} {summary}"
 
 
+def json_objects(value: object) -> list[dict]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
+def antigravity_usage_lines(payload: dict, now: datetime, jq_dir: Path) -> list[str]:
+    command = payload.get("command")
+    data = command.get("data") if isinstance(command, dict) else None
+    groups = json_objects(data.get("groups")) if isinstance(data, dict) else []
+    lines = []
+    for group in groups:
+        name = group.get("name")
+        if not isinstance(name, str) or "gemini" not in name.casefold():
+            continue
+        weekly = next(
+            (
+                bucket
+                for bucket in json_objects(group.get("buckets"))
+                if bucket.get("window") == "weekly"
+            ),
+            {},
+        )
+        usage = window_from_remaining(
+            weekly.get("remaining_fraction"), 1, weekly.get("reset_time"), now
+        )
+        if usage is None:
+            continue
+        summary = usage_summary(
+            usage,
+            "resets %b %d %H:%M",
+            f"{usage.used_percent:g}% used (weekly, {name})",
+            daily_balance(usage, now, jq_dir),
+        )
+        lines.append(f"  {'Antigravity':<15} {summary}")
+    return lines or [f"  {'Antigravity':<15} Weekly Gemini usage unavailable"]
+
+
 def subscription_usage_lines(refresh: bool, root: Path) -> Iterator[str]:
     jq_dir = root / "loadout/module-config/claude/hooks"
-    with ThreadPoolExecutor(max_workers=1) as executor:
+    with ThreadPoolExecutor(max_workers=2) as executor:
         ultra = executor.submit(google_ai_ultra_quota, root / ".airc")
+        antigravity = executor.submit(antigravity_quota)
         yield from weekly_usage_lines(refresh, jq_dir)
         yield google_usage_line(ultra.result(), datetime.now(UTC))
+        yield from antigravity_usage_lines(
+            antigravity.result(), datetime.now(UTC), jq_dir
+        )

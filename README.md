@@ -279,6 +279,7 @@ The signed number shows how many percentage points of today's allowance remain,
 with another seventh of the weekly allowance added at 5 a.m. local time.
 `agents --refresh` asks Ringleader to refresh quotas using its configured
 sign-ins. Google AI Ultra shows the live monthly allowance used by `pig`.
+Antigravity shows the weekly Gemini quota from `agy usage --json`.
 Devin shows its weekly quota in `/usage`.
 
 ## Further reading
