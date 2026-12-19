@@ -232,6 +232,11 @@ session when complete Bellhop inventories establish that the previous holder is 
 binding is still current. Configured fleet agents keep their launcher-managed routes. Use the
 operator transfer below to change the route of a pruned handle.
 
+A binding created before the upgrade needs its native route recorded by the upgraded Callboard.
+If the session still runs on that route, run a plain `callboard join <handle>` from that
+session. If it has ended, use the operator transfer below. The startup hook keeps a handle
+already routed to its session, so run the rejoin explicitly.
+
 For a requested standing handle, try a plain join with the compatible Callboard. If it reports a
 conflict, give the operator the current route so they can verify the intended session and decide
 whether to transfer it.
