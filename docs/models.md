@@ -13,11 +13,11 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | Claude API credit from the Max plan | `ANTHROPIC_COUNT_TOKENS_KEY`, mapped to `ANTHROPIC_API_KEY` inside pi only | `picc` |
 | ChatGPT subscription | Codex login, pi's `openai` login, Devin's ChatGPT connection | `codex`, its tiers, `pix`, `advisor-codex`, `cmdgen-codex`, the GPT lead in `devinx` when ChatGPT billing is enabled |
 | Google AI Ultra subscription | Pi's `google-ai-ultra` login | `pig`, its tiers, Pi's Gemini models under `/model` |
-| OpenRouter balance | `OPENROUTER_API_KEY` | pi's OpenRouter extras, OpenCode, `jina-fetch`, `distill`, the workbench checklist on pi |
+| OpenRouter balance | `OPENROUTER_API_KEY` | pi's OpenRouter extras, OpenCode, hosted public extraction in `jina-fetch` and `distill`, Pi workbench session naming and message summaries, Callboard message screening, extraction benchmarks |
 | OpenCode Go subscription | `OPENCODE_API_KEY` | `ocs`, `advisor-opencode`, `cmdgen-opencode` |
 | Factory | `FACTORY_API_KEY` | `droid`, `advisor-droid` |
 | Cursor subscription | Cursor login | `cursor-agent` / `agent` |
-| Vercel Token Pass ($150/month, featured open-weight models only) | `AI_GATEWAY_API_KEY` (Token Pass–restricted) | plain `pi`, `advisor-pi` |
+| Vercel Token Pass ($150/month, featured open-weight models only) | `AI_GATEWAY_API_KEY` (Token Pass–restricted) | plain `pi`, pi's Token Pass model picker entries, `advisor-pi` |
 
 ## Interactive sessions
 
@@ -35,7 +35,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `devinx` | ChatGPT for the GPT lead when enabled, Devin for SWE-2.1 | `fusion-gpt-6-2-sol-max-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
 | `devini` | Devin subscription | `fusion-gemini-4-neon-high-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
 | Devin sub-agents | Devin subscription | `haiku`/`sonnet` Sonnet 5.5 (medium), `opus` Opus 5.5 (high), as the `readonly-` and `worker-` profiles | `loadout/agents/`, `loadout/instructions/devin-subagent-models.md` |
-| `pi` | Token Pass | DeepSeek V4.1 Flash (max) | `loadout/settings/pi.json` |
+| `pi` | Token Pass | DeepSeek V4.1 Flash (max) | `loadout/settings/pi-model.json` |
 | `pi` `/model` | Token Pass | DeepSeek V4.1 Flash, Kimi K3.1 Pro | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | OpenRouter | Tencent Hy4 Flash, Muse Ember, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | ChatGPT subscription | GPT-6.3 Astra, GPT-6 Luna, GPT-5.6 Terra, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
@@ -60,5 +60,6 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `cxcli` | ChatGPT subscription | GPT-5.6 Luna (low) | `pratfall/config.toml` |
 | `occli` | OpenCode Go | Tencent Hy4 Flash | `pratfall/config.toml` |
 | `jina-fetch`, `distill` | the GX10's LiteLLM router, then OpenRouter | Qwen3.8-Flash-Next on the GX10 (`LLM_ROUTER_URL`, `LLM_ROUTER_KEY`) for public pages up to 85K chars and for all private input; otherwise DeepSeek V4.1 Flash 1017, fallback Gemini 3.1 Flash Lite. `distill` input is private unless `--public` | `bin/extraction.py` |
-| workbench checklist classifier, pi | OpenRouter | same pair as extraction | `mods/workbench/pi/checklist.ts` |
+| workbench session and message summaries, pi | OpenRouter | same pair as extraction | `mods/workbench/pi/checklist.ts`, `mods/workbench/pi/peer.ts` |
+| Callboard message screening | OpenRouter | `typesafe/jev-1.14` | `~/.config/callboard/config.toml` |
 | workbench checklist classifier, Claude Code | the session's own account | a fork of the session; `haiku` (low) for transcript-log classification | `mods/workbench/hooks/checklist.tsx` |

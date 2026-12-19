@@ -277,9 +277,10 @@ same shell defaults. The `claude-raw` and `codex-raw` launchers use the correspo
 shell wrappers to resume sessions outside nono. Edit the repository config for
 persistent settings changes.
 
-Run `agents` to see the default models for Claude Code, Codex, pix, pig, and
-Devin, alongside the tier shortcuts, `/second-opinion` models from
-Pratfall, and subscription usage.
+Run `agents` to see the default models, tier shortcuts, `/second-opinion`
+models from Pratfall, configured billing routes by provider, and subscription
+usage. The provider overview includes model pickers, command generators and
+background consumers such as Callboard screening and hosted extraction.
 Claude and Codex usage come from the latest available Ringleader snapshots.
 The signed number shows how many percentage points of today's allowance remain,
 with another seventh of the weekly allowance added at 5 a.m. local time.

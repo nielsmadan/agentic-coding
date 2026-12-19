@@ -2,10 +2,12 @@
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from textwrap import fill
 
 from agent_weekly_usage import subscription_usage_lines
 
@@ -13,20 +15,23 @@ ROOT = Path(__file__).resolve().parents[1]
 Model = tuple[str | None, str | None]
 
 
-def settings(installed: Path, source: str | None = None) -> dict:
-    path = installed
-    try:
-        if not path.exists():
-            if source is None:
-                return {}
-            path = ROOT / "loadout" / source
-        parse = tomllib.loads if path.suffix == ".toml" else json.loads
-        data = parse(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise TypeError("expected a settings object")
-    except (OSError, TypeError, ValueError):
-        print(f"agents: could not read settings from {path}", file=sys.stderr)
-        return {}
+def settings(installed: Path, *sources: str) -> dict:
+    paths = (
+        [installed]
+        if installed.exists()
+        else [ROOT / "loadout" / source for source in sources]
+    )
+    data = {}
+    for path in paths:
+        try:
+            parse = tomllib.loads if path.suffix == ".toml" else json.loads
+            config = parse(path.read_text(encoding="utf-8"))
+            if not isinstance(config, dict):
+                raise TypeError("expected a settings object")
+        except (OSError, TypeError, ValueError):
+            print(f"agents: could not read settings from {path}", file=sys.stderr)
+            return {}
+        data.update(config)
     return data
 
 
@@ -69,7 +74,7 @@ def defaults(
     }
 
 
-def advisor_models(startup_models: dict[str, Model]) -> list[tuple[str, str]]:
+def prat_profiles() -> list[dict]:
     try:
         output = subprocess.check_output(
             ["prat", "list", "profiles", "--json"],
@@ -77,10 +82,14 @@ def advisor_models(startup_models: dict[str, Model]) -> list[tuple[str, str]]:
             text=True,
             timeout=5,
         )
-        profiles = json.loads(output)["profiles"]
+        return json.loads(output)["profiles"]
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         return []
 
+
+def advisor_models(
+    startup_models: dict[str, Model], profiles: list[dict]
+) -> list[tuple[str, str]]:
     models = []
     for profile in profiles:
         name = profile["name"]
@@ -99,15 +108,129 @@ def advisor_models(startup_models: dict[str, Model]) -> list[tuple[str, str]]:
     return models
 
 
-def presets() -> tuple[str, str, list[list[str]]]:
+def provider_name(provider: str | None) -> str:
+    return {
+        "openai": "ChatGPT",
+        "google-ai-ultra": "Google AI Ultra",
+        "vercel-ai-gateway": "Vercel Token Pass",
+        "openrouter": "OpenRouter",
+        "opencode-go": "OpenCode Go",
+        "opencode": "OpenCode Zen",
+        "anthropic": "Anthropic",
+        "gx10": "GX10 (local)",
+    }.get(provider, provider or "Unspecified provider")
+
+
+def qualified_provider(model: str | None) -> str | None:
+    provider, separator, _ = (model or "").partition("/")
+    return provider if separator else None
+
+
+def provider_usage_lines(
+    pi: dict, opencode: dict, ocs: str | None, profiles: list[dict], screening: dict
+) -> list[str]:
+    uses = {
+        "Claude Max": ["claude / claude-raw (incl. tiers)", "Claude workbench"],
+        "Claude API credit": ["picc"],
+        "ChatGPT": [
+            "codex / codex-raw / pix (incl. tiers)",
+            "devinx GPT lead (if enabled)",
+        ],
+        "Google AI Ultra": ["pig (incl. tiers)"],
+        "Vercel Token Pass": [],
+        "OpenRouter": [
+            "jina-fetch / distill (hosted public extraction)",
+            "Pi workbench (session names and message summaries)",
+            "extraction benchmarks",
+        ],
+        "OpenCode Go": [],
+        "Devin": [
+            "devin / devini",
+            "devinx (SWE sidekick, GPT lead if billed through Devin)",
+        ],
+        "Factory": ["droid"],
+        "Cursor": ["cursor-agent / agent"],
+        "Antigravity": ["agy"],
+        "GX10 (local)": [
+            "pi10",
+            "jina-fetch / distill (private and local-first public extraction)",
+        ],
+    }
+    default_providers = {
+        "claude": "Claude Max",
+        "codex": "ChatGPT",
+        "pi": provider_name(pi.get("defaultProvider")),
+        "opencode": provider_name(qualified_provider(opencode.get("model"))),
+        "droid": "Factory",
+        "devin": "Devin",
+    }
+    for provider, usage in (
+        (default_providers["pi"], "pi (default)"),
+        (default_providers["opencode"], "opencode / oc (default)"),
+        (provider_name(qualified_provider(ocs)), "ocs"),
+    ):
+        uses.setdefault(provider, []).insert(0, usage)
+
+    pi_choices = {}
+    for choice in pi.get("enabledModels") or []:
+        provider, separator, model = choice.partition("/")
+        label = provider_name(provider if separator else None)
+        pi_choices.setdefault(label, []).append(model if separator else choice)
+    for provider, models in pi_choices.items():
+        uses.setdefault(provider, []).append(f"pi /model ({', '.join(models)})")
+
+    for provider, config in (opencode.get("provider") or {}).items():
+        if models := config.get("models"):
+            uses.setdefault(provider_name(provider), []).append(
+                f"OpenCode model picker ({', '.join(models)})"
+            )
+
+    commands = {
+        "cmdgen-claude": "ccli",
+        "cmdgen-codex": "cxcli",
+        "cmdgen-opencode": "occli",
+    }
+    for profile in profiles:
+        name, agent = profile["name"], profile["agent"]
+        if not name.startswith(("advisor-", "cmdgen-")):
+            continue
+        model = profile["options"].get("model")
+        provider = default_providers.get(agent, agent)
+        if agent in ("pi", "opencode") and (prefix := qualified_provider(model)):
+            provider = provider_name(prefix)
+        uses.setdefault(provider, []).append(commands.get(name, name))
+
+    if screening.get("enabled"):
+        usage = "callboard screening"
+        if model := screening.get("model"):
+            usage += f" ({model})"
+        uses.setdefault(provider_name(screening.get("provider")), []).append(usage)
+
+    label_width = max(map(len, uses))
+    return [
+        fill(
+            " · ".join(routes),
+            width=100,
+            initial_indent=f"  {provider:<{label_width}}  ",
+            subsequent_indent=" " * (label_width + 4),
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        for provider, routes in uses.items()
+        if routes
+    ]
+
+
+def presets() -> tuple[str, str, str | None, list[list[str]]]:
     output = subprocess.check_output(
         [
             "zsh",
             "-f",
             "-c",
             r"""
-source "$1/07-model-tiers.zsh" && source "$1/pi.zsh" || exit
+source "$1/07-model-tiers.zsh" && source "$1/pi.zsh" && source "$1/opencode.zsh" || exit
 _pix_default_preset && _pig_default_preset || exit
+print -r -- "${aliases[ocs]}"
 for tier in low mid high xhigh max; do
   claude=$(_agent_model_tier anthropic "$tier") || exit
   openai=$(_agent_model_tier openai "$tier") || exit
@@ -121,27 +244,50 @@ done
         text=True,
         timeout=5,
     )
-    pix, pig, *rows = output.splitlines()
-    return pix, pig, [row.split("\t") for row in rows]
+    pix, pig, ocs_alias, *rows = output.splitlines()
+    ocs_config = next(
+        (
+            arg.removeprefix("OPENCODE_CONFIG_CONTENT=")
+            for arg in shlex.split(ocs_alias)
+            if arg.startswith("OPENCODE_CONFIG_CONTENT=")
+        ),
+        "{}",
+    )
+    ocs = json.loads(ocs_config).get("model")
+    return pix, pig, ocs, [row.split("\t") for row in rows]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Show agent models, tiers, advisor models, and subscription usage."
+        description="Show agent models, tiers, advisor models, provider routes, and subscription usage."
     )
     parser.add_argument(
         "--refresh", action="store_true", help="refresh quotas configured in Ringleader"
     )
     args = parser.parse_args()
     try:
-        pix, pig, tiers = presets()
+        pix, pig, ocs, tiers = presets()
     except (OSError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "agents: could not read shell model presets\n")
 
-    startup_models = defaults(pix, pig, Path.home(), dict(os.environ))
+    home, environ = Path.home(), dict(os.environ)
+    config_dir = Path(environ.get("XDG_CONFIG_HOME") or home / ".config")
+    pi_dir = Path(environ.get("PI_CODING_AGENT_DIR") or home / ".pi" / "agent")
+    pi = settings(
+        pi_dir / "settings.json", "settings/pi.json", "settings/pi-model.json"
+    )
+    opencode = settings(config_dir / "opencode/opencode.json", "settings/opencode.json")
+    screening = settings(config_dir / "callboard/config.toml").get("security") or {}
+    profiles = prat_profiles()
+    startup_models = defaults(pix, pig, home, environ)
+    startup_models.update(
+        pi=(pi.get("defaultModel"), pi.get("defaultThinkingLevel")),
+        opencode=(opencode.get("model"), None),
+        ocs=(ocs, None),
+    )
     print("Default models")
     for agent, model in startup_models.items():
-        print(f"  {agent:<7} {model_with_effort(*model)}")
+        print(f"  {agent:<9} {model_with_effort(*model)}")
 
     print(f"\n  {'Tier':<6} {'claude':<30} {'codex / pix':<26} pig")
     for tier, claude, openai, google in tiers:
@@ -151,11 +297,15 @@ def main() -> int:
         print(f"  {tier:<6} {claude_model:<30} {openai_model:<26} {google_model}")
 
     print("\n/second-opinion models")
-    advisors = advisor_models(startup_models)
+    advisors = advisor_models(startup_models, profiles)
     for name, model in advisors:
         print(f"  {name:<16} {model}")
     if not advisors:
         print("  No advisor profiles available from Pratfall")
+
+    print("\nModel provider usage (configured routes)")
+    for line in provider_usage_lines(pi, opencode, ocs, profiles, screening):
+        print(line)
 
     print("\nSubscription usage", flush=True)
     for line in subscription_usage_lines(args.refresh, ROOT):
