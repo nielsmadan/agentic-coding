@@ -1,8 +1,10 @@
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from subprocess import CompletedProcess
 import json
 import unittest
+from unittest.mock import ANY, call, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,25 +35,21 @@ class ProjectAndHandle(unittest.TestCase):
         self.assertTrue(autojoin.has_channel(HOME / "wrksp/all/slimemold", HOME))
 
 
-class FreeHandle(unittest.TestCase):
-    def test_a_handle_held_by_a_live_session_moves_to_the_next_suffix(self):
+class AvailableHandles(unittest.TestCase):
+    def test_bound_handles_move_selection_to_the_next_suffix(self):
         participants = [
-            {"handle": "app1", "kind": "agent", "route": "live-a"},
-            {"handle": "app1-2", "kind": "agent", "route": "live-b"},
+            {"handle": "app1", "kind": "agent", "route": "session-a"},
+            {"handle": "app1-2", "kind": "agent", "route": "named-agent"},
         ]
-        self.assertEqual(autojoin.free_handle("app1", participants, {"live-a", "live-b"}), "app1-3")
+        self.assertEqual(next(autojoin.available_handles("app1", participants)), "app1-3")
 
-    def test_a_handle_whose_session_ended_is_reused(self):
-        participants = [{"handle": "app1", "kind": "agent", "route": "gone"}]
-        self.assertEqual(autojoin.free_handle("app1", participants, {"live-a"}), "app1")
+    def test_an_agent_handle_with_no_route_is_available(self):
+        participants = [{"handle": "app1", "kind": "agent", "route": None}]
+        self.assertEqual(next(autojoin.available_handles("app1", participants)), "app1")
 
     def test_a_human_handle_is_never_reused(self):
         participants = [{"handle": "niels", "kind": "human", "route": None}]
-        self.assertEqual(autojoin.free_handle("niels", participants, set()), "niels-2")
-
-    def test_live_routes_include_agent_names(self):
-        sessions = [{"session_id": "s1", "agent": None}, {"session_id": "s2", "agent": "builder"}]
-        self.assertEqual(autojoin.live_routes(sessions), {"s1", "s2", "builder"})
+        self.assertEqual(next(autojoin.available_handles("niels", participants)), "niels-2")
 
 
 class OwnHandle(unittest.TestCase):
@@ -62,6 +60,93 @@ class OwnHandle(unittest.TestCase):
     def test_a_handle_routed_to_this_agent_name_is_found(self):
         participants = [{"handle": "builder", "route": "builder"}]
         self.assertEqual(autojoin.own_handle(participants, {"session_id": "s9", "agent": "builder"}), "builder")
+
+
+class Autojoin(unittest.TestCase):
+    def test_a_restart_or_fork_with_a_new_native_id_joins_the_next_handle(self):
+        checkout = HOME / "wrksp/app"
+        cwd = str(checkout)
+        participants = [{"handle": "app", "kind": "agent", "route": "previous-session"}]
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": participants}), "")
+        success = CompletedProcess([], 0, "", "")
+
+        for session_id in ("restarted-session", "forked-session"):
+            session = {"session_id": session_id, "agent": None, "title": "app"}
+            with (
+                self.subTest(session_id=session_id),
+                patch.object(autojoin, "wait_for_session", return_value=session),
+                patch.object(autojoin, "checkout_of", return_value=(checkout, None)),
+                patch.object(autojoin, "run", side_effect=[who, success, success]) as run,
+            ):
+                self.assertEqual(
+                    autojoin.autojoin(cwd, HOME),
+                    "This session joined callboard as `app-2` and joined its project channel `group:app`.",
+                )
+                self.assertEqual(
+                    run.call_args_list,
+                    [
+                        call(["callboard", "who", "--json"], cwd=cwd),
+                        call(["callboard", "join", "app-2", "--json"], cwd=cwd, timeout=ANY),
+                        call(["callboard", "group", "join", "app"]),
+                    ],
+                )
+
+    def test_an_unlisted_reservation_uses_the_next_suffix(self):
+        checkout = HOME / "wrksp/app"
+        cwd = str(checkout)
+        session = {"session_id": "new-session", "agent": None}
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": []}), "")
+        error = {"code": "handle_taken", "message": "handle 'app' current route is previous-session"}
+        conflict = CompletedProcess([], 1, json.dumps({"status": "error", "error": error}), "")
+        success = CompletedProcess([], 0, "", "")
+
+        with (
+            patch.object(autojoin, "wait_for_session", return_value=session),
+            patch.object(autojoin, "checkout_of", return_value=(checkout, None)),
+            patch.object(autojoin, "run", side_effect=[who, conflict, success, success]) as run,
+            patch.object(autojoin.time, "monotonic", side_effect=[100.0, 100.0, 101.0]),
+        ):
+            self.assertEqual(
+                autojoin.autojoin(cwd, HOME),
+                "This session joined callboard as `app-2` and joined its project channel `group:app`.",
+            )
+            self.assertEqual(
+                run.call_args_list,
+                [
+                    call(["callboard", "who", "--json"], cwd=cwd),
+                    call(["callboard", "join", "app", "--json"], cwd=cwd, timeout=10.0),
+                    call(["callboard", "join", "app-2", "--json"], cwd=cwd, timeout=9.0),
+                    call(["callboard", "group", "join", "app"]),
+                ],
+            )
+
+    def test_a_join_failure_is_reported_when_it_cannot_advance(self):
+        checkout = HOME / "wrksp/app"
+        cwd = str(checkout)
+        session = {"session_id": "new-session", "agent": None}
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": []}), "")
+        cases = [
+            ("store_unavailable", "cannot open the store", [100.0, 100.0]),
+            ("handle_taken", "handle 'app' current route is previous-session", [100.0, 100.0, 110.0]),
+        ]
+        for code, message, times in cases:
+            error = {"code": code, "message": message}
+            failed = CompletedProcess([], 1, json.dumps({"status": "error", "error": error}), "")
+            with (
+                self.subTest(code=code),
+                patch.object(autojoin, "wait_for_session", return_value=session),
+                patch.object(autojoin, "checkout_of", return_value=(checkout, None)),
+                patch.object(autojoin, "run", side_effect=[who, failed]) as run,
+                patch.object(autojoin.time, "monotonic", side_effect=times),
+            ):
+                self.assertEqual(autojoin.autojoin(cwd, HOME), f"`callboard join app` failed: {message}")
+                self.assertEqual(
+                    run.call_args_list,
+                    [
+                        call(["callboard", "who", "--json"], cwd=cwd),
+                        call(["callboard", "join", "app", "--json"], cwd=cwd, timeout=10.0),
+                    ],
+                )
 
 
 class Output(unittest.TestCase):
