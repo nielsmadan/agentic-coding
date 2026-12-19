@@ -106,6 +106,8 @@ respected) belong to **§P**, which runs at `--all` and nowhere else.
 | `--all` | Full codebase + **§P project-level checks** | Glob `*.rs`, parallel agents |
 | `--multi` | Add external opinions | Combines with any scope above; invokes `second-opinion --quick` |
 
+--8<-- "review-scope-unpushed.md"
+
 ## Workflow
 
 1. **Determine scope** and filter to Rust files.

@@ -28,14 +28,16 @@ neither, use `--changed`; if that is empty, use `--unpushed`. Announce the resol
 | `--changed` (default; `--unpushed` when empty) | Union of staged and unstaged changes, plus untracked files. Read both `git diff --cached` and `git diff`; list untracked files with `git ls-files --others --exclude-standard` and inspect relevant contents. |
 | `--staged` | Staged changes only: `git diff --cached`. |
 | `--unstaged` | Unstaged changes: `git diff`, plus untracked files as above. |
-| `--unpushed` | Changes across all unpushed commits, using `git rev-list HEAD --not --remotes` to identify the oldest unpushed commit's parent through `HEAD`. Inspect that range's diff; exclude working-tree changes from feature selection. |
+| `--unpushed` | Changes since the upstream merge base (`git diff '@{u}...HEAD'`). Exclude working-tree changes from feature selection. |
 | `--all` | The whole current project; choose a short representative workflow, narrowed by the target when supplied. |
 
 For Git scopes, first read `git status --short`. If an explicitly selected scope,
 or the default after its unpushed fallback, is empty, say so and ask for a target
 or another scope; never fall back to pushed commits.
-For `--unpushed`, stop if there is no remote/upstream or the range reaches the root
-commit and cannot be resolved reliably. Outside a Git repository, request a target
+
+--8<-- "review-scope-unpushed.md"
+
+Outside a Git repository, request a target
 when none was supplied. If the selected changes contain no tourable behavior, say
 so rather than substituting an unrelated feature. Ask one scope question if
 unrelated features within the selection are equally plausible.

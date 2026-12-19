@@ -28,7 +28,7 @@ Macro-level review of system structure: how modules, layers, and components fit 
 |------|-------|--------|
 | (none) | Context-related code | Files from the current conversation context. If no context, ask the user to specify a target or use `--staged`/`--changed`/`--all`. |
 | `--staged` | Staged changes + their architectural context | `git diff --cached --name-only`, then read each file's surrounding module/layer to judge fit |
-| `--unpushed` | Unpushed commits + their architectural context | `git diff --name-only $(git rev-list HEAD --not --remotes \| tail -1)^..HEAD`, then read each file's surrounding module/layer to judge fit |
+| `--unpushed` | Unpushed commits + their architectural context | `git diff --name-only '@{u}...HEAD'`, then read each file's surrounding module/layer to judge fit |
 | `--changed` | Unstaged changes + their architectural context | `git diff --name-only`, then read each file's surrounding module/layer to judge fit |
 | `--all` | Full system | Map directory/module structure, then parallel agents per category |
 | `--multi` | Add external opinions | Combines with any scope; invokes `second-opinion --quick` |

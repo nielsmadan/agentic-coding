@@ -22,8 +22,10 @@ Generate project explanation documents in `docs/explain/`. Each aspect of the pr
 | `--all` | All six aspects above, dispatched to parallel sub-agents. |
 | `--diff [target]` | Explain a code change directly in the conversation. `target` may be a commit, revision range, branch comparison, PR number, or PR URL. With no target or scope flag, explain current tracked worktree changes against `HEAD` plus any untracked files, or the unpushed commits when the working tree is clean. This is a standalone, read-only mode: do not generate `docs/explain/` files or modify anything. |
 | `--staged` | Scope to files returned by `git diff --cached --name-only`. Combines with any aspect flag or with `--diff`. |
-| `--unpushed` | Scope to files changed across unpushed commits (`git diff --name-only $(git rev-list HEAD --not --remotes \| tail -1)^..HEAD`). Combines with any aspect flag or with `--diff`. |
+| `--unpushed` | Scope to files changed since the upstream merge base (`git diff --name-only '@{u}...HEAD'`). Combines with any aspect flag or with `--diff`. |
 | _topic_ | A positional word after an aspect flag narrows the focus (e.g. `--architecture database` = architecture of the database layer only, `--flows login` = just the login flow). |
+
+--8<-- "review-scope-unpushed.md"
 
 ## Usage
 
@@ -63,7 +65,7 @@ Resolve the change in this order:
 |-------|-------------------|
 | Diff already supplied by the user | The supplied diff and any repository context available locally |
 | `--staged` | `git diff --cached` |
-| `--unpushed` | The full unpushed range used by the document modes |
+| `--unpushed` | `git diff '@{u}...HEAD'` |
 | PR number or URL | PR metadata and patch; for GitHub, use `gh pr view` and `gh pr diff` |
 | Commit | The commit patch and metadata, using read-only git commands |
 | Revision range or branch comparison | The diff for that exact range or merge-base comparison |
@@ -88,10 +90,10 @@ Do not dump the whole diff or reproduce long functions. Quote only the snippets 
 | Mode | Scope |
 |------|-------|
 | `--staged` set | Output of `git diff --cached --name-only` |
-| `--unpushed` set | Output of `git diff --name-only $(git rev-list HEAD --not --remotes \| tail -1)^..HEAD` |
+| `--unpushed` set | Output of `git diff --name-only '@{u}...HEAD'` |
 | neither set | Whole project (respect `.gitignore`, skip `node_modules/`, `build/`, `dist/`, lockfiles, binaries) |
 
-Empty scope: if `--staged` is set but nothing is staged, tell the user to stage files first or drop `--staged`. Do not proceed. Likewise, if `--unpushed` is set but nothing is unpushed — or there is no remote/upstream so the range can't be determined reliably (or it walks back to the root commit) — tell the user and do not proceed.
+Empty scope: if `--staged` is set but nothing is staged, tell the user to stage files first or drop `--staged` and stop. For `--unpushed`, apply the scope rule above.
 
 ### 4. Write `preliminary.md` first
 Before dispatching aspect sub-agents, write `docs/explain/preliminary.md`. Keep it tight — just enough shared context that a new reader can follow the other docs:

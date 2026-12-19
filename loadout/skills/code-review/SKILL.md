@@ -113,7 +113,7 @@ Scope flags determine *which files* the reviewers inspect. The resolved scope is
 | Flag | Meaning |
 |------|---------|
 | `--staged` | Review staged changes only (`git diff --cached`). |
-| `--unpushed` | Review files changed across unpushed commits only (`git diff <last-pushed>..HEAD`). |
+| `--unpushed` | Review files changed since the upstream merge base (`git diff '@{u}...HEAD'`). |
 | `--changed` | Review unstaged changes only (`git diff`). |
 | `--all` | Review the whole repo (`git ls-files`). |
 
@@ -121,8 +121,10 @@ Scope flags determine *which files* the reviewers inspect. The resolved scope is
 - Exactly one scope flag may be passed. Multiple → error.
 - **Default (no scope flag):** behave as `--staged` if anything is staged; otherwise `--changed` if anything is unstaged; otherwise `--unpushed`, so a run right after a commit reviews that commit. Announce the resolved mode at the start of the run so the user isn't surprised. If nothing is unpushed either, or the range can't be determined reliably, abort and ask the user to pick a scope or target.
 - **Explicit `--staged` with nothing staged:** abort immediately with `Nothing staged. Re-run with --all or --changed.` (Explicit ≠ default — no silent fallback.)
-- **Explicit `--unpushed` with nothing unpushed:** abort immediately with `Nothing unpushed. Re-run with --staged, --changed, or --all.` If there is no remote/upstream (or the range walks back to the root commit) so the range can't be determined reliably, abort and ask the user to pick another scope. (Explicit ≠ default — no silent fallback.)
+- **Explicit `--unpushed` with an empty diff:** abort immediately with `No unpushed changes to review. Re-run with --staged, --changed, or --all.` If the upstream or merge base cannot be resolved, report the reason and ask the user to pick another scope.
 - **Target argument wins:** if a non-flag target is provided (e.g. `/code-review src/auth/`), it overrides scope flags entirely. The target is passed to all sub-agents as-is.
+
+--8<-- "review-scope-unpushed.md"
 
 ## Gotchas
 - Both modes silently drop findings that were not traced to a `file:line` in the code. Comprehensive mode uses independent scorers; quick mode trades that independent validation for a single reviewer's self-filter.
@@ -168,19 +170,19 @@ Otherwise, resolve the scope:
    - Run `git diff --cached --name-only`. If empty → abort: `Nothing staged. Re-run with --all or --changed.`
    - Resolved scope: `staged`.
 3. If `--unpushed` was passed explicitly:
-   - Resolve the range: `git rev-list HEAD --not --remotes` (oldest unpushed commit's parent → HEAD). If empty → abort: `Nothing unpushed. Re-run with --staged, --changed, or --all.` If there is no remote/upstream, or the range walks back to the root commit, abort and ask the user to pick another scope.
+   - Verify the upstream and merge base as described in Scope rules, then run `git diff --name-only '@{u}...HEAD'`. If empty or unresolvable, follow the explicit scope rule above.
    - Resolved scope: `unpushed`.
 4. If `--changed` was passed: resolved scope is `changed`.
 5. If `--all` was passed: resolved scope is `all`.
 6. If no scope flag was passed (default):
    - Run `git diff --cached --name-only`. If non-empty → resolved scope is `staged`.
    - Otherwise run `git diff --name-only`. If non-empty → resolved scope is `changed`.
-   - Otherwise resolve the unpushed range as in step 3. If it is non-empty and reliable → resolved scope is `unpushed`; otherwise abort: `Nothing staged, unstaged, or unpushed. Pass a target or --all.`
+   - Otherwise resolve the unpushed range as in step 3. If it is non-empty and reliable → resolved scope is `unpushed`. If empty, abort: `Nothing staged, unstaged, or unpushed. Pass a target or --all.` If unresolvable, report the reason and ask for a target or another scope.
    - Announce the resolution: `No scope flag — defaulting to --staged`, `No scope flag and nothing staged — defaulting to --changed`, or `No scope flag and a clean working tree — defaulting to --unpushed`.
 
 Compute the file list once based on resolved scope:
 - `staged` → `git diff --cached --name-only`
-- `unpushed` → `git diff --name-only $(git rev-list HEAD --not --remotes | tail -1)^..HEAD`
+- `unpushed` → `git diff --name-only '@{u}...HEAD'`
 - `changed` → `git diff --name-only`
 - `all` → `git ls-files`
 
@@ -242,7 +244,9 @@ Before launching any review agent, run `review-tidy --fix` exactly once against 
 
 With `--readonly`, pass `--report` in place of `--fix` in every row. Nothing is edited; report its items under `Tidy notes` instead of as applied cleanup.
 
-Treat its combined output as a preflight cleanup summary, not as review findings. Report how many comments were removed or rewritten and what mechanical fixes were applied, and list the deferred items, but do not send those items through scoring or severity triage. Continue immediately when they find nothing.
+Pass the resolved file list and the original diff when available, so cleanup uses the same scope as the reviewers.
+
+Treat its combined output as a preflight cleanup summary, separate from review findings and severity triage. Include comment coverage, removals, rewrites, deferred items, and mechanical fixes. Account for all scoped files and state any remaining coverage gaps explicitly before continuing to the review.
 
 If a non-file target has no writable local source files, skip the cleanup and state that it requires a local checkout; do not turn that limitation into a review finding.
 
@@ -354,7 +358,7 @@ pi has no Skill tool. Read `second-opinion/SKILL.md` from the skills directory a
 :::
 
 - `staged` → "Review the staged changes (`git diff --cached`) in this repository."
-- `unpushed` → "Review the changes across all unpushed commits (`git diff` against the last pushed commit) in this repository."
+- `unpushed` → "Review the changes since the upstream merge base (`git diff '@{u}...HEAD'`) in this repository."
 - `changed` → "Review the unstaged changes (`git diff`) in this repository."
 - `all` → "Review the codebase in this repository as a whole."
 - target given → "Review the following target in this repository: `<target>`."

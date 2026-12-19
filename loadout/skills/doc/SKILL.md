@@ -40,7 +40,7 @@ then runs your picks.
   tunnel-vision. Lead with the changed-files verdict. Staged wins; fall back to unstaged.
 - **Clean tree with unpushed commits → "is what I just committed documented?"** The same
   changed-files assess, centered on the files changed across the unpushed range.
-- **Clean tree, nothing unpushed → general review.** Whole-repo assess across all four lanes.
+- **Clean tree, empty or unavailable unpushed range → general review.** Whole-repo assess across all four lanes. State when the upstream or merge base could not be resolved.
 
 In either state, include uncaptured occasional manual tests from the current session in the
 Generate lane. Running a test may leave no code diff; apply `references/manual-tests.md` to
@@ -56,6 +56,8 @@ file, that surfaces even on a one-file diff.
 - Scope: `--all` (force whole repo), `--staged` / `--unpushed`, or `<target>`.
 - Mode: `--update` / `--review` / `--generate <target>` / `--session` force that action
   regardless of git state.
+
+--8<-- "review-scope-unpushed.md"
 
 **Requests to “create/apply our standard doc format” are structural.** Assess the
 repository's documentation against the current profiles in `references/principles.md`,

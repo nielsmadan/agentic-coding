@@ -28,7 +28,7 @@ Language-agnostic review of one question: **does the change do things the way th
 |------|-------|--------|
 | (none) | Context-related code | Files from the current conversation context. If no context, ask the user to specify files or use `--staged`/`--changed`/`--all`. |
 | `--staged` | Staged changes | `git diff --cached` |
-| `--unpushed` | Changes across unpushed commits | `git diff $(git rev-list HEAD --not --remotes \| tail -1)^..HEAD` |
+| `--unpushed` | Changes since the upstream merge base | `git diff '@{u}...HEAD'` |
 | `--changed` | Unstaged changes | `git diff` |
 | `--all` | Full codebase | `git ls-files`, grouped by directory and construct kind |
 

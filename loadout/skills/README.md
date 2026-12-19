@@ -331,12 +331,12 @@ Resolve git conflicts from any operation (merge, rebase, cherry-pick, stash, rev
 
 ### /review-comments
 
-Review comments in full-file context. Finds repeated rationale, stale or vague explanations, verbose "why" comments, code narration, and comments better replaced by naming or structure.
+Review comments in full-file context. Finds repeated rationale, stale or vague explanations, verbose "why" comments, code narration, and comments better replaced by naming or structure. Reports file coverage and uses parallel batches for large scopes.
 
 **Arguments:**
-- `--all` - Entire codebase (uses parallel agents)
+- `--all` - Entire maintained source tree
 - `--staged` - Git staged files
-- `--unpushed` - Files changed across all unpushed commits
+- `--unpushed` - Files changed since the upstream merge base
 - `--changed` - Git unstaged changes
 - `<target...>` - One or more source files or directories
 - `--fix` - Apply safe comment-only removals and rewrites

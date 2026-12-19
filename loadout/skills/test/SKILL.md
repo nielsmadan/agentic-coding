@@ -189,7 +189,7 @@ lane; run it explicitly to review without running the suite first.)
 |------|-------|--------|
 | (none) | Context-related tests | Find tests for recently discussed code |
 | `--staged` | Staged test files | `git diff --cached --name-only -- '*test*' '*spec*'` |
-| `--unpushed` | Test files changed across unpushed commits | `git diff --name-only $(git rev-list HEAD --not --remotes \| tail -1)^..HEAD -- '*test*' '*spec*'` |
+| `--unpushed` | Test files changed across unpushed commits | `git diff --name-only '@{u}...HEAD' -- '*test*' '*spec*'` |
 | `--changed` | Unstaged test files | `git diff --name-only -- '*test*' '*spec*'` |
 | `--all` | All test files | Glob `**/*test*.{ts,js,py,dart}` etc. |
 

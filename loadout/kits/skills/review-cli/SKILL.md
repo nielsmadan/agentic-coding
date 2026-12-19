@@ -81,6 +81,8 @@ A probe you could not run (no build, no fixture data) is reported as *not run*, 
 | `--all` | Whole CLI surface + **§P project-level checks** | Entry point, argument definitions, every subcommand handler, output and prompt helpers |
 | `--multi` | Add external opinions | Combines with any scope above; invokes `second-opinion --quick` |
 
+--8<-- "review-scope-unpushed.md"
+
 **Only `--all` runs §P.** At every other scope the review covers §1–§8 against what the diff
 introduces, and a §P finding is out of scope even if you notice it — note it in one line at the end
 if it is severe, but never as a review finding.

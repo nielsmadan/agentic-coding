@@ -51,9 +51,9 @@ review-react --multi          # Also get external advisor opinions
 | `--all` | Full codebase + **§P project-level checks** | Glob component and hook files, parallel agents |
 | `--multi` | Add external opinions | Combines with any scope above; invokes `second-opinion --quick` |
 
-If `--unpushed` cannot determine a range (nothing unpushed, no upstream, or the range walks back
-to the root commit), stop and ask the user to pick another scope. Drop files that neither render
-JSX nor call hooks.
+--8<-- "review-scope-unpushed.md"
+
+Drop files that neither render JSX nor call hooks.
 
 ## Instructions
 
