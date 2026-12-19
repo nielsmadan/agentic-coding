@@ -603,6 +603,9 @@ sync_mods
 if command -v codex &>/dev/null && command -v python3 &>/dev/null; then
   "$SCRIPT_DIR/bin/codex-statusline" --install
 fi
+if [[ "$PROFILE" != studio-agents ]] && command -v rl &>/dev/null; then
+  "$SCRIPT_DIR/bin/sync-ringleader-config"
+fi
 
 echo ""
 echo "✓  Sync complete (${PROFILE} profile)."

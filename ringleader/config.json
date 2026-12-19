@@ -1,0 +1,20 @@
+{
+  "ai": null,
+  "model": null,
+  "ai_command_prefix": [],
+  "enrich_model": null,
+  "analyze_model": null,
+  "llm_provider": "anthropic",
+  "roundup_stale_hours": 8,
+  "ai_connection": null,
+  "memory_recovery_retention_days": 30,
+  "memory_codex_sqlite_home": null,
+  "memory_claude_trust_file": null,
+  "session_filters": [],
+  "launchers": {},
+  "inbox_keys": "vim",
+  "usage_claude_auth": "env",
+  "usage_codex_auth": "disabled",
+  "usage_cache_seconds": 60,
+  "debug": false
+}

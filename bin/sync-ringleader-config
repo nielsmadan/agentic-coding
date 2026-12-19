@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def pi_launcher(name: str, shell_config: Path) -> dict:
+    output = subprocess.check_output(
+        [
+            "zsh",
+            "-f",
+            "-c",
+            r"""
+source "$1/07-model-tiers.zsh" && source "$1/pi.zsh" || exit
+pi() { printf '%s\0' "$@"; }
+"$2"
+""",
+            "sync-ringleader-config",
+            str(shell_config),
+            name,
+        ],
+        stdin=subprocess.DEVNULL,
+        timeout=5,
+        text=True,
+    )
+    if not output.endswith("\0"):
+        raise ValueError(f"{name} did not provide Pi arguments")
+    return {"agent": "pi", "args": output[:-1].split("\0")}
+
+
+def read_config(path: Path) -> dict:
+    config = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict):
+        raise TypeError(f"{path} must contain a JSON object")
+    return config
+
+
+def configured_launchers(config: dict) -> dict:
+    launchers = config.get("launchers", {})
+    if not isinstance(launchers, dict):
+        raise TypeError('"launchers" must be a JSON object')
+    return launchers
+
+
+def sync_config(path: Path, source: dict, shell_launchers: dict) -> None:
+    try:
+        existing = read_config(path)
+    except FileNotFoundError:
+        existing = {}
+    updated = {
+        **existing,
+        **source,
+        "launchers": {
+            **configured_launchers(existing),
+            **configured_launchers(source),
+            **shell_launchers,
+        },
+    }
+    if updated == existing:
+        return
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        delete=False,
+    ) as handle:
+        temporary = Path(handle.name)
+        try:
+            json.dump(updated, handle, indent=2)
+            handle.write("\n")
+            handle.flush()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    print(f"Updated Ringleader config in {path}")
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parents[1]
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    config = data_home / "ringleader/config.json"
+    try:
+        source = read_config(root / "ringleader/config.json")
+        launchers = {
+            name: pi_launcher(name, root / ".airc.d") for name in ("pix", "pig")
+        }
+        sync_config(config.resolve(), source, launchers)
+    except (OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Could not sync Ringleader config in {config}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

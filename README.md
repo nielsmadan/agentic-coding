@@ -271,6 +271,10 @@ versus cost per task. `pig` uses the Google AI Ultra login and defaults to
 Gemini 4 Neon at medium reasoning. Use `--` before a literal prompt that is
 exactly a tier name.
 
+When Ringleader is installed, `./sync.sh` applies the settings in
+`ringleader/config.json` and generates its `pix` and `pig` launchers from those
+same shell defaults. Edit the repository config for persistent settings changes.
+
 Run `agents` to see the default models for Claude Code, Codex, pix, pig, and
 Devin, alongside the tier shortcuts, `/second-opinion` models from
 Pratfall, and subscription usage.
