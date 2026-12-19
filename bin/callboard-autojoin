@@ -9,17 +9,22 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from itertools import chain, count
 from pathlib import Path
 
 NO_CHANNEL_DIRS = ("wrksp/_external", "wrksp/_scratch")
 WHOAMI_WAIT_SECONDS = 6.0
+COMMAND_TIMEOUT_SECONDS = 10.0
+JOIN_HELP_TIMEOUT_SECONDS = 2.0
 NAME_LIMIT = 64
 
 
-def run(args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
+def run(
+    args: list[str], cwd: str | None = None, *, timeout: float = COMMAND_TIMEOUT_SECONDS
+) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=10)
+        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as error:
         return subprocess.CompletedProcess(args, 127, "", str(error))
 
@@ -46,20 +51,12 @@ def has_channel(checkout: Path, home: Path) -> bool:
     return not any(checkout.is_relative_to(home / d) for d in NO_CHANNEL_DIRS)
 
 
-def live_routes(sessions: Iterable[Mapping[str, object]]) -> set[str]:
-    ids = {str(s["session_id"]) for s in sessions if s.get("session_id")}
-    agents = {str(s["agent"]) for s in sessions if s.get("agent")}
-    return ids | agents
-
-
-def free_handle(base: str, participants: Iterable[Mapping[str, object]], live: set[str]) -> str:
-    taken = {
-        str(p["handle"])
-        for p in participants
-        if p.get("kind") == "human" or str(p.get("route") or "-") in live
-    }
-    candidates = (base if n == 1 else f"{base[: NAME_LIMIT - len(str(n)) - 1]}-{n}" for n in range(1, 1000))
-    return next(c for c in candidates if c not in taken)
+def suffixed_handles(base: str, taken: Collection[str]) -> Iterator[str]:
+    for number in count(2):
+        suffix = f"-{number}"
+        candidate = f"{base[: NAME_LIMIT - len(suffix)]}{suffix}"
+        if candidate not in taken:
+            yield candidate
 
 
 def checkout_of(cwd: str) -> tuple[Path, str | None] | None:
@@ -128,13 +125,43 @@ def autojoin(cwd: str, home: Path) -> str:
     checkout, origin = located
     project = repo_name(origin, checkout)
     base = sanitize(str(session["agent"])) if session.get("agent") else default_handle(project, checkout)
-    sessions = json_of(run(["bellhop", "sessions", "--json"])) or {}
-    handle = free_handle(base, participants, live_routes(sessions.get("sessions") or []))
-    joined = run(["callboard", "join", handle], cwd=cwd)
-    if joined.returncode != 0:
-        return f"`callboard join {handle}` failed: {joined.stderr.strip()}"
-    channel = join_channel(project) if has_channel(checkout, home) else "has no project channel here"
-    return f"This session joined callboard as `{handle}` and {channel}."
+    taken = {
+        str(p["handle"]): p.get("kind")
+        for p in participants
+        if p.get("kind") == "human" or p.get("route")
+    }
+    deadline = time.monotonic() + COMMAND_TIMEOUT_SECONDS
+    try_base = base not in taken
+    if taken.get(base) == "agent":
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            help_result = run(
+                ["callboard", "join", "--help"],
+                cwd=cwd,
+                timeout=min(remaining, JOIN_HELP_TIMEOUT_SECONDS),
+            )
+            help_text = re.sub(r"\x1b\[[0-9;]*m", "", help_result.stdout)
+            try_base = help_result.returncode == 0 and any(
+                line.lstrip().startswith("--replace-route ")
+                for line in help_text.splitlines()
+            )
+    candidates = chain((base,) if try_base else (), suffixed_handles(base, taken))
+    failure = "Callboard join timed out before trying a handle."
+    for handle in candidates:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        joined = run(["callboard", "join", handle, "--json"], cwd=cwd, timeout=remaining)
+        if joined.returncode == 0:
+            channel = join_channel(project) if has_channel(checkout, home) else "has no project channel here"
+            return f"This session joined callboard as `{handle}` and {channel}."
+        raw_error = (json_of(joined) or {}).get("error")
+        error = raw_error if isinstance(raw_error, dict) else {}
+        diagnostic = error.get("message") or joined.stderr.strip() or f"exit {joined.returncode}"
+        failure = f"`callboard join {handle}` failed: {diagnostic}"
+        if error.get("code") != "handle_taken":
+            break
+    return failure
 
 
 def hook_output(note: str, harness: str | None) -> str:
