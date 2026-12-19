@@ -108,7 +108,9 @@
       "$HOME/.docker/contexts",
       "$HOME/.local/share/claude",
       "$HOME/.local/share/cursor-agent",
-      "$HOME/.local/share/devin"
+      "$HOME/.local/share/devin",
+      "$HOME/.gemini/antigravity-cli/conversations",
+      "$HOME/.gemini/antigravity-cli/log"
     ],
     "read_file": [
       "$HOME/.gitconfig-local",
@@ -126,7 +128,9 @@
       "$HOME/Library/Keychains/agent-signing.keychain-db",
       "$HOME/.android/adbkey",
       "$HOME/.android/adbkey.pub",
-      "$HOME/.android/adb_known_hosts.pb"
+      "$HOME/.android/adb_known_hosts.pb",
+      "$HOME/.gemini/antigravity-cli/history.jsonl",
+      "$HOME/.gemini/antigravity-cli/conversation_summaries.db"
     ],
     "deny": [
       "$HOME/.dolt/creds",
