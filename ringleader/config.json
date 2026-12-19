@@ -11,7 +11,16 @@
   "memory_codex_sqlite_home": null,
   "memory_claude_trust_file": null,
   "session_filters": [],
-  "launchers": {},
+  "launchers": {
+    "claude-raw": {
+      "agent": "claude-code",
+      "args": ["--rl-raw"]
+    },
+    "codex-raw": {
+      "agent": "codex",
+      "args": ["--rl-raw"]
+    }
+  },
   "inbox_keys": "vim",
   "usage_claude_auth": "env",
   "usage_codex_auth": "disabled",

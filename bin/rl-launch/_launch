@@ -4,7 +4,16 @@
 # own model calls capture stdout and get the real binary.
 name=${0:t}
 path=(${path:#${0:h}})
-if [[ -t 1 && -z $AGENT_SANDBOX ]]; then
+raw_index=${argv[(i)--rl-raw]}
+if [[ $name == (claude|codex) ]] && (( raw_index < ${argv[(i)--]} )); then
+  if [[ -n $AGENT_SANDBOX ]]; then
+    print -u2 -r -- "$name-raw: cannot launch outside the current sandbox"
+    exit 1
+  fi
+  argv[$raw_index]=()
+  name+=-raw
+fi
+if [[ $name == (claude-raw|codex-raw) || ( -t 1 && -z $AGENT_SANDBOX ) ]]; then
   source ~/.airc
   $name "$@"
 elif [[ -t 1 && $name == codex ]]; then

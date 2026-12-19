@@ -273,7 +273,9 @@ exactly a tier name.
 
 When Ringleader is installed, `./sync.sh` applies the settings in
 `ringleader/config.json` and generates its `pix` and `pig` launchers from those
-same shell defaults. Edit the repository config for persistent settings changes.
+same shell defaults. The `claude-raw` and `codex-raw` launchers use the corresponding
+shell wrappers to resume sessions outside nono. Edit the repository config for
+persistent settings changes.
 
 Run `agents` to see the default models for Claude Code, Codex, pix, pig, and
 Devin, alongside the tier shortcuts, `/second-opinion` models from
