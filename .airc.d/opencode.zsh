@@ -16,7 +16,6 @@ opencode() {
 alias oc="opencode"
 # The OpenCode 2 TUI has no --model flag.
 alias ocs='OPENCODE_CONFIG_CONTENT='\''{"model":"opencode-go/minimax-m4"}'\'' opencode'
-alias occof="opencode --continue --fork"
 
 # OpenCode scans ~/.claude/skills and .claude/skills as well as its own, and
 # resolves a duplicate name by race — skill/index.ts loads every SKILL.md under

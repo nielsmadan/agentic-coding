@@ -100,7 +100,7 @@ MCP servers) are **not** auto-installed — set those up separately.
 | `publish/` | Generator and fail-closed manifest for the public skills collection ([nielsmadan/skills](https://github.com/nielsmadan/skills)) |
 | `loadout/kits/` | Kit manifests (`mobile.toml`, `flutter.toml`, `react-base.toml`, `react-native.toml`, `react-web.toml`, `web.toml`, `swift.toml`, `swiftui.toml`, `macos.toml`) and shared catalog parts |
 | `.airc` / `.airc.d/` | Shell entry point and per-topic zsh files (PATH, env vars, aliases/functions per tool) |
-| `bin/` | Standalone CLI scripts on PATH (`ccmove`, `clcof`) |
+| `bin/` | Standalone CLI scripts on PATH (`ccmove`, `tmx`) |
 | `docs/` | Repo notes |
 
 ## The four agents
@@ -254,7 +254,7 @@ Reload with `source ~/.airc` (idempotent — re-sourcing won't duplicate PATH
 entries).
 
 `claude`, `codex`, `pix`, and `pig` accept a tier as the first argument, followed by
-normal CLI arguments: `claude low`, `codex high resume --last`, or
+normal CLI arguments: `claude low`, `codex high "Review this diff"`, or
 `pix mid -p "Explain this error"`. These select a model and effort for that session:
 
 | Tier | Claude | Codex / pix | pig |
@@ -271,11 +271,14 @@ versus cost per task. `pig` uses the Google AI Ultra login and defaults to
 Gemini 4 Neon at medium reasoning. Use `--` before a literal prompt that is
 exactly a tier name.
 
+Use `rl resume` to pick a session, `rl resume --last` to resume the latest one,
+and `rl resume --fork` to fork a session.
+
 When Ringleader is installed, `./sync.sh` applies the settings in
 `ringleader/config.json` and generates its `pix` and `pig` launchers from those
-same shell defaults. The `claude-raw` and `codex-raw` launchers use the corresponding
-shell wrappers to resume sessions outside nono. Edit the repository config for
-persistent settings changes.
+same shell defaults. Use `rl resume --to claude-raw` or `rl resume --to codex-raw`
+to resume sessions outside nono through the corresponding shell wrappers. Edit
+the repository config for persistent settings changes.
 
 Run `agents` to see the default models, tier shortcuts, `/second-opinion`
 models from Pratfall, configured billing routes by provider, and subscription

@@ -29,20 +29,6 @@ _claude_raw_launch() {
   AGENT_HARNESS=claude sops-exec claude "${reply[@]}" "$@"
 }
 
-alias clco-raw="claude-raw --continue"
-
-clcof() {
-  local name
-  name="$(command clcof)" || return
-  claude --continue --fork-session --name "$name" "$@"
-}
-
-clcof-raw() {
-  local name
-  name="$(command clcof)" || return
-  claude-raw --continue --fork-session --name "$name" "$@"
-}
-
 claude() {
   local preset
   if preset=$(_agent_model_tier anthropic "${1:-}"); then

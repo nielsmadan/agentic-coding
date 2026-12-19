@@ -30,9 +30,3 @@ picc() {
     'ANTHROPIC_API_KEY=$ANTHROPIC_COUNT_TOKENS_KEY exec pi "$@"' picc \
     --model anthropic/claude-sonnet-5-5:high "$@"
 }
-
-picof() {
-  local session
-  session="$(command picof)" || return
-  pi --fork "$session" "$@"
-}

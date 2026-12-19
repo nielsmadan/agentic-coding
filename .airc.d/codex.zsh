@@ -37,11 +37,6 @@ _codex_command() {
   fi
 }
 
-alias cxcof="codex fork --last"
-
-alias cxco-raw="codex-raw resume --last"
-alias cxcof-raw="codex-raw fork --last"
-
 codex() {
   local preset
   if preset=$(_agent_model_tier openai "${1:-}"); then

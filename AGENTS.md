@@ -42,7 +42,7 @@ environment and the tools around it.
 - `.airc` - entry point sourced from `~/.zshrc` (symlinked from `~/.airc`); exports `AC_DIR`, the repo's own location, and loads everything under `.airc.d/`. Nothing may assume `~/ac`: on the Studio the repo is a read-only checkout at `/opt/ac`, so `.airc.d/` uses `$AC_DIR`, hook commands call `~/.local/bin/agent-sandbox-status` (linked by `sync.sh`), and `sync.sh` writes nothing into the repo on a profile without nono
 - `.airc.d/` - one `.zsh` file per topic, sourced in glob order
   - `00-path.zsh` puts `bin/` on PATH; `10-env.zsh` sets shared env vars; the rest hold aliases/functions per tool
-- `bin/` - standalone CLI scripts on PATH (e.g. `ccmove`, `clcof`); add new ones here rather than as zsh functions. `.airc.d/00-path.zsh` covers interactive shells only — a script that must also run under launchd needs an explicit `~/.local/bin` symlink in `sync.sh`'s `SYMLINKS` (as `jina-fetch` and `sops-exec` have)
+- `bin/` - standalone CLI scripts on PATH (e.g. `ccmove`, `tmx`); add new ones here rather than as zsh functions. `.airc.d/00-path.zsh` covers interactive shells only — a script that must also run under launchd needs an explicit `~/.local/bin` symlink in `sync.sh`'s `SYMLINKS` (as `jina-fetch` and `sops-exec` have)
 
 **Almost nothing is staged in this repo any more.** loadout writes each generated file straight
 to the path its agent reads — `~/.claude/settings.json`, `~/.claude/CLAUDE.md`,
