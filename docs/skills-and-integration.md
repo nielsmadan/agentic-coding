@@ -564,6 +564,11 @@ it for the rest of the thread after a single read slower than one second, so the
 provider answers from each thread's last footer and renders on a worker thread. Open a
 new Codex session after installing and use `/statusline` to change the selected footer.
 
+`./sync.sh` also installs `bin/antigravity-statusline` as Antigravity's custom status line
+when its settings have none. It adapts the live model, effort, context and matching weekly
+quota bucket to Claude's renderer. Gemini model names appear without the `Gemini` prefix.
+Antigravity reads the command from `~/.gemini/antigravity-cli/settings.json`.
+
 ## Hooks
 
 Hook **scripts** live in `loadout/module-config/claude/hooks/`; their **wiring** is a separate slice, `loadout/hooks/claude.json`. Neither belongs in `~/.claude/settings.json`, which is generated in full and will discard the edit at the next `loadout sync`. When adding one:
