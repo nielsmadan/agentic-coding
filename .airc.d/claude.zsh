@@ -15,9 +15,8 @@ _claude_launch() {
     claude-raw "$@"
     return
   fi
-  # claude-local cannot read ~/.config/bellhop, and Claude refuses to start on an unreadable --mcp-config.
-  local -a reply=()
-  _agent_unsandboxed_profile && _claude_mcp_args
+  local -a reply
+  _claude_mcp_args
   AGENT_HARNESS=claude _agent_sandboxed claude-local claude "${reply[@]}" "$@"
 }
 

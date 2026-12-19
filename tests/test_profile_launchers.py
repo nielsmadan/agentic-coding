@@ -112,7 +112,7 @@ sops-exec() {{ printf '%s\\n' "$@"; }}
                 self.assertEqual(result.stdout.splitlines(),
                                  ["claude", f"--mcp-config={relay}", "mcp", "list"])
 
-    def test_sandboxed_claude_omits_the_bellhop_relay(self):
+    def test_sandboxed_claude_passes_the_bellhop_relay(self):
         relay = Path(self.temporary.name) / "bellhop" / "bellhop-mcp.json"
         relay.parent.mkdir()
         relay.write_text("{}")
@@ -126,7 +126,8 @@ _agent_sandboxed() { shift; printf '%s\\n' "$@"; }
 claude mcp list
 ''')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), ["claude", "mcp", "list"])
+        self.assertEqual(result.stdout.splitlines(),
+                         ["claude", f"--mcp-config={relay}", "mcp", "list"])
 
     def test_profile_switch_is_read_on_each_call(self):
         result = self.run_shell('''
