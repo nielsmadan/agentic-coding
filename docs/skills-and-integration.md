@@ -183,18 +183,20 @@ Three pieces here use it:
 Handles and channels are named after the repository, the last part of `origin` (the checkout's
 folder name without its trailing digits when there is none), so they survive a moved or renamed folder and every checkout of a repo
 shares one channel. A session's handle adds the digits that end its checkout's folder name
-(`callboard/dev2` is `callboard2`). When that handle has a route or belongs to a human, the next
-session looks for an available suffix starting with `-2`. A bound route reserves its handle even
-when it is absent from Bellhop's session inventory.
+(`callboard/dev2` is `callboard2`). A conflict for that default sends the next session to an
+available suffix starting with `-2`.
 
 `bin/callboard-autojoin` applies these rules at session start. It is a `SessionStart` hook for
 Claude, Codex and Devin (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. It waits up to
 six seconds for bellhop to place the session (hooklinesinker registers it from the same event),
-keeps a handle already routed to the session ID or named Bellhop agent, and otherwise picks an
-available handle using `callboard who`. If a plain `callboard join` returns `handle_taken` because
-the candidate was pruned or taken after the listing, the hook tries the next default suffix.
-All attempts share the same join timeout. On success it joins or creates the channel, then prints
-one `Callboard:` line with the outcome.
+keeps a handle already routed to the session ID or named Bellhop agent, and otherwise tries its
+default with a plain `callboard join`. It skips human handles. For a default already routed to
+another session, it tries the default only if `callboard join --help` advertises
+`--replace-route`. Older versions can transfer a handle on a plain join, including a pruned
+handle omitted by `callboard who`. Use a compatible Callboard for guarded joins. On
+`handle_taken`, the hook skips occupied suffixes from `callboard who` and tries the next
+candidate. The help probe and all join attempts share the same timeout. On success the hook
+joins or creates the channel and prints a `Callboard:` line with the outcome.
 Codex runs a new or changed hook only after the user trusts it, and stops at a "Hooks need review"
 screen at startup until they do. Claude and Pi have no such gate: a folder's hooks and extensions
 run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) therefore pass
@@ -214,11 +216,25 @@ each send is scored by `typesafe/jev-1.14` through the Camlock helper, installed
 key is refused, so `.airc.d/callboard.zsh` runs `callboard` through `sops-exec` in a shell that
 lacks it, such as the user's terminal.
 
-#### Transfer a standing handle
+#### Recover a standing handle
 
-A standing session can restart with a new native ID and no named Bellhop route. The hook sees the
-same identity information for such a restart as for a fork. Keep the existing binding until an
-operator verifies the intended session and transfers it.
+Install the matching Callboard and ac builds together. Once the installed Callboard documents
+`auto_reclaim_handles`, the operator can set it before any table headers in the machine's
+`$XDG_CONFIG_HOME/callboard/config.toml` (default `~/.config/callboard/config.toml`). The list
+defaults to empty and takes exact local handles for the operator's standing sessions.
+
+```toml
+auto_reclaim_handles = ["standing-name"]
+```
+
+Callboard owns this setting. A plain join can recover a designated handle for a new native
+session when complete Bellhop inventories establish that the previous holder is gone and the
+binding is still current. Configured fleet agents keep their launcher-managed routes. Use the
+operator transfer below to change the route of a pruned handle.
+
+For a requested standing handle, try a plain join with the compatible Callboard. If it reports a
+conflict, give the operator the current route so they can verify the intended session and decide
+whether to transfer it.
 
 1. On the machine that owns the handle, check that `callboard join --help` lists
    `--replace-route`. Get the current route from `callboard who` or the join conflict.
