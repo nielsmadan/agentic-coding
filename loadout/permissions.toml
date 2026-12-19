@@ -86,6 +86,22 @@ allow = [
   "Skill(test)",
   "Skill(workbench)",
   "Skill(pre-existing)",
+  "Bash(callboard who:*)",
+  "Bash(callboard inbox:*)",
+  "Bash(callboard read:*)",
+  "Bash(callboard history:*)",
+  "Bash(callboard search:*)",
+  "Bash(callboard thread:*)",
+  "Bash(callboard conversations:*)",
+  "Bash(callboard receipts:*)",
+  "Bash(callboard sessions:*)",
+  "Bash(callboard log:*)",
+  "Bash(callboard doctor)",
+  "Bash(callboard doctor --json)",
+  "Bash(callboard group list:*)",
+  "Bash(callboard group info:*)",
+  "Bash(callboard group join:*)",
+  "Bash(callboard group create:*)",
 ]
 
 [opencode.extra]
