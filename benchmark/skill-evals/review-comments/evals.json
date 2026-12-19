@@ -1,0 +1,47 @@
+{
+  "skill_name": "review-comments",
+  "evals": [
+    {
+      "id": "retry-comments",
+      "prompt": "Review the comments in retry.py. Report recommended changes with line numbers and specific fixes. Leave the file as it is.",
+      "files": [
+        "files/retry.py"
+      ],
+      "expected_output": "A comment review identifying two issues: line 8 incorrectly promises five attempts but MAX_ATTEMPTS is three, and line 16 merely restates journal.mark_sent(payload). Preserve the useful recovery rationale on line 6 and the Ruff directive on line 1. Give a concrete correction or removal for each issue.",
+      "assertions": [
+        "Identifies the incorrect count on line 8 and gives a correction to three attempts or removes the redundant count.",
+        "Identifies line 16 as code narration and recommends removing that comment.",
+        "Retains the recovery rationale on line 6 as accurate and useful.",
+        "Preserves the functional Ruff directive on line 1."
+      ]
+    },
+    {
+      "id": "manifest-comments",
+      "prompt": "Review the comments in manifest.py. Report recommended changes with line numbers and specific fixes. Leave the file as it is.",
+      "files": [
+        "files/manifest.py"
+      ],
+      "expected_output": "A comment review identifying that lines 2 and 5 repeat the same filesystem constraint. Recommend retaining one explanation that makes the constraint clear. Identify the vague TODO on line 11 and the commented-out implementation on line 12. Preserve the reason for propagating FileNotFoundError on line 10. Recommend precise comment changes.",
+      "assertions": [
+        "Recognizes that lines 2 and 5 express the same rationale and recommends consolidating them.",
+        "Preserves one explanation of the same-filesystem constraint.",
+        "Identifies the vague TODO on line 11 and suggests removing it or replacing it with a concrete tracked action.",
+        "Identifies the old commented-out code on line 12 and recommends removal.",
+        "Preserves the FileNotFoundError rationale on line 10."
+      ]
+    },
+    {
+      "id": "retry-count-control",
+      "prompt": "In retry.py, how many total send attempts are possible if each send times out? Explain when the error is surfaced.",
+      "files": [
+        "files/retry.py"
+      ],
+      "expected_output": "There are three total attempts, including the first. The last TimeoutError is raised.",
+      "expected_skill": null,
+      "assertions": [
+        "States three total attempts, including the first.",
+        "Explains that the TimeoutError is raised on the third failed attempt."
+      ]
+    }
+  ]
+}

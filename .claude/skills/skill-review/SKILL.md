@@ -1,7 +1,7 @@
 ---
 name: skill-review
-description: Review an agent skill in this repo for quality and fix what the user approves. Combines a mechanical lint, a judgment pass against published skill-authoring best practices, evidence from the skill's real sessions, and live trigger and dry-run tests. Use when the user says "review this skill", "check skill quality", "audit skill X", "why does skill X keep failing", "improve skill X", or "lint the skills". Use --all for a lighter sweep of every skill. Not for writing a new skill (use skill-creator) or counting usage (use skill-usage).
-argument-hint: "[skill-name | --all] [--no-live]"
+description: Review an agent skill in this repo for quality and fix what the user approves. Combines a mechanical lint, a judgment pass against published skill-authoring best practices, evidence from the skill's real sessions, and live trigger and dry-run tests. Use --eval for paired SkillEvaluator runs with and without a skill, including comparisons between revisions. Use when the user says "review this skill", "check skill quality", "audit skill X", "why does skill X keep failing", "improve skill X", or "lint the skills". Use --all for a lighter sweep of every skill. Not for writing a new skill (use skill-creator) or counting usage (use skill-usage).
+argument-hint: "[skill-name | --all] [--no-live | --eval]"
 ---
 
 # Skill Review
@@ -20,6 +20,7 @@ Read and apply the [shared review grading rubric](../../../loadout/kits/partials
 
 A skill name selects one skill for a deep review. `--all` runs the sweep in step 7
 instead. With neither, ask which skill.
+Use `--eval` with a named skill for the paired live evaluation in step 5.
 
 Skills live in `loadout/skills/` (global), `loadout/kits/skills/` (kit)
 and `.claude/skills/` (repo-local). Read the source, never a rendered copy under
@@ -85,13 +86,19 @@ Skip this step under `--no-live`, and say that you did.
 
 - **Trigger test:** one subagent with the **Trigger test** prompt, fed the
   `--listing` output and 16-20 prompts you write first.
-- **Dry runs:** two or three subagents with the **Dry run** prompt, each on a
+- **Under `--eval`:** read [paired evaluation](references/evaluation.md) and use
+  [prepare_eval.py](scripts/prepare_eval.py) to stage the skill and reviewed cases.
+  Run SkillEvaluator on matched tasks with and without the skill. Inspect both
+  outputs and their traces. Use dry runs for behavior that requires a real
+  environment the test fixtures cannot reproduce.
+- **Default dry runs:** two or three subagents with the **Dry run** prompt, each on a
   realistic request, preferably one taken from a session found in step 4. Write
   the expected behaviours before dispatching. Run for real only when the skill is
   read-only; everything else is a described run.
 
 The dry runs surface ambiguity: every "I had to guess" in a report is a finding.
-Before dispatching, tell the user how the work is divided (readers plus testers).
+Before dispatching, tell the user how the work is divided and how many paired
+trials are planned if `--eval` is active.
 
 ### 6. Report, then fix what is approved
 
@@ -103,8 +110,10 @@ Present one ranked list. For each finding:
   user's quoted words, or a test result.
 - **Fix:** the concrete edit, quoting the old and new lines.
 
-Lead with findings that have usage or test evidence. Close with the count of agents
-run. Then ask which fixes to apply.
+Lead with findings that have usage or test evidence. For a paired evaluation,
+report the actual differences in behavior, the model and case coverage, and the
+report path. Treat its scores as evidence alongside the shared review grading.
+Close with the count of agents run. Then ask which fixes to apply.
 
 Apply only the approved fixes, in the source directory, changing nothing beyond
 them; in a skill the user wrote, suggest wording rather than rewriting their
@@ -116,8 +125,10 @@ loadout sync --global && loadout check --global    # global skills; run project 
 python3 publish/sync.py --check-manifest --check-sources
 ```
 
-Re-run any dry run whose failure a fix addressed and confirm it now passes. Leave
-committing to the user.
+Re-run any dry run whose failure a fix addressed and confirm it now passes.
+For `--eval`, prepare the revised skill with the same cases and compare it with
+the prior run using its saved baseline and `--compare-to`. Leave committing to the
+user.
 
 ### 7. Sweep every skill (`--all`)
 
@@ -144,6 +155,13 @@ User: "review qa-tour, it gave up on a screen it could easily have reached"
 4. A dry run of "tour the new inbox screen" reports a guess at the same step.
 5. Report: one Should Fix finding with session and test evidence, plus two
    Nice to Have items. The user approves the first; apply it, sync, re-run the dry run.
+
+### Measure what a skill contributes
+
+For `skill-review review-comments --eval`, review the session history, then run
+the three existing cases in
+`benchmark/skill-evals/review-comments/`. Compare what the agents identify and
+which useful comments they preserve. Retain the report for the next revision.
 
 ### Sweep before publishing
 
