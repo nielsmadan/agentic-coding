@@ -214,7 +214,14 @@ class Output(unittest.TestCase):
         out = json.loads(autojoin.hook_output("joined", "devin"))
         self.assertEqual(out["hookSpecificOutput"]["additionalContext"], "Callboard: joined")
 
-    def test_claude_gets_plain_text(self):
+    def test_claude_and_codex_show_the_note_to_the_user_and_the_model(self):
+        for harness in ("claude", "codex"):
+            with self.subTest(harness=harness):
+                out = json.loads(autojoin.hook_output("joined", harness))
+                self.assertEqual(out["systemMessage"], "Callboard: joined")
+                self.assertEqual(out["hookSpecificOutput"]["additionalContext"], "Callboard: joined")
+
+    def test_an_unknown_harness_gets_plain_text(self):
         self.assertEqual(autojoin.hook_output("joined", None), "Callboard: joined")
 
     def test_the_hook_cwd_comes_from_stdin(self):

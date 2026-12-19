@@ -168,8 +168,11 @@ def hook_output(note: str, harness: str | None) -> str:
     text = f"Callboard: {note}"
     if harness == "cursor":
         return json.dumps({"additional_context": text})
+    context = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
     if harness == "devin":
-        return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}})
+        return json.dumps(context)
+    if harness in ("claude", "codex"):
+        return json.dumps({"systemMessage": text, **context})
     return text
 
 
