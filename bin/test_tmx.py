@@ -112,6 +112,45 @@ class ForkTests(unittest.TestCase):
         })
         self.assertEqual((self.root / "original.jsonl").read_bytes(), original)
 
+    def test_rejects_a_same_size_rewrite_of_the_open_source(self):
+        with self.source.open("a") as source:
+            source.write(json.dumps({
+                "type": "message",
+                "message": {"role": "user", "content": [{"type": "text", "text": "A" * (3 * 1024 * 1024)}]},
+            }) + "\n")
+        os.utime(self.source, (1_000_000, 1_000_000))
+        original = self.source.stat()
+        other_id = b"161c85ef-4e8b-4183-83e4-8ba595920478"
+        replacement = self.source.read_bytes().replace(self.source_id.encode(), other_id).replace(b"A", b"B")
+        snapshot_source = tmx.snapshot_source
+
+        def copy_with_rewrite(path, source_id, snapshot, time_left):
+            checks = 0
+
+            def rewrite_during_copy():
+                nonlocal checks
+                checks += 1
+                if checks == 2:
+                    with self.source.open("r+b") as source:
+                        source.write(replacement)
+                return time_left()
+
+            snapshot_source(path, source_id, snapshot, rewrite_during_copy)
+
+        with (
+            patch.object(tmx, "snapshot_source", side_effect=copy_with_rewrite),
+            patch.object(tmx, "create_fork_session") as create,
+        ):
+            status, result = self.fork()
+        after = self.source.stat()
+        self.assertEqual((after.st_ino, after.st_size), (original.st_ino, original.st_size))
+        self.assertEqual(status, 1)
+        self.assertEqual(result["error"], {
+            "code": "invalid_source", "message": "The Pi transcript changed while it was being copied.",
+        })
+        create.assert_not_called()
+        self.assertEqual(list(self.root.glob("tmx-pi-fork-*")), [])
+
     def test_rejects_bad_sources_before_tmux(self):
         fifo = self.root / "fifo.jsonl"
         os.mkfifo(fifo)
@@ -141,6 +180,22 @@ class ForkTests(unittest.TestCase):
                     self.assertEqual(status, 1)
                     self.assertEqual(result["error"]["code"], "invalid_directory")
             create.assert_not_called()
+
+    def test_rejects_header_constants_pi_would_skip_before_launching(self):
+        other_id = "161c85ef-4e8b-4183-83e4-8ba595920478"
+        other_header = json.dumps({"type": "session", "id": other_id})
+        with patch.object(tmx, "create_fork_session") as create:
+            for constant in ("NaN", "Infinity", "-Infinity"):
+                with self.subTest(constant=constant):
+                    self.source.write_text(
+                        f'{{"type":"session","id":"{self.source_id}","value":{constant}}}\n'
+                        f"{other_header}\n"
+                    )
+                    status, result = self.fork()
+                    self.assertEqual(status, 1)
+                    self.assertEqual(result["error"]["code"], "invalid_source")
+            create.assert_not_called()
+        self.assertEqual(list(self.root.glob("tmx-pi-fork-*")), [])
 
     def test_removes_snapshot_when_tmux_creation_fails(self):
         with patch.object(tmx, "create_fork_session", side_effect=subprocess.CalledProcessError(1, "tmux")):
@@ -183,6 +238,19 @@ class ForkTests(unittest.TestCase):
             status, result = self.fork()
         self.assertEqual(status, 0)
         self.assertEqual(result["tmux_target"], "$21")
+
+    def test_hangup_during_unconfirmed_creation_cancels_pending_snapshot(self):
+        def hangup(*args):
+            signal.raise_signal(signal.SIGHUP)
+
+        with patch.object(tmx, "create_fork_session", side_effect=hangup) as create:
+            status, result = self.fork()
+        name, _, snapshot, tmux_env, _ = create.call_args.args
+        self.lookup.assert_called_once_with(name, tmux_env)
+        self.assertEqual(status, 1)
+        self.assertEqual(result["error"]["code"], "launch_failed")
+        self.assertIn(name, result["error"]["message"])
+        self.assertFalse(snapshot.parent.exists())
 
     def test_interruption_during_output_preserves_a_known_receipt(self):
         def print_then_interrupt(message):
