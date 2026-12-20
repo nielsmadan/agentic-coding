@@ -1,12 +1,16 @@
 import json
+import os
 from pathlib import Path
+import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import tomllib
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -171,6 +175,39 @@ class FleetSyncTest(unittest.TestCase):
                 self.assertEqual(retired.readlink(), self.ac / "loadout/instructions/fixture.md")
                 self.assertEqual(self.calls(), [])
 
+    def test_invalid_registration_is_preserved_before_reconciliation(self):
+        self.config.parent.mkdir(parents=True)
+        retired = self.home / ".claude/CLAUDE.md"
+        retired.parent.mkdir(parents=True)
+        retired_target = self.ac / "loadout/instructions/fixture.md"
+        retired.symlink_to(retired_target)
+        source = f'source = "{self.ac}"'
+        profile = f'profile = "{PROFILE}"'
+        cases = (
+            ("unknown key", (source, profile, "future_key = true")),
+            ("source must be a non-empty string", (profile,)),
+            ("source must be a non-empty string", ("source = false", profile)),
+            ("must be an absolute path", ('source = "relative"', profile)),
+            ("invalid source", (r'source = "/ac\u0000bad"', profile)),
+            ("profile must be a non-empty string", (source, "profile = true")),
+            ("profile must be a non-empty string", (source, 'profile = ""')),
+            ("harnesses must be a non-empty list of strings", (source, profile, "harnesses = []")),
+            ("harnesses must be a non-empty list of strings", (source, profile, 'harnesses = ["codex", 1]')),
+            ("harnesses contains duplicate entries", (source, profile, 'harnesses = ["codex", "codex"]')),
+            ("unknown harness(es) future", (source, profile, 'harnesses = ["future"]')),
+        )
+        for message, lines in cases:
+            with self.subTest(registration=lines):
+                before = ("# keep this registration exactly\n" + "\n".join(lines) + "\n").encode()
+                self.config.write_bytes(before)
+                result = self.invoke("--source", self.alternate)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(str(self.config), result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(self.config.read_bytes(), before)
+                self.assertEqual(retired.readlink(), retired_target)
+                self.assertEqual(self.calls(), [])
+
     def test_missing_registered_source_is_not_silently_replaced(self):
         before = self.register(self.root / "removed")
         result = self.invoke()
@@ -263,6 +300,42 @@ class FleetSyncTest(unittest.TestCase):
         self.assertEqual(self.config.read_bytes(), before)
         process.communicate(timeout=10)
         self.assertEqual([row[0] for row in self.calls()], ["loadout"])
+
+    def test_hangup_waits_for_the_source_handoff(self):
+        for pause, selected, expected_calls in (
+            ("loadout", self.ac, ["loadout"]),
+            ("prat", self.alternate, ["loadout", "strip_nono_block.py", "prat"]),
+        ):
+            with self.subTest(pause=pause):
+                before = self.register(self.ac, "# previous registration\n")
+                self.log.unlink(missing_ok=True)
+                process, _ = self.start_paused("--source", self.alternate, pause=pause)
+                process.send_signal(signal.SIGHUP)
+                self.assertEqual(process.wait(timeout=10), 128 + signal.SIGHUP)
+                if selected == self.ac:
+                    self.assertEqual(self.config.read_bytes(), before)
+                self.assertEqual(tomllib.loads(self.config.read_text())["source"], str(selected))
+                self.assertEqual([row[0] for row in self.calls()], expected_calls)
+                process.communicate(timeout=10)
+
+    def test_hangup_during_spawn_is_forwarded_after_child_starts(self):
+        sync_ac = runpy.run_path(str(ROOT / "fleet/loadout_source.py"))["sync_ac"]
+        process = mock.MagicMock()
+        process.pid = 123
+        process.__enter__.return_value = process
+        process.wait.return_value = 143
+
+        def spawn(*args, **kwargs):
+            signal.raise_signal(signal.SIGHUP)
+            return process
+
+        with mock.patch.object(subprocess, "Popen", side_effect=spawn):
+            with mock.patch.object(os, "killpg") as terminate:
+                process.wait.side_effect = lambda: terminate.assert_called_once_with(123, signal.SIGTERM)
+                with self.assertRaises(SystemExit) as result:
+                    sync_ac(self.ac, self.alternate, self.env, 42)
+                self.assertEqual(result.exception.code, 128 + signal.SIGHUP)
+                process.wait.assert_called_once()
 
     def test_env_keeps_launch_variables_and_skips_source_selection(self):
         self.config.parent.mkdir(parents=True)

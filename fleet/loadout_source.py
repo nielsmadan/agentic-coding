@@ -12,6 +12,9 @@ import tomllib
 
 
 PROFILE = "studio-agents"
+# Loadout 0.14 rejects unknown machine-config keys and harness names.
+REGISTRATION_KEYS = {"source", "profile", "harnesses"}
+KNOWN_HARNESSES = {"claude", "codex", "cursor", "devin", "droid", "opencode", "pi"}
 
 
 def parse_toml(path, content):
@@ -27,15 +30,41 @@ def read_registration(path):
     except FileNotFoundError:
         return None, {}
     registration = parse_toml(path, original)
-    if not isinstance(registration.get("source"), str) or not registration["source"]:
-        raise ValueError(f"{path}: expected a non-empty source")
+    unknown_keys = sorted(registration.keys() - REGISTRATION_KEYS)
+    if unknown_keys:
+        raise ValueError(f"{path}: unknown key(s) {', '.join(unknown_keys)}")
+
+    source = registration.get("source")
+    if not isinstance(source, str) or not source:
+        raise ValueError(f"{path}: source must be a non-empty string naming a directory")
+    source_path = Path(source).expanduser()
+    if not source_path.is_absolute():
+        raise ValueError(f"{path}: source {source!r} must be an absolute path")
+    try:
+        source_path.resolve()
+    except (OSError, ValueError, RuntimeError) as error:
+        raise ValueError(f"{path}: invalid source {source!r}: {error}") from error
+
+    profile = registration.get("profile")
+    if profile is not None and (not isinstance(profile, str) or not profile):
+        raise ValueError(f"{path}: profile must be a non-empty string")
+
+    harnesses = registration.get("harnesses")
+    if harnesses is not None:
+        if not isinstance(harnesses, list) or not harnesses or not all(
+            isinstance(harness, str) for harness in harnesses
+        ):
+            raise ValueError(f"{path}: harnesses must be a non-empty list of strings")
+        if len(set(harnesses)) != len(harnesses):
+            raise ValueError(f"{path}: harnesses contains duplicate entries")
+        unknown_harnesses = sorted(set(harnesses) - KNOWN_HARNESSES)
+        if unknown_harnesses:
+            raise ValueError(f"{path}: unknown harness(es) {', '.join(unknown_harnesses)}")
     return original, registration
 
 
 def select_source(explicit, ac_root, registration):
     source = Path(explicit or registration.get("source", ac_root)).expanduser()
-    if not explicit and not source.is_absolute():
-        raise ValueError(f"registered Loadout source must be absolute: {source}")
     target = source.resolve(strict=True)
     for name in ("loadout.toml", f"{PROFILE}.toml"):
         path = target / name
@@ -104,16 +133,40 @@ def reconcile(explicit, ac_root, fleet_home):
 
 def sync_ac(ac_root, source, env, lock_fd):
     command = [ac_root / "sync.sh", "--fleet-loadout", source]
-    with subprocess.Popen(command, env=env, pass_fds=(lock_fd,), start_new_session=True) as process:
+    process = None
+    interruption = None
+    forwarded = False
+
+    def forward_pending():
+        nonlocal forwarded
+        if interruption is None or process is None or forwarded:
+            return
+        forwarded = True
         try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+    def relay(signum, _frame):
+        nonlocal interruption
+        if interruption is None:
+            interruption = signum
+            forward_pending()
+
+    handlers = {
+        signum: signal.signal(signum, relay)
+        for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
+    }
+    try:
+        # A signal during Popen waits for the child handle before it is forwarded.
+        with subprocess.Popen(command, env=env, pass_fds=(lock_fd,), start_new_session=True) as process:
+            forward_pending()
             status = process.wait()
-        except (KeyboardInterrupt, SystemExit):
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            process.wait()
-            raise
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+    if interruption is not None:
+        raise SystemExit(128 + interruption)
     if status:
         raise subprocess.CalledProcessError(status, command)
 
@@ -148,6 +201,7 @@ def render(config, source):
 
 def main(action, source, *args):
     signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGHUP, interrupted)
     if action == "reconcile":
         ac_root, fleet_home = map(Path, args)
         return reconcile(source, ac_root, fleet_home)
