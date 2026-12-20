@@ -13,9 +13,10 @@ description: Prepare and supervise spore work for a fleet project. Use when a le
    message, relay the needed passage you can share in the brief or a direct message to the spore.
    Keep the original message ID so you can verify the findings against the source.
 3. Use the project's dispatch instructions when dispatch is enabled. Start one spore, answer its questions over Callboard, and check its plan and readiness against the brief. Give an explicit go-ahead on the plan through Callboard before starting the next spore.
-   Run `slimemold spore start --wait <receipt>` once, as a direct tool call. It advances the start
-   until it reports `ready`, `failed` or `held`; after `held`, run it again with the same receipt
-   once the hold clears.
+   Run `slimemold spore start --wait <receipt>` as a direct tool call and wait for its result.
+   Retry with the same receipt after an interruption or service error. If the start policy
+   blocks the launch, retry with that receipt once the reported condition clears. An admitted
+   start keeps its original five-minute deadline.
 4. Before signing off on the result, ask for the summary the spore will submit at finish. Verify
    its reported harness, provider, exact model ID and reasoning effort against its native session
    metadata. Match the record to the native session ID confirmed at startup. If evidence is
