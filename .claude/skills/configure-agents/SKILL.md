@@ -86,8 +86,8 @@ fullscreen TUI or probes denied paths on every start. Add the agent to
    the default model, the permission mode (Step 5), history retention, no
    attribution, quiet UI, no startup update check, subagent limits, its own
    sandbox off, and imports of other harnesses' config off.
-3. Ask the user whether the Studio profiles (`studio.toml`, `studio-agents.toml`)
-   should get the harness; don't add it by default.
+3. Ask the user whether the Studio profile (`studio.toml`) should get the harness;
+   don't add it by default. Coordinate fleet profile changes separately.
 4. Run `loadout check --global` first and read the diff. A key the harness writes
    for itself (Devin's `theme_mode`) is carried over and never rendered, so leave
    it out of the slice. A key loadout manages as a whole (Devin's `hooks`) replaces

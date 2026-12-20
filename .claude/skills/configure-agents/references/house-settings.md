@@ -72,7 +72,7 @@ Devin (1b1d519, fdb2cb9, 5bfae48) and Cursor (09dc19b, bfb3608, 7fd7e24, bd1f62a
 - `.airc.d/<agent>.zsh`, `.airc.d/05-sandbox.zsh` (`--silent` list)
 - `bin/update-agents` and `bin/test_update_agents.py`
 - `loadout.toml`, `loadout/settings/<agent>.json` (+ generated `.owned`), `loadout/hooks/<agent>.json`
-- `loadout/juggler/hooks/hooklinesinker-<agent>.json` (and `studio-agents.toml` if the fleet runs it)
+- `loadout/juggler/hooks/hooklinesinker-<agent>.json`
 - `bin/agent-sandbox-status` and its test, when the hook needs a different output format
 - `skill-usage` (`agent_stores.py`, `skill_usage.py` and their tests); `bin/term-peek` `AGENTS`; session search through slimetrail needs the harness supported upstream
 - `AGENTS.md` structure and sandbox sections
