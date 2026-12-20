@@ -1,5 +1,6 @@
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
+from io import StringIO
 from pathlib import Path
 from subprocess import CompletedProcess
 import json
@@ -226,6 +227,38 @@ class Output(unittest.TestCase):
 
     def test_the_hook_cwd_comes_from_stdin(self):
         self.assertEqual(autojoin.hook_cwd(json.dumps({"cwd": "/w/app"})), "/w/app")
+
+    def test_codex_worker_start_and_replacements_report_missing_launch_proof(self):
+        cases = [("startup", "original"), *(
+            (source, "replacement") for source in ("startup", "resume", "fork", "clear", "compact")
+        )]
+        for source, session in cases:
+            with (
+                self.subTest(source=source, session=session),
+                patch.dict(autojoin.os.environ, {"AC_CODEX_SPORE_STARTUP": "1"}),
+                patch("sys.argv", ["callboard-autojoin", "--codex-hook"]),
+                patch("sys.stdin", StringIO(json.dumps({
+                    "source": source, "session_id": session, "cwd": "/w/app",
+                }))),
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+                patch.object(autojoin, "autojoin") as plain_join,
+            ):
+                self.assertEqual(autojoin.main(), 0)
+                note = json.loads(stdout.getvalue())["systemMessage"]
+                self.assertIn("cannot verify the original Codex thread", note)
+                plain_join.assert_not_called()
+
+    def test_claude_hook_keeps_its_normal_join_with_an_inherited_codex_marker(self):
+        with (
+            patch.dict(autojoin.os.environ, {"AC_CODEX_SPORE_STARTUP": "1", "AGENT_HARNESS": "claude"}),
+            patch("sys.argv", ["callboard-autojoin"]),
+            patch("sys.stdin", StringIO('{"cwd": "/w/app"}')),
+            patch("sys.stdout", new_callable=StringIO) as stdout,
+            patch.object(autojoin, "autojoin", return_value="joined") as join,
+        ):
+            self.assertEqual(autojoin.main(), 0)
+            self.assertEqual(json.loads(stdout.getvalue())["systemMessage"], "Callboard: joined")
+            join.assert_called_once_with("/w/app", Path.home())
 
 
 if __name__ == "__main__":

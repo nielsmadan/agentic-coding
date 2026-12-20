@@ -9,7 +9,7 @@
         },
         {
           "type": "command",
-          "command": "~/.local/bin/callboard-autojoin",
+          "command": "~/.local/bin/callboard-autojoin --codex-hook",
           "timeout": 20
         }
       ]

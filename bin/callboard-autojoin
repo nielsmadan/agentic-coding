@@ -185,6 +185,13 @@ def hook_cwd(stdin: str) -> str:
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--codex-hook"] and os.environ.get("AC_CODEX_SPORE_STARTUP") == "1":
+        print(hook_output(
+            "Automatic registration is unavailable because the launcher cannot verify the "
+            "original Codex thread. Tell the dispatcher if registration is needed.",
+            "codex",
+        ))
+        return 0
     cwd = hook_cwd(sys.stdin.read() if not sys.stdin.isatty() else "")
     print(hook_output(autojoin(cwd, Path.home()), os.environ.get("AGENT_HARNESS")))
     return 0
