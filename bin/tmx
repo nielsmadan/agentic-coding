@@ -6,8 +6,14 @@ import os
 import re
 import shlex
 import shutil
+import signal
+import stat
 import subprocess
 import sys
+import tempfile
+import time
+import uuid
+from contextlib import suppress
 from pathlib import Path
 
 FIELD = "\x1f"
@@ -15,6 +21,51 @@ LIST_FORMAT = FIELD.join(
     ["#{session_name}", "#{session_attached}", "#{pane_current_command}", "#{pane_current_path}"]
 )
 NEW_HERE = "+ new session here"
+FULL_UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.IGNORECASE | re.ASCII)
+FORK_TIMEOUT = 30
+FORK_LOOKUP_TIMEOUT = 2
+FORK_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+PI_HEADER_LIMIT = 1024 * 1024
+OPERATOR_ENV = (
+    "HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE",
+    "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
+)
+PI_FORK_PANE = r"""
+source=${1%/*}/source-$$.jsonl
+discard_source() {
+    /bin/rm -f -- "$1" "$source"
+    /bin/rmdir -- "${source%/*}" 2>/dev/null || true
+}
+trap 'discard_source "$1"' EXIT
+trap 'exit 1' HUP TERM
+/bin/mv -f -- "$1" "$source"
+claim=$?
+tmux set-option -w -t "$TMUX_PANE" remain-on-exit off
+status=$?
+[ "$claim" -eq 0 ] || exit 1
+if [ "$status" -eq 0 ] && cd -P -- "$2"; then
+    /bin/zsh -ic '
+        if (( ! $+functions[pi] )); then
+            print -u2 "tmx: the interactive Pi wrapper is unavailable"
+            exit 1
+        fi
+        pi --fork "$1"
+    ' tmx-fork "$source"
+    status=$?
+else
+    status=1
+fi
+if [ "$status" -ne 0 ]; then
+    discard_source "$1"
+    trap - EXIT
+    printf '\ntmx: Pi fork exited with status %s\n' "$status" >&2
+    exec /bin/zsh -i
+fi
+"""
+
+
+class ForkInterrupted(Exception):
+    pass
 
 
 def session_name(directory, existing):
@@ -148,6 +199,168 @@ def cmd_resume(args):
     return 0
 
 
+def fork_error(code, message):
+    return 1, {"schema_version": 1, "status": "error", "error": {"code": code, "message": message}}
+
+
+def snapshot_source(source, source_id, snapshot, time_left):
+    time_left()
+    try:
+        fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError as error:
+        raise ValueError("Source could not be opened.") from error
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Source must be a regular file.")
+        with os.fdopen(fd, "rb", closefd=False) as transcript:
+            first_line = transcript.readline(PI_HEADER_LIMIT + 1)
+            if len(first_line) > PI_HEADER_LIMIT:
+                raise ValueError("Source header exceeds the Pi session header limit.")
+            header = json.loads(first_line.decode("utf-8"))
+            if not isinstance(header, dict) or header.get("type") != "session" or header.get("id") != source_id:
+                raise ValueError("Source header does not match the requested Pi session ID.")
+            with snapshot.open("xb") as copy:
+                copy.write(first_line)
+                while chunk := transcript.read(1024 * 1024):
+                    time_left()
+                    copy.write(chunk)
+    finally:
+        os.close(fd)
+
+
+def fork_target(stdout, name):
+    for line in stdout.splitlines():
+        match = re.fullmatch(rf"{name}:(\$[0-9]+)", line)
+        if match:
+            return match[1]
+    return None
+
+
+def create_fork_session(name, directory, snapshot, tmux_env, timeout):
+    pane = (
+        'exec /usr/bin/env -i TMUX="$TMUX" TMUX_PANE="$TMUX_PANE" TERM="$TERM" '
+        + shlex.join([
+            *(f"{key}={tmux_env[key]}" for key in OPERATOR_ENV if key in tmux_env),
+            "/bin/sh", "-c", PI_FORK_PANE, "tmx-fork", str(snapshot), directory,
+        ])
+        + "\n"
+    )
+    result = subprocess.run(
+        ["tmux", "new-session", "-d", "-P", "-F", f"{name}:#{{session_id}}", "-s", name,
+         "/bin/sh", "-c", pane],
+        capture_output=True, text=True, check=True, env=tmux_env, timeout=timeout,
+    )
+    target = fork_target(result.stdout, name)
+    if target is None:
+        raise ValueError("tmux did not return a session ID.")
+    return target
+
+
+def find_fork_session(name, tmux_env):
+    try:
+        result = subprocess.run(
+            ["tmux", "display-message", "-p", "-t", f"={name}:", f"{name}:#{{session_id}}"],
+            capture_output=True, text=True, check=True, env=tmux_env, timeout=FORK_LOOKUP_TIMEOUT,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return fork_target(result.stdout, name)
+
+
+def launch_fork(args, time_left, create_session):
+    if not Path(args.source_file).is_absolute() or not FULL_UUID.fullmatch(args.source_id):
+        return fork_error("invalid_source", "Use an absolute Pi transcript path and a full session UUID.")
+    directory = Path(args.directory)
+    try:
+        valid_directory = directory.is_absolute() and directory.is_dir() and os.access(directory, os.X_OK)
+    except OSError:
+        valid_directory = False
+    if not valid_directory:
+        return fork_error("invalid_directory", "Use an absolute path to a directory you can enter.")
+    try:
+        temporary = Path(tempfile.mkdtemp(prefix="tmx-pi-fork-"))
+    except OSError:
+        return fork_error("launch_failed", "Could not create a private directory for the Pi source.")
+    snapshot = temporary / "pending.jsonl"
+    started = False
+    try:
+        try:
+            snapshot_source(args.source_file, args.source_id, snapshot, time_left)
+        except TimeoutError:
+            return fork_error("launch_failed", "Timed out preparing the Pi fork.")
+        except (ValueError, RecursionError):
+            return fork_error("invalid_source", "Could not read a regular Pi transcript with the requested session ID.")
+        except OSError:
+            return fork_error("launch_failed", "Could not stage the Pi transcript in a private directory.")
+        name = f"pi-fork-{uuid.uuid4().hex}"
+        tmux_env = {key: os.environ[key] for key in (*OPERATOR_ENV, "TMUX", "TMUX_TMPDIR") if key in os.environ}
+        try:
+            target = create_session(name, str(directory), snapshot, tmux_env)
+        except (OSError, subprocess.SubprocessError, ValueError, ForkInterrupted) as error:
+            target = find_fork_session(name, tmux_env)
+            if target is None:
+                if isinstance(error, (subprocess.TimeoutExpired, TimeoutError)):
+                    reason = "tmux timed out."
+                elif isinstance(error, ForkInterrupted):
+                    reason = "Launch was interrupted."
+                else:
+                    reason = "tmux failed or did not return a session ID."
+                return fork_error("launch_failed", f"Could not confirm tmux session {name}. {reason}")
+        started = True
+        return 0, {
+            "schema_version": 1, "status": "started", "harness": "pi",
+            "source_session_id": args.source_id, "tmux_session": name, "tmux_target": target,
+        }
+    finally:
+        if not started:
+            with suppress(OSError):
+                snapshot.unlink()
+            with suppress(OSError):
+                temporary.rmdir()
+
+
+def cmd_fork(args):
+    deadline = time.monotonic() + FORK_TIMEOUT
+    interrupted = False
+    creating = False
+
+    def interrupt(signum, frame):
+        nonlocal interrupted
+        if interrupted:
+            return
+        interrupted = True
+        if creating:
+            raise ForkInterrupted
+
+    def time_left():
+        if interrupted:
+            raise ForkInterrupted
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        return remaining
+
+    def create_session(name, directory, snapshot, tmux_env):
+        nonlocal creating
+        try:
+            creating = True
+            return create_fork_session(name, directory, snapshot, tmux_env, time_left())
+        finally:
+            creating = False
+
+    handlers = {sig: signal.signal(sig, interrupt) for sig in FORK_SIGNALS}
+    try:
+        try:
+            status, response = launch_fork(args, time_left, create_session)
+        except ForkInterrupted:
+            status, response = fork_error("launch_failed", "Interrupted before the Pi fork was handed to tmux.")
+        print(json.dumps(response))
+        return status
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="tmx",
@@ -164,8 +377,15 @@ def main(argv=None):
     resume.add_argument("rl_args", nargs=argparse.REMAINDER)
     sub.add_parser("last", help="shorthand for `tmx resume --last`")
     sub.add_parser("ls", help="list sessions")
+    fork = sub.add_parser("fork", help="fork a pinned native conversation into a detached session")
+    fork.add_argument("harness", choices=["pi"])
+    fork.add_argument("--source-id", required=True, help="full native session UUID")
+    fork.add_argument("--source-file", required=True, help="absolute path to the Pi JSONL transcript")
+    fork.add_argument("-C", dest="directory", required=True, help="absolute destination directory")
     args = parser.parse_args(argv)
 
+    if args.cmd == "fork":
+        return cmd_fork(args)
     if not shutil.which("tmux"):
         print("tmx: tmux is not installed", file=sys.stderr)
         return 1

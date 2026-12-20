@@ -1,7 +1,15 @@
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
+import json
+import os
+import signal
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 MODULE_PATH = Path(__file__).with_name("tmx")
 LOADER = importlib.machinery.SourceFileLoader("tmx", str(MODULE_PATH))
@@ -59,6 +67,152 @@ class ResumeTests(unittest.TestCase):
             tmx.shell_command(["rl", "resume", "--last"]),
             ["zsh", "-ic", "rl resume --last; exec zsh -i"],
         )
+
+
+class ForkTests(unittest.TestCase):
+    source_id = "dca53761-0ae2-4893-9bc5-fa44e8e91d2e"
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.source = self.root / "source.jsonl"
+        self.source.write_text(json.dumps({"type": "session", "id": self.source_id}) + "\n")
+        self.destination = self.root / "work dir"
+        self.destination.mkdir()
+        self.enterContext(patch.object(tmx.tempfile, "tempdir", str(self.root)))
+        self.lookup = self.enterContext(patch.object(tmx, "find_fork_session", return_value=None))
+
+    def fork(self, *, source=None, source_id=None, directory=None):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = tmx.main([
+                "fork", "pi", "--source-file", str(source or self.source),
+                "--source-id", source_id or self.source_id, "-C", str(directory or self.destination),
+            ])
+        return status, json.loads(stdout.getvalue())
+
+    def test_launch_uses_a_private_copy_after_source_path_replacement(self):
+        original = self.source.read_bytes()
+
+        def launch(name, directory, snapshot, tmux_env, deadline):
+            self.source.rename(self.root / "original.jsonl")
+            self.source.write_text('{"type":"session","id":"replacement"}\n')
+            self.assertEqual(snapshot.read_bytes(), original)
+            self.assertEqual(snapshot.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(directory, str(self.destination))
+            return "$14"
+
+        with patch.object(tmx, "create_fork_session", side_effect=launch) as create:
+            status, result = self.fork()
+        self.assertEqual(status, 0)
+        name = create.call_args.args[0]
+        self.assertRegex(name, r"^pi-fork-[0-9a-f]{32}$")
+        self.assertEqual(result, {
+            "schema_version": 1, "status": "started", "harness": "pi", "source_session_id": self.source_id,
+            "tmux_session": name, "tmux_target": "$14",
+        })
+        self.assertEqual((self.root / "original.jsonl").read_bytes(), original)
+
+    def test_rejects_bad_sources_before_tmux(self):
+        fifo = self.root / "fifo.jsonl"
+        os.mkfifo(fifo)
+        invalid_sources = (
+            {"source": "relative.jsonl"}, {"source": self.root / "missing.jsonl"},
+            {"source": self.destination}, {"source": fifo},
+            {"source_id": self.source_id[:8]}, {"source_id": "161c85ef-4e8b-4183-83e4-8ba595920478"},
+        )
+        with patch.object(tmx, "create_fork_session") as create:
+            for options in invalid_sources:
+                with self.subTest(**options):
+                    status, result = self.fork(**options)
+                    self.assertEqual(status, 1)
+                    self.assertEqual(result["error"]["code"], "invalid_source")
+            self.source.write_text("invalid json\n")
+            self.assertEqual(self.fork()[1]["error"]["code"], "invalid_source")
+            self.source.write_text("[" * 3000 + "0" + "]" * 3000 + "\n")
+            self.assertEqual(self.fork()[1]["error"]["code"], "invalid_source")
+            create.assert_not_called()
+        self.assertEqual(list(self.root.glob("tmx-pi-fork-*")), [])
+
+    def test_rejects_missing_or_relative_directory_before_tmux(self):
+        with patch.object(tmx, "create_fork_session") as create:
+            for directory in ("relative", self.root / "missing", self.source):
+                with self.subTest(directory=directory):
+                    status, result = self.fork(directory=directory)
+                    self.assertEqual(status, 1)
+                    self.assertEqual(result["error"]["code"], "invalid_directory")
+            create.assert_not_called()
+
+    def test_removes_snapshot_when_tmux_creation_fails(self):
+        with patch.object(tmx, "create_fork_session", side_effect=subprocess.CalledProcessError(1, "tmux")):
+            status, result = self.fork()
+        self.assertEqual(status, 1)
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["error"]["code"], "launch_failed")
+        self.assertEqual(list(self.root.glob("tmx-pi-fork-*")), [])
+
+    def test_interruption_during_private_directory_creation_removes_it(self):
+        create_directory = tempfile.mkdtemp
+
+        def create_then_interrupt(*args, **kwargs):
+            path = create_directory(*args, **kwargs)
+            signal.raise_signal(signal.SIGTERM)
+            return path
+
+        with patch.object(tmx.tempfile, "mkdtemp", side_effect=create_then_interrupt):
+            status, result = self.fork()
+        self.assertEqual(status, 1)
+        self.assertEqual(result["error"]["code"], "launch_failed")
+        self.assertEqual(list(self.root.glob("tmx-pi-fork-*")), [])
+
+    def test_recovers_exact_target_after_tmux_client_timeout(self):
+        self.lookup.return_value = "$21"
+        with patch.object(tmx, "create_fork_session", side_effect=subprocess.TimeoutExpired("tmux", 30)) as create:
+            status, result = self.fork()
+        name, _, snapshot, tmux_env, _ = create.call_args.args
+        self.lookup.assert_called_once_with(name, tmux_env)
+        self.assertEqual(status, 0)
+        self.assertEqual(result["tmux_target"], "$21")
+        self.assertEqual(snapshot.read_bytes(), self.source.read_bytes())
+
+    def test_interruption_during_creation_reconciles_the_target(self):
+        def interrupt_creation(*args):
+            signal.raise_signal(signal.SIGTERM)
+
+        self.lookup.return_value = "$21"
+        with patch.object(tmx, "create_fork_session", side_effect=interrupt_creation):
+            status, result = self.fork()
+        self.assertEqual(status, 0)
+        self.assertEqual(result["tmux_target"], "$21")
+
+    def test_interruption_during_output_preserves_a_known_receipt(self):
+        def print_then_interrupt(message):
+            print(message)
+            signal.raise_signal(signal.SIGTERM)
+
+        with (
+            patch.object(tmx, "create_fork_session", return_value="$21"),
+            patch.object(tmx, "print", side_effect=print_then_interrupt, create=True),
+        ):
+            status, result = self.fork()
+        self.assertEqual(status, 0)
+        self.assertEqual(result["tmux_target"], "$21")
+
+    def test_unconfirmed_launch_preserves_a_claimed_snapshot(self):
+        def claim_then_fail(name, directory, snapshot, tmux_env, deadline):
+            snapshot.rename(snapshot.with_name("source-123.jsonl"))
+            raise subprocess.TimeoutExpired("tmux", 30)
+
+        with patch.object(tmx, "create_fork_session", side_effect=claim_then_fail) as create:
+            status, result = self.fork()
+        name, _, snapshot, _, _ = create.call_args.args
+        self.assertEqual(status, 1)
+        self.assertIn(name, result["error"]["message"])
+        self.assertEqual(snapshot.with_name("source-123.jsonl").read_bytes(), self.source.read_bytes())
+
+    def test_unknown_harness_is_an_argparse_error(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as failure:
+            tmx.main(["fork", "codex"])
+        self.assertEqual(failure.exception.code, 2)
 
 
 if __name__ == "__main__":
