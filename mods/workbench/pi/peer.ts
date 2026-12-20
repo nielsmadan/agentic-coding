@@ -1,6 +1,6 @@
 import { messageCommand, parseMessage } from '../core/callboard'
 import type { StoredMessage } from '../core/callboard'
-import { isVerbatim, parsePeer, parseSummary, peerLine, summaryPrompt } from '../core/peer'
+import { isVerbatim, parsePeer, parseSummary, peerMarkdown, summaryPrompt } from '../core/peer'
 import type { PeerRow, Ring } from '../core/peer'
 import { MODELS } from './checklist'
 import type { Signal } from './checklist'
@@ -130,13 +130,13 @@ export const createPeer =
       (markdown, { messageId }) => {
         const row = peerRow(markdown)
         if (row === undefined) return markdown
-        if (!('ring' in row)) return peerLine(row, null)
+        if (!('ring' in row)) return peerMarkdown(row, null)
         const { ring } = row
         // A live row the input hook missed still gets its summary; a restored one keeps what was saved.
         if (messageId === undefined && ctx !== undefined && isActive && needsSummary(ring) && !summaries.has(ring.id)) {
           void request(ctx, ring)
         }
-        return peerLine(row, summaries.has(ring.id) ? summaries.get(ring.id) : pending.has(ring.id) ? undefined : null)
+        return peerMarkdown(row, summaries.has(ring.id) ? summaries.get(ring.id) : pending.has(ring.id) ? undefined : null)
       },
       { messageTypes: ['user'] },
     )

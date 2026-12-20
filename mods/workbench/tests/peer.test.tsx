@@ -273,3 +273,21 @@ test('starting a session prunes the oldest summaries', async ($, on) => {
   expect([...memory.keys()].slice(0, 2)).toEqual(['peer:cb_2', 'peer:cb_3'])
   expect(memory.size).toBe(500)
 })
+
+test('a peer row is drawn apart from typed prompts: an indented cyan sender and dimmed text', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({
+    ...ROW,
+    props: { ...ROW.props, text: '[bellhop bh_1 from enki] callboard cb_1a dm from enki: short note' },
+  })
+  const [box] = await ui.findAll({ type: 'Box' })
+  const runs = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  expect(box?.props.paddingLeft).toBe(2)
+  expect(runs.map(run => [run.text, run.props.color, run.props.dimColor])).toEqual([
+    ['✉ enki (dm): short note', undefined, undefined],
+    ['✉ enki (dm)', 'cyan', undefined],
+    [': short note', undefined, true],
+  ])
+})

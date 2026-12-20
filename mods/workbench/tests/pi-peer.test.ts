@@ -109,7 +109,7 @@ test('a long ring is summarised before pi adds it, so its row is drawn with the 
   await s.emit('session_start')
   await s.emit('input', { text: ring(LONG) })
   expect(s.prompts[0]).toContain(LONG)
-  expect(s.draw(ring(LONG))).toBe('✉ nono (dm): nono explains how it reviews sandbox denials.')
+  expect(s.draw(ring(LONG))).toBe('> **✉ nono (dm)**: nono explains how it reviews sandbox denials.')
   expect(s.entries).toEqual([{ id: 'cb_4ec58c010749', summary: 'nono explains how it reviews sandbox denials.' }])
 })
 
@@ -123,7 +123,7 @@ test('a doorbell is summarised from the body in callboard, read without marking 
   expect(s.execs[0]?.join(' ')).toContain("SELECT body, flagged FROM messages WHERE id = 'cb_393f6a1ce036'")
   expect(s.execs[0]?.join(' ')).toContain('PRAGMA query_only = ON')
   expect(s.prompts[0]).toContain('firebase1 asked for configstore access')
-  expect(s.draw(doorbell())).toBe('✉ nono (dm): nono turned down firebase1’s configstore grant.')
+  expect(s.draw(doorbell())).toBe('> **✉ nono (dm)**: nono turned down firebase1’s configstore grant.')
 })
 
 test('a short ring is shown as written without asking a model', async () => {
@@ -131,7 +131,7 @@ test('a short ring is shown as written without asking a model', async () => {
   await s.emit('session_start')
   await s.emit('input', { text: ring('display test 1 of 3, the short one.') })
   expect(s.prompts).toEqual([])
-  expect(s.draw(ring('display test 1 of 3, the short one.'))).toBe('✉ nono (dm): display test 1 of 3, the short one.')
+  expect(s.draw(ring('display test 1 of 3, the short one.'))).toBe('> **✉ nono (dm)**: display test 1 of 3, the short one.')
 })
 
 test('a message the user typed is drawn unchanged', async () => {
@@ -146,7 +146,7 @@ test('a flagged doorbell is never summarised', async () => {
   await s.emit('session_start')
   await s.emit('input', { text: doorbell() })
   expect(s.prompts).toEqual([])
-  expect(s.draw(doorbell())).toBe('✉ nono (dm): 919 chars, no summary')
+  expect(s.draw(doorbell())).toBe('> **✉ nono (dm)**: 919 chars, no summary')
 })
 
 test('a slow summary lets the ring through after the wait and stays pending until it lands', async () => {
@@ -156,7 +156,7 @@ test('a slow summary lets the ring through after the wait and stays pending unti
   const input = s.emit('input', { text: doorbell() })
   s.timeOut()
   await input
-  expect(s.draw(doorbell())).toBe('✉ nono (dm): 919 chars, summarising…')
+  expect(s.draw(doorbell())).toBe('> **✉ nono (dm)**: 919 chars, summarising…')
 })
 
 test('a summary that lands after the wait is drawn on the next redraw', async () => {
@@ -168,14 +168,14 @@ test('a summary that lands after the wait is drawn on the next redraw', async ()
   await input
   s.answerHeld({ stopReason: 'stop', text: 'late summary' })
   await flush()
-  expect(s.draw(doorbell())).toBe('✉ nono (dm): late summary')
+  expect(s.draw(doorbell())).toBe('> **✉ nono (dm)**: late summary')
 })
 
 test('without model credentials the row says there is no summary', async () => {
   const s = session({ hasAuth: false })
   await s.emit('session_start')
   await s.emit('input', { text: ring(LONG) })
-  expect(s.draw(ring(LONG))).toBe(`✉ nono (dm): ${LONG.slice(0, 119)}…`)
+  expect(s.draw(ring(LONG))).toBe(`> **✉ nono (dm)**: ${LONG.slice(0, 119).replace('~', '\\~')}…`)
   expect(s.entries).toEqual([])
 })
 
@@ -183,24 +183,24 @@ test('a resumed session draws the summaries it saved without asking again', asyn
   const branch: PiEntry[] = [{ type: 'custom', customType: PEER_ENTRY, data: { id: 'cb_393f6a1ce036', summary: 'saved summary' } }]
   const s = session({ branch })
   await s.emit('session_start')
-  expect(s.draw(doorbell(), 'entry-1')).toBe('✉ nono (dm): saved summary')
+  expect(s.draw(doorbell(), 'entry-1')).toBe('> **✉ nono (dm)**: saved summary')
   expect(s.prompts).toEqual([])
 })
 
 test('a restored ring with no saved summary is not summarised', async () => {
   const s = session()
   await s.emit('session_start')
-  expect(s.draw(doorbell(), 'entry-1')).toBe('✉ nono (dm): 919 chars, no summary')
+  expect(s.draw(doorbell(), 'entry-1')).toBe('> **✉ nono (dm)**: 919 chars, no summary')
   expect(s.execs).toEqual([])
 })
 
 test('a live ring the input hook never saw is summarised when drawn', async () => {
   const s = session({ replies: [{ stopReason: 'stop', text: 'drawn summary' }] })
   await s.emit('session_start')
-  expect(s.draw(ring(LONG))).toBe(`✉ nono (dm): ${LONG.slice(0, 119)}…`)
+  expect(s.draw(ring(LONG))).toBe(`> **✉ nono (dm)**: ${LONG.slice(0, 119).replace('~', '\\~')}…`)
   await flush()
   expect(s.prompts).toHaveLength(1)
-  expect(s.draw(ring(LONG))).toBe('✉ nono (dm): drawn summary')
+  expect(s.draw(ring(LONG))).toBe('> **✉ nono (dm)**: drawn summary')
 })
 
 test('outside the terminal UI nothing is summarised', async () => {

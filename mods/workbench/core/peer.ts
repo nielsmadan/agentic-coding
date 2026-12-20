@@ -59,16 +59,32 @@ export const isVerbatim = (body: string): boolean => oneLine(body).length <= VER
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
-export const peerLine = (row: PeerRow, summary: string | null | undefined): string => {
-  if ('flagged' in row) return `✉ flagged by screening, not summarised (${row.flagged})`
-  if ('text' in row) return `✉ ${cut(oneLine(row.text), 200)}`
+export type PeerParts = { head: string; rest: string }
+
+export const peerParts = (row: PeerRow, summary: string | null | undefined): PeerParts => {
+  if ('flagged' in row) return { head: '✉ flagged by screening', rest: `, not summarised (${row.flagged})` }
+  if ('text' in row) return { head: '✉', rest: ` ${cut(oneLine(row.text), 200)}` }
   const { sender, place, body, size, attachments } = row.ring
   const head = `✉ ${sender} (${place})`
   const files = attachments === undefined ? '' : ` [${attachments}]`
-  if (body !== undefined && isVerbatim(body)) return `${head}: ${oneLine(body)}${files}`
-  if (typeof summary === 'string') return `${head}: ${summary}${files}`
-  if (body !== undefined) return `${head}: ${cut(oneLine(body), VERBATIM_MAX)}${files}`
-  return `${head}: ${size ?? 'a message'}${summary === null ? ', no summary' : ', summarising…'}${files}`
+  if (body !== undefined && isVerbatim(body)) return { head, rest: `: ${oneLine(body)}${files}` }
+  if (typeof summary === 'string') return { head, rest: `: ${summary}${files}` }
+  if (body !== undefined) return { head, rest: `: ${cut(oneLine(body), VERBATIM_MAX)}${files}` }
+  return { head, rest: `: ${size ?? 'a message'}${summary === null ? ', no summary' : ', summarising…'}${files}` }
+}
+
+export const peerLine = (row: PeerRow, summary: string | null | undefined): string => {
+  const { head, rest } = peerParts(row, summary)
+  return `${head}${rest}`
+}
+
+const MARKDOWN_SPECIAL = /[\\`*_[\]<>#|~]/g
+
+const escapeMarkdown = (text: string): string => text.replace(MARKDOWN_SPECIAL, char => `\\${char}`)
+
+export const peerMarkdown = (row: PeerRow, summary: string | null | undefined): string => {
+  const { head, rest } = peerParts(row, summary)
+  return `> **${escapeMarkdown(head)}**${escapeMarkdown(rest)}`
 }
 
 export const SUMMARY_MAX = 260

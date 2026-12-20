@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 import { messageCommand, parseMessage } from '../core/callboard'
 import type { StoredMessage } from '../core/callboard'
-import { isVerbatim, parsePeer, parseSummary, peerKey, peerLine, stalePeerKeys, summaryPrompt } from '../core/peer'
+import { isVerbatim, parsePeer, parseSummary, peerKey, peerParts, stalePeerKeys, summaryPrompt } from '../core/peer'
 import type { Ring } from '../core/peer'
 import { debug } from './state'
 import type { Dollar } from './state'
@@ -80,6 +80,15 @@ export function registerPeer(on: On): void {
     const row = parsePeer(e.props.text)
     const summary = 'ring' in row ? (await read($, peersAtom))[row.ring.id] : undefined
     if ('ring' in row && summary === undefined && e.props.onScreen !== null) request($, requested, row.ring)
-    return next({ ...e, props: { ...e.props, text: peerLine(row, summary) } })
+    const { Box, Text } = $.ui.resolve(e)
+    const { head, rest } = peerParts(row, summary)
+    return (
+      <Box paddingLeft={2}>
+        <Text wrap="wrap">
+          <Text color="cyan">{head}</Text>
+          <Text dimColor>{rest}</Text>
+        </Text>
+      </Box>
+    )
   })
 }
