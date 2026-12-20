@@ -23,7 +23,8 @@ These run all the time under these handles. Message one when a problem in its ar
 | Handle | Contact it for |
 |---|---|
 | `nono` | a nono sandbox denial you verified with `nono why` (the `nono-sandbox` skill), or a grant a project needs |
-| `loadout` | agent configuration: global instructions, skills, permissions, hooks, MCP servers, harness settings |
+| `loadout` | agent configuration: global instructions, permissions, hooks, MCP servers, harness settings |
+| `skills` | a skill that misfired, misled you or is missing something, and skill reviews and improvements |
 | `infra` | infrastructure as config: GitHub permissions, rulesets and branch protection, creating a repo |
 | `greenkeeper` | a CI failure your change did not cause, and Dependabot pull requests |
 | `standards-keeper` | keeping every repository in line on dev setup, docs and shared conventions |
