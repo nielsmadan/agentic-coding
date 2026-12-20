@@ -100,6 +100,7 @@ class ModelTiersTest(unittest.TestCase):
             for args in (
                 (),
                 ("--", "low"),
+                ("--", "--no-daemon"),
                 ("--model", "custom", "high"),
                 ("resume", "--last"),
                 ("explain this",),
@@ -120,6 +121,12 @@ class ModelTiersTest(unittest.TestCase):
                             *args,
                         ],
                     )
+
+    def test_codex_accepts_an_explicit_no_daemon(self):
+        self.assertEqual(
+            self.run_shell("codex-raw", "--no-daemon", "--version"),
+            ["codex", "codex", "-s", "danger-full-access", "--no-daemon", "--version"],
+        )
 
     def test_tier_survives_raw_routing_and_tracks_the_original_command(self):
         for command, provider in (("claude", "anthropic"), ("codex", "openai")):
