@@ -571,7 +571,10 @@ context and matching weekly quota bucket to Claude's renderer. Gemini model name
 without the `Gemini` prefix.
 
 Antigravity runs the model-reviewed Auto mode with its native terminal sandbox. The `agy`
-wrapper injects secrets and disables automatic updates. Loadout renders global instructions,
+wrapper injects secrets and disables automatic updates. On saving a newly trusted workspace,
+`agy` 1.6.1 removed the default-valued `agentMode`, `toolPermission`, `allowNonWorkspaceAccess`,
+`useG1Credits` and `notifications` keys. Loadout leaves those defaults to the CLI.
+Loadout renders global instructions,
 skills and named hooks under `~/.gemini/config/`, including the existing Juggler and provisional
 Hooklinesinker registrations. Loadout's shared `shell.default = "allow"` would generate
 `command(*)` in Antigravity, so `[antigravity]` preserves native permission policy and `sync.sh` merges

@@ -1,16 +1,11 @@
 # Keys loadout manages in this destination. Generated; edit the fragment instead.
 # loadout-owned-format: 2
-agentMode
-allowNonWorkspaceAccess
 colorScheme
 enableTerminalSandbox
 historySize
 model
-notifications
 runningLightSpeed
 showFeedbackSurvey
 showTips
 statusLine.command
 statusLine.type
-toolPermission
-useG1Credits

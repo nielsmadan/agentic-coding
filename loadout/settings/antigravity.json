@@ -1,13 +1,8 @@
 {
   "model": "Gemini Neon (Medium)",
-  "agentMode": "auto",
-  "toolPermission": "request-review",
   "enableTerminalSandbox": true,
-  "allowNonWorkspaceAccess": false,
   "historySize": -1,
-  "useG1Credits": false,
   "colorScheme": "dark",
-  "notifications": false,
   "showTips": false,
   "showFeedbackSurvey": false,
   "runningLightSpeed": "off",
