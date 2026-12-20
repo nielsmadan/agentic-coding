@@ -1,0 +1,11 @@
+{
+  "agent-sandbox-status": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "AGENT_HARNESS=antigravity ~/.local/bin/agent-sandbox-status",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "juggler": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "~/.gemini/hooks/juggler/notify.sh PreInvocation",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "~/.gemini/hooks/juggler/notify.sh Stop",
+        "timeout": 5
+      }
+    ]
+  }
+}

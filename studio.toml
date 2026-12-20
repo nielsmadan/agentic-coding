@@ -8,6 +8,7 @@
 # call the deployed /opt/bin/hooklinesinker (bin/juggler-studio generates them).
 
 extends = "default"
+remove = ["antigravity"]
 
 [[source]]
 name = "ac"

@@ -564,10 +564,20 @@ it for the rest of the thread after a single read slower than one second, so the
 provider answers from each thread's last footer and renders on a worker thread. Open a
 new Codex session after installing and use `/statusline` to change the selected footer.
 
-`./sync.sh` also installs `bin/antigravity-statusline` as Antigravity's custom status line
-when its settings have none. It adapts the live model, effort, context and matching weekly
-quota bucket to Claude's renderer. Gemini model names appear without the `Gemini` prefix.
-Antigravity reads the command from `~/.gemini/antigravity-cli/settings.json`.
+Loadout renders Antigravity's defaults from `loadout/settings/antigravity.json` to
+`~/.gemini/antigravity-cli/settings.json`. The status line runs `bin/antigravity-statusline`
+through the `~/.local/bin` symlink installed by `sync.sh`. It adapts the live model, effort,
+context and matching weekly quota bucket to Claude's renderer. Gemini model names appear
+without the `Gemini` prefix.
+
+Antigravity runs the model-reviewed Auto mode with its native terminal sandbox. The `agy`
+wrapper injects secrets and disables automatic updates. Loadout renders global instructions,
+skills and named hooks under `~/.gemini/config/`, including the existing Juggler and provisional
+Hooklinesinker registrations. Loadout's shared `shell.default = "allow"` would generate
+`command(*)` in Antigravity, so `[antigravity]` preserves native permission policy and `sync.sh` merges
+the shared `git push` denial through `bin/sync-antigravity-policy`. The Jina MCP definition
+uses environment-variable HTTP authentication, which Antigravity 1.6.1 transmits literally;
+the native MCP configuration stays locally managed. See the [Loadout Antigravity reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/antigravity.md).
 
 ## Hooks
 

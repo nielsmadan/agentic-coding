@@ -53,6 +53,13 @@ class HookOutputTests(unittest.TestCase):
             {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": status.status_note(env)}},
         )
 
+    def test_antigravity_gets_the_note_as_an_injected_system_message(self):
+        env = {"AGENT_HARNESS": "antigravity"}
+        self.assertEqual(
+            json.loads(status.hook_output(env)),
+            {"injectSteps": [{"systemMessage": {"systemMessage": status.status_note(env)}}]},
+        )
+
     def test_other_harnesses_get_the_plain_note(self):
         env = {"AGENT_HARNESS": "claude", "AGENT_SANDBOX": "1"}
         self.assertEqual(status.hook_output(env), status.status_note(env))

@@ -123,6 +123,7 @@ SYMLINKS=(
   "$SCRIPT_DIR/bin/agent-chromium:$HOME/.local/bin/agent-chromium"
   # The hooks and plugins that report the sandbox status, and the callboard join hook, call these from here.
   "$SCRIPT_DIR/bin/agent-sandbox-status:$HOME/.local/bin/agent-sandbox-status"
+  "$SCRIPT_DIR/bin/antigravity-statusline:$HOME/.local/bin/antigravity-statusline"
   "$SCRIPT_DIR/bin/callboard-autojoin:$HOME/.local/bin/callboard-autojoin"
   "$SCRIPT_DIR/bin/agent-device-daemon:$HOME/.local/bin/agent-device-daemon"
   # On the Studio, shells that skip ~/.airc (Codex runs a fresh login shell) would
@@ -603,8 +604,8 @@ sync_mods
 if command -v codex &>/dev/null && command -v python3 &>/dev/null; then
   "$SCRIPT_DIR/bin/codex-statusline" --install
 fi
-if command -v agy &>/dev/null && command -v python3 &>/dev/null; then
-  "$SCRIPT_DIR/bin/antigravity-statusline" --install
+if [[ "$PROFILE" != studio && "$PROFILE" != studio-agents ]] && command -v agy &>/dev/null; then
+  "$SCRIPT_DIR/bin/sync-antigravity-policy"
 fi
 if [[ "$PROFILE" != studio-agents ]] && command -v rl &>/dev/null; then
   "$SCRIPT_DIR/bin/sync-ringleader-config"

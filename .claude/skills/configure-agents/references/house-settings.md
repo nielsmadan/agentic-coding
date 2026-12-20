@@ -15,6 +15,7 @@ either way, and loadout's deny rules (`git push`) still apply in bypass.
 | Harness | Setting | Where |
 |---|---|---|
 | Claude | `permissions.defaultMode: "auto"`, `skipAutoPermissionPrompt: true` | `loadout/settings/claude.json` |
+| Antigravity | `agentMode: "auto"`, `toolPermission: "request-review"`, native terminal sandbox | `loadout/settings/antigravity.json` |
 | Codex | `approval_policy: "on-request"`, `approvals_reviewer: "auto_review"` | `loadout/defaults/codex.json` |
 | Droid | `sessionDefaultSettings.autonomyLevel: "high"` | `loadout/settings/droid.json` |
 | Devin | `permission_mode: "dangerous"` (the user's choice on 2026-11-21; `smart` is its reviewed mode) | `loadout/settings/devin.json` |
@@ -38,6 +39,7 @@ and Pi's `loadout/module-config/pi/extensions/statusline/index.ts`:
 | Harness | How |
 |---|---|
 | Claude | command `~/.claude/hooks/statusline.sh`, `refreshInterval: 60` |
+| Antigravity | command `~/.local/bin/antigravity-statusline` |
 | Codex | built-in items: `project-name`, `model-with-reasoning`, `context-used`, `weekly-limit`, `thread-name` |
 | Droid | command `~/.factory/statusline.sh` (→ `statusline.py`, fetches Factory limits) |
 | Pi | `statusline` extension; `⏳` weekly window from ChatGPT's `wham/usage` on a ChatGPT subscription |

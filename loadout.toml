@@ -31,6 +31,13 @@ instructions = [
 # loadout/agents/ holds Devin's tier profiles; the other harnesses pass a model per dispatch.
 agents = false
 
+[antigravity]
+settings = "antigravity"
+hooks = ["antigravity", "juggler-antigravity", "hooklinesinker-antigravity"]
+# Auto mode relies on unmatched commands reaching Antigravity's reviewer.
+permissions = false
+mcp = false
+
 [claude]
 settings = ["claude", "claude-model", "claude-afk"]
 hooks = ["claude", "hooklinesinker-claude", "ringleader-claude"]

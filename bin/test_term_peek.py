@@ -16,7 +16,7 @@ def pane(id, command, path="/repo"):
 
 class PickTests(unittest.TestCase):
     def test_picks_the_shell_beside_agent_panes(self):
-        panes = [pane("me", "claude"), pane("a", "codex --yolo"), pane("t", "-zsh")]
+        panes = [pane("me", "claude"), pane("a", "codex --yolo"), pane("b", "agy"), pane("t", "-zsh")]
         self.assertEqual(term_peek.pick(panes, "me", "/repo"), [pane("t", "-zsh")])
 
     def test_picks_a_lone_non_shell_pane_such_as_a_dev_server(self):

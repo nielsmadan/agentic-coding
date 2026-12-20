@@ -40,6 +40,8 @@ def hook_output(env: Mapping[str, str]) -> str:
         return json.dumps({"additional_context": note})
     if harness == "devin":
         return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": note}})
+    if harness == "antigravity":
+        return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": note}}]})
     return note
 
 
