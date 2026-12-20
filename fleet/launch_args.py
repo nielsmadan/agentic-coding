@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import UUID
@@ -13,6 +14,7 @@ FLEET_HOMES = {
     "codex": Path("codex"),
     "pi": Path("pi/agent"),
 }
+DISPATCH_HANDLE = re.compile(r"spore-[0-9a-f]{32}")
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,21 @@ class Invocation:
     prompt_file: Path
     model_args: tuple[str, ...]
     tail: tuple[str, ...] = field(repr=False)
+
+
+def autojoin_env(invocation: Invocation) -> dict[str, str]:
+    prompt = invocation.prompt_file
+    handle = prompt.stem
+    if prompt.parent.parent.name != "spores" or not DISPATCH_HANDLE.fullmatch(handle):
+        return {}
+    if invocation.role == "codex-server":
+        return {"AC_CODEX_SPORE_STARTUP": "1"}
+    if invocation.role == "pi":
+        return {
+            "AC_PI_SPORE_HANDLE": handle,
+            "AC_PI_SPORE_SESSION": str(UUID(invocation.tail[1])),
+        }
+    return {}
 
 
 def codex_options(settings):

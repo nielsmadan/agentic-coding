@@ -12,7 +12,7 @@ from pathlib import Path
 AC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AC / "fleet"))
 
-from launch_args import FLEET_HOMES, HOME_KEYS, plan
+from launch_args import FLEET_HOMES, HOME_KEYS, autojoin_env, plan
 from launcher_config import (
     configured_store,
     fleet_path,
@@ -287,6 +287,7 @@ def inner(harness, args, env, home):
     return harness_argv(program, invocation, prompt), {
         **child_env(harness, invocation.role, env, AC),
         **identity,
+        **autojoin_env(invocation),
     }
 
 

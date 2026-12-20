@@ -48,6 +48,9 @@ WATCHED = (
     "PI_CODING_AGENT_DIR",
     "SLIMEMOLD_LAUNCH_ID",
     "SLIMEMOLD_LAUNCH_AGENT",
+    "AC_CODEX_SPORE_STARTUP",
+    "AC_PI_SPORE_HANDLE",
+    "AC_PI_SPORE_SESSION",
 )
 INIT = (
     "import os,runpy,sys; from pathlib import Path; "
@@ -308,6 +311,36 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
             ],
         )
         self.assertEqual(result["env"], self.fleet_env(FLEET))
+
+    def test_dispatched_pi_gets_its_assigned_handle_and_native_session(self):
+        handle = "spore-" + SESSION.replace("-", "")
+        prompt = self.home / "spores" / ("a" * 64) / f"{handle}.md"
+        prompt.parent.mkdir(parents=True)
+        prompt.write_text("Worker instructions")
+        result = self.launch(
+            "pi", "openai/gpt-model", "max", str(prompt), "--session-id", SESSION, MESSAGE
+        )
+        env = result["env"]
+        self.assertEqual(env["AC_PI_SPORE_HANDLE"], handle)
+        self.assertEqual(env["AC_PI_SPORE_SESSION"], SESSION)
+        self.assertEqual(env["SLIMEMOLD_LAUNCH_AGENT"], handle)
+
+    def test_startup_marker_reaches_only_the_dispatched_codex_server(self):
+        token = SESSION.replace("-", "")
+        handle = f"spore-{token}"
+        prompt = self.home / "spores" / ("a" * 64) / f"{handle}.md"
+        prompt.parent.mkdir(parents=True)
+        prompt.write_text("Worker instructions")
+        socket = f"unix:///tmp/bellhop-test/codex-{handle}-{token[:8]}.sock"
+        args = ("codex", "gpt-model", "high", str(prompt))
+        server = self.launch(*args, "app-server", "--listen", socket)
+        self.assertEqual(server["env"]["AC_CODEX_SPORE_STARTUP"], "1")
+        ui = self.launch(*args, "--remote", socket, MESSAGE)
+        self.assertEqual(ui["env"], {
+            **self.fleet_env({}),
+            "SLIMEMOLD_LAUNCH_ID": token[:8],
+            "SLIMEMOLD_LAUNCH_AGENT": handle,
+        })
 
     def test_refuses_pi_without_the_slimemold_exit_adapter(self):
         self.pi_adapter.unlink()

@@ -204,6 +204,18 @@ run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) there
 forwards it to its app server. The fleet launcher passes the same flag to Slime Mold's
 `codex_host` before `--remote` for Codex terminal launches.
 
+For dispatched Pi workers, the fleet profile installs a separate startup extension. The
+launcher passes the generated handle and native `--session-id`. On the initial session's first
+turn, the extension checks that ID and calls `callboard join HANDLE --native-session UUID --json`.
+The strict CLI verifies the caller and owns the binding transaction. The dispatcher still
+verifies its separate startup challenge. A refusal or incompatible CLI reports a diagnostic
+and leaves the manual startup instructions available. Switching to a new, resumed, or forked
+session within Pi cannot claim the launch's handle.
+
+Dispatched Codex workers keep the manual startup instructions. The hook reports that the
+launcher cannot verify the original Codex thread. A later fresh thread on the same server can
+also report `source: startup`, so the hook leaves the assigned handle alone.
+
 Channels are created by the first session that finds one missing, except under `~/wrksp/_external`
 and `~/wrksp/_scratch`. A group lives until its last member leaves it, and an ended session stays
 a member, so a channel persists without a human member.
