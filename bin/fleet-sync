@@ -1,6 +1,6 @@
 #!/bin/bash
 # The fleet shares the macOS user with the studio profile, so it renders into its own dirs
-# under ~/fleet/harness, from the ac checkout this script lives in (/opt/ac on the Studio).
+# under ~/fleet/harness. This ac checkout supplies the companion steps.
 # Its own XDG_CONFIG_HOME keeps loadout's written-record apart; one shared record would retire the other profile's files.
 set -euo pipefail
 
@@ -12,25 +12,30 @@ FLEET_ENV=(
   "PI_CODING_AGENT_DIR=$FLEET_HOME/pi/agent"
 )
 
+usage() {
+  echo "Usage: $0 [--source ROOT | --env]" >&2
+  echo '  Syncs studio-agents into $FLEET_HOME (default ~/fleet/harness).' >&2
+  echo '  --source selects the Loadout root. Routine runs reuse the registered root.' >&2
+  echo '  --env prints the shell lines an agent launcher must run.' >&2
+  exit 64
+}
+
+source_root=""
 case "${1:-}" in
   --env)
+    [[ $# -eq 1 ]] || usage
     printf 'export %q\n' "${FLEET_ENV[@]}"
     printf 'export GIT_CONFIG_GLOBAL=%q\n' "$AC_ROOT/fleet/gitconfig"
     # A forwarded agent is Niels's and asks him for Touch ID; the fleet pushes over HTTPS.
     echo 'unset SSH_AUTH_SOCK'
     exit 0
     ;;
-  "") ;;
-  *)
-    echo "Usage: $0 [--env]" >&2
-    echo "  Syncs the studio-agents profile into \$FLEET_HOME (default ~/fleet/harness)." >&2
-    echo "  --env prints the shell lines an agent launcher must run." >&2
-    exit 64
+  --source)
+    [[ $# -eq 2 && -n "$2" ]] || usage
+    source_root="$2"
     ;;
+  "") [[ $# -eq 0 ]] || usage ;;
+  *) usage ;;
 esac
 
-env "${FLEET_ENV[@]}" XDG_CONFIG_HOME="$FLEET_HOME/config" \
-  "$AC_ROOT/sync.sh" --profile studio-agents
-"$AC_ROOT/bin/fleet-codex-trust" "$FLEET_HOME/codex/config.toml" "$(dirname "$FLEET_HOME")/repos"
-# bellhop delivers to Pi through its extension; exporting on every sync keeps it at the deployed version.
-bellhop integration export pi --to "$FLEET_HOME/pi/agent/extensions"
+exec python3 "$AC_ROOT/fleet/loadout_source.py" reconcile "$source_root" "$AC_ROOT" "$FLEET_HOME"

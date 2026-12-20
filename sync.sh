@@ -31,6 +31,16 @@ write_machine_config() {
   printf 'source = "%s"\nprofile = "%s"\n' "$SCRIPT_DIR" "$1" > "$MACHINE_CONFIG"
 }
 
+FLEET_LOADOUT=false
+if [[ "${1:-}" == --fleet-loadout ]]; then
+  [[ $# -eq 2 ]] || exit 64
+  FLEET_LOADOUT=true
+  FLEET_SOURCE="$2"
+  # Bash runs this trap after the foreground renderer has finished its rollback.
+  trap 'exit 143' TERM
+  shift 2
+fi
+
 EXPLICIT_PROFILE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -59,14 +69,18 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-if [[ -n "$EXPLICIT_PROFILE" ]]; then
-  write_machine_config "$EXPLICIT_PROFILE"
-elif [[ ! -f "$MACHINE_CONFIG" ]]; then
-  write_machine_config "default"
-fi
+if [[ $FLEET_LOADOUT == true ]]; then
+  PROFILE=studio-agents
+else
+  if [[ -n "$EXPLICIT_PROFILE" ]]; then
+    write_machine_config "$EXPLICIT_PROFILE"
+  elif [[ ! -f "$MACHINE_CONFIG" ]]; then
+    write_machine_config "default"
+  fi
 
-PROFILE="$(sed -n 's/^profile *= *"\(.*\)"/\1/p' "$MACHINE_CONFIG" | tail -1)"
-PROFILE="${PROFILE:-default}"
+  PROFILE="$(sed -n 's/^profile *= *"\(.*\)"/\1/p' "$MACHINE_CONFIG" | tail -1)"
+  PROFILE="${PROFILE:-default}"
+fi
 
 # These profiles launch agents without nono. The Studio ones must also never
 # carry agent-chromium, which is logged into the user's real accounts.
@@ -438,6 +452,10 @@ retire_links() {
 }
 
 generate_loadout() {
+  if [[ $FLEET_LOADOUT == true ]]; then
+    python3 "$SCRIPT_DIR/fleet/loadout_source.py" render "$FLEET_SOURCE"
+    return
+  fi
   if ! command -v loadout &>/dev/null; then
     echo "⚠️  loadout not found on PATH — instructions and permission config NOT regenerated"
     echo "    (this repo no longer stages copies of them, so whatever is already on"
