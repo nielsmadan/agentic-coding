@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import secrets
 import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -20,7 +21,7 @@ MAX_IMAGE = 5 * 1024 * 1024
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 MARKER = ".pr-screenshots.json"
-GIT_LOCATION_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX")
+GIT_LOCATION_VARS = ("GIT_CONFIG", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX")
 
 
 def run(*args, cwd=None, check=True):
@@ -239,9 +240,16 @@ def prepare(args):
     (directory / MARKER).write_text(json.dumps(marker, sort_keys=True) + "\n")
     for name, data in files.items():
         (directory / name).write_bytes(data)
-    git(directory, "add", "--", MARKER, *files)
+    for name in (MARKER, *files):
+        blob = git(directory, "hash-object", "-w", "--no-filters", "--", name).stdout.strip()
+        git(directory, "update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
     tree = git(directory, "write-tree").stdout.strip()
+    signing = git(directory, "config", "--type=bool", "--get", "commit.gpgsign", check=False)
+    if signing.returncode not in (0, 1) or (signing.returncode == 0 and signing.stdout.strip() not in ("true", "false")):
+        raise ValueError("could not read Git commit signing configuration")
     command = ["commit-tree", tree]
+    if signing.returncode == 0 and signing.stdout.strip() == "true":
+        command.append("-S")
     if old:
         command.extend(["-p", old])
     command.extend(["-m", f"Screenshots for PR {args.pr}"])
@@ -309,6 +317,7 @@ def cleanup(args):
         raise ValueError("invalid publication ref")
     tip = remote_tip(directory, ref)
     if not tip:
+        shutil.rmtree(directory)
         print("Screenshot branch is already absent.")
         return
     marker = data["marker"]
@@ -317,6 +326,9 @@ def cleanup(args):
     fetch_owned(directory, ref, tip, marker)
     if not SHA.fullmatch(data["commit"]) or git(directory, "merge-base", "--is-ancestor", data["commit"], tip, check=False).returncode:
         raise ValueError("prior screenshot commit is not reachable from the branch")
+    checked_repo, _, checked_state = github(repo, data["pr"])
+    if checked_repo != repo or checked_state not in ("CLOSED", "MERGED"):
+        raise ValueError("pull request reopened during cleanup; do not delete the branch")
     print(f"Working directory: {directory}")
     print("Clear Git repository location overrides, then run this deletion command in that directory using your normal push policy:")
     print(push_command(ref, tip, ""))

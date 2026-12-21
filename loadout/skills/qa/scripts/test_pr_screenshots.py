@@ -212,12 +212,51 @@ class PublicationTest(unittest.TestCase):
         target.write_bytes(b"unchanged")
         directory = self.root / "isolated"
         directory.mkdir()
-        with patch.dict(os.environ, {"GIT_INDEX_FILE": str(target), "GIT_DIR": str(self.remote)}):
+        with patch.dict(os.environ, {"GIT_CONFIG": str(target), "GIT_INDEX_FILE": str(target), "GIT_DIR": str(self.remote)}):
             app.git(directory, "init", "--quiet")
+            result = app.git(directory, "config", "--type=bool", "--get", "commit.gpgsign", check=False)
+            self.assertEqual(result.returncode, 1)
             (directory / "item").write_text("item")
             app.git(directory, "add", "item")
         self.assertEqual(target.read_bytes(), b"unchanged")
         self.assertTrue((directory / ".git/index").is_file())
+
+    def test_global_attributes_and_ignores_do_not_change_images(self):
+        attributes = self.root / "global-attributes"
+        attributes.write_text("* text eol=lf\n")
+        ignores = self.root / "global-ignore"
+        ignores.write_text("*.png\n.pr-screenshots.json\n")
+        config = self.root / "global-gitconfig"
+        config.write_text(f"[core]\n    attributesFile = {attributes}\n    excludesFile = {ignores}\n")
+        with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(config)}):
+            command, state = self.prepare()
+            self.push(command)
+        commit = json.loads(state.read_text())["commit"]
+        for side, source in (("before", self.before), ("after", self.png)):
+            blob = subprocess.check_output(["git", "--git-dir", str(self.remote), "show", f"{commit}:screen-1-{side}.png"])
+            self.assertEqual(blob, source.read_bytes())
+
+    def test_enabled_commit_signing_uses_configured_signer(self):
+        signer = self.root / "dummy-signer"
+        signer.write_text("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '[GNUPG:] SIG_CREATED D 1 10 00 0 FAKE' >&2\nprintf '%s\\n' '-----BEGIN PGP SIGNATURE-----' 'fixture-signature' '-----END PGP SIGNATURE-----'\n")
+        signer.chmod(0o755)
+        config = self.root / "signing-config"
+        config.write_text(f"[commit]\n    gpgsign = true\n[gpg]\n    program = {signer}\n[user]\n    signingkey = fixture\n")
+        with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(config)}):
+            command, state = self.prepare()
+            self.push(command)
+        commit = json.loads(state.read_text())["commit"]
+        contents = subprocess.check_output(["git", "--git-dir", str(self.remote), "cat-file", "-p", commit], text=True)
+        self.assertIn("gpgsig -----BEGIN PGP SIGNATURE-----", contents)
+        self.assertIn("fixture-signature", contents)
+
+    def test_cleanup_rechecks_closed_state_before_command(self):
+        command, state = self.prepare()
+        self.push(command)
+        with patch.object(app, "github", side_effect=[("example/project", "PUBLIC", "CLOSED"), ("example/project", "PUBLIC", "OPEN")]):
+            with self.assertRaisesRegex(ValueError, "reopened"):
+                self.invoke(app.cleanup, state=str(state))
+        self.assertIn("refs/heads/screenshots/pr-42", subprocess.check_output(["git", "--git-dir", str(self.remote), "show-ref"], text=True))
 
     def test_subprocess_failure_redacts_urls_and_times_out(self):
         failed = subprocess.CompletedProcess(["git"], 1, "", "remote error https://example.test/path?token=fake-secret")

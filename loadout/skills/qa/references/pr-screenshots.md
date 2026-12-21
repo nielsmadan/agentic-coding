@@ -42,13 +42,14 @@ python3 <qa-skill-directory>/scripts/pr-screenshots.py prepare --repo OWNER/REPO
 ```
 
 The helper checks the current branch, remotes, PR target and repository visibility.
-It prepares an isolated screenshot commit and prints a working directory and an exact
-`git push` command. Set the harness command working directory to the printed directory. Ensure the
+It prepares an isolated screenshot commit, honors the `commit.gpgsign` setting effective in the isolated Git repository,
+and prints a working directory and an exact `git push` command. A configured signer
+must be available to the calling session. Set the harness command working directory to the printed directory. Ensure the
 following repository-location variables are absent from the push process environment,
 then run the printed literal `git push` as its own command under the caller's existing push policy:
 
 ```sh
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
+unset GIT_CONFIG GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
 ```
 
 If the push is denied, use the authorized route for your environment. The helper
@@ -82,7 +83,9 @@ python3 <qa-skill-directory>/scripts/pr-screenshots.py cleanup /path/to/publicat
 
 It checks ownership and prints a working directory and an explicit lease-protected
 delete command. Clear the same Git location overrides and run the literal `git push`
-in that directory under the same push policy; a changed ref is not deleted. The temporary branch
+in that directory under the same push policy as the next step. If delayed, rerun
+cleanup and use its fresh command: a closed PR can reopen without its screenshot
+ref changing. A changed ref is not deleted. The temporary branch
 is no longer needed after review; GitHub controls eventual object and cache retention; image links may stop working
 after the branch is deleted.
 The helper prints its local temporary directory in the command paths. After completing
