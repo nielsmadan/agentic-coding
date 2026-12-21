@@ -135,6 +135,18 @@ class FleetSyncTest(unittest.TestCase):
     def test_fresh_setup_defaults_to_ac(self):
         self.assert_reconciled(self.invoke(), self.ac)
 
+    def test_fresh_setup_without_source_rejects_missing_legacy_profile(self):
+        (self.ac / f"{PROFILE}.toml").unlink()
+        result = self.invoke()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"{PROFILE}.toml", result.stderr)
+        self.assertFalse(self.config.exists())
+        self.assertEqual(self.calls(), [])
+
+    def test_fresh_setup_selects_fleet_without_legacy_profile(self):
+        (self.ac / f"{PROFILE}.toml").unlink()
+        self.assert_reconciled(self.invoke("--source", self.alternate), self.alternate)
+
     def test_legacy_registration_is_reused_without_rewriting(self):
         before = self.register(self.ac, '# keep local registration\nharnesses = ["codex"]\n')
         self.assert_reconciled(self.invoke(), self.ac, ["codex"])

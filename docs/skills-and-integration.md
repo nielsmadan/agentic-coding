@@ -171,8 +171,7 @@ Three pieces here use it:
   for, sets how handles and project channels are named, and has agents create a missing channel.
   The `studio` profile swaps in `callboard.studio`, which names the Studio's own standing
   sessions and has no project channels, since the Studio's callboard has no `group join`.
-  `studio-agents` restates its lists without the fragment: the fleet gets callboard through its
-  rendered prompts.
+  The fleet-owned profile gets callboard through its rendered prompts.
 - `crew` runs its traffic in an open `crew-<project>` group; `crew init --chat` records the name.
   The published crew is `publish/overrides/crew/`, which uses each harness's own session
   messaging (`SendMessage`, Codex threads) or manual relay instead. Everything but messaging,
@@ -204,7 +203,7 @@ run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) there
 forwards it to its app server. The fleet launcher passes the same flag to Slime Mold's
 `codex_host` before `--remote` for Codex terminal launches.
 
-For dispatched Pi workers, the fleet profile installs a separate startup extension. The
+For dispatched Pi workers, the fleet-owned profile installs a separate startup extension. The
 launcher passes the generated handle and native `--session-id`. On the initial session's first
 turn, the extension checks that ID and calls `callboard join HANDLE --native-session UUID --json`.
 The strict CLI verifies the caller and owns the binding transaction. The dispatcher still

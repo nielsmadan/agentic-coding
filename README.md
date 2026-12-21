@@ -55,23 +55,13 @@ overwrite or retire the first; the agent launcher runs what `bin/fleet-sync
 `~/fleet/keys/signing`, pushed over HTTPS with the token for each repo's owner
 (`bin/git-credential-fleet`).
 
-On a fresh fleet setup, `fleet-sync` uses the ac checkout as the Loadout root.
-Later runs use the root in `~/fleet/harness/config/loadout/config.toml`, with
-`studio-agents` as the profile. The installer can select a different root with
-`/opt/ac/bin/fleet-sync --source ROOT`. The selection persists when the Loadout
-command succeeds. If a later Pratfall, Codex trust or Pi export step fails,
-rerun `fleet-sync` to reconcile from the selected root.
-
-Deploy ac's source-selection support first. Select the fleet-owned root only
-after its complete `studio-agents` profile and pinned shared ac source have been
-reviewed and staged. Verify that both roots render the same fleet outputs and
-own the same destinations before switching. Loadout tracks generated files by
-source root and can refuse a switch if the outputs have diverged.
-
-Keep the two sources equivalent during the rollback window. While ac ships its
-legacy profile, the installer can select it with
-`/opt/ac/bin/fleet-sync --source /opt/ac`. Retire the legacy profile separately
-after verifying the cutover and closing the rollback window.
+On a fresh fleet setup, select the fleet-owned Loadout root with
+`/opt/ac/bin/fleet-sync --source ROOT`. Later runs reuse the root registered in
+`~/fleet/harness/config/loadout/config.toml` with the `studio-agents` profile.
+The selection persists when the Loadout command succeeds. If a later Pratfall,
+Codex trust or Pi export step fails, rerun `fleet-sync` to reconcile from the
+selected root. Existing registrations must point to the fleet root; this
+checkout no longer supplies the fleet profile.
 
 The stewards start through `bin/fleet-claude`, `bin/fleet-codex` and
 `bin/fleet-pi`, which `slimemold sync` writes into bellhop's agent entries as
@@ -143,8 +133,8 @@ plugins, and settings in distinct slices prevents a residual settings document
 from becoming a second owner of generated keys.
 
 Juggler's status hooks call the shared Hooklinesinker binary. They are a source
-of their own, `loadout/juggler/`, which every profile lists except the Studio's
-fleet profile, since Juggler shows only Niels's sessions. Claude and Codex
+of their own, `loadout/juggler/`, which the default, autonomous and unsandboxed
+profiles list. Claude and Codex
 registrations live in `loadout/juggler/hooks/hooklinesinker-*.json`; the
 installed Pi and OpenCode adapters are copied verbatim from
 `loadout/juggler/module-config/pi/extensions/hooklinesinker-pi.ts` and
