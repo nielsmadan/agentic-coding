@@ -111,6 +111,7 @@ SYMLINKS=(
   "$SCRIPT_DIR/nono/droid-local.json:$HOME/.config/nono/profiles/droid-local.json"
   "$SCRIPT_DIR/nono/cursor-local.json:$HOME/.config/nono/profiles/cursor-local.json"
   "$SCRIPT_DIR/nono/devin-local.json:$HOME/.config/nono/profiles/devin-local.json"
+  "$SCRIPT_DIR/nono/antigravity-local.json:$HOME/.config/nono/profiles/antigravity-local.json"
   # Shell
   "$SCRIPT_DIR/.airc:$HOME/.airc"
   # bin/ is on PATH in interactive shells via .airc.d/00-path.zsh. launchd jobs

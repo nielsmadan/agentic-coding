@@ -129,6 +129,57 @@ claude mcp list
         self.assertEqual(result.stdout.splitlines(),
                          ["claude", f"--mcp-config={relay}", "mcp", "list"])
 
+    def run_agy(self, launcher, prelude=""):
+        return self.run_shell(f'''
+source .airc.d/05-sandbox.zsh
+source .airc.d/antigravity.zsh
+_agent_raw_dir() {{ return 1; }}
+sops-exec() {{ printf '%s\\n' "$@"; }}
+_agent_sandboxed() {{ printf '%s\\n' "$@"; }}
+{prelude}
+{launcher} --version
+''')
+
+    def test_sandboxed_agy_drops_its_terminal_sandbox_and_shared_server(self):
+        self.config.write_text('profile = "default"\n')
+        self.isolate_path("nono")
+        self.environment["HOME"] = self.temporary.name
+        profile = Path(self.temporary.name) / ".config" / "nono" / "profiles" / "antigravity-local.json"
+        profile.parent.mkdir(parents=True)
+        profile.write_text("{}")
+        result = self.run_agy("agy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "antigravity-local", "agy", "--no-server",
+            "--settings", '{"enableTerminalSandbox":false}', "--version",
+        ])
+
+    def test_agy_keeps_its_terminal_sandbox_without_nono(self):
+        self.config.write_text('profile = "default"\n')
+        self.isolate_path()
+        result = self.run_agy("agy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["antigravity-local", "agy", "--version"])
+
+    def test_raw_agy_keeps_its_terminal_sandbox(self):
+        for launcher, prelude in (("agy-raw", ""), ("agy", ""), ("agy", "_agent_unsandboxed_profile() { return 1; }; _agent_raw_dir() { return 0; }")):
+            with self.subTest(launcher=launcher, prelude=prelude):
+                result = self.run_agy(launcher, prelude)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), ["agy", "--version"])
+
+    def test_agy_inside_the_sandbox_runs_directly(self):
+        self.isolate_path()
+        bin_dir = Path(self.temporary.name) / "bin"
+        (bin_dir / "agy").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        (bin_dir / "agy").chmod(0o755)
+        self.environment["AGENT_SANDBOX"] = "1"
+        result = self.run_agy("agy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "--no-server", "--settings", '{"enableTerminalSandbox":false}', "--version",
+        ])
+
     def test_profile_switch_is_read_on_each_call(self):
         result = self.run_shell('''
 source .airc.d/05-sandbox.zsh

@@ -39,6 +39,7 @@ the sandbox: see below.
 |---|---|---|---|
 | `claude` | yes | `claude-raw` | auto-routes to raw inside `~/ac` and `~/rc` |
 | `codex` | yes | `codex-raw` | same auto-routing |
+| `agy` | yes | `agy-raw` | same auto-routing; Always Proceed runs every command unprompted, so raw it is contained only by Antigravity's terminal sandbox |
 | `opencode` | yes | **none** | never runs outside the sandbox |
 | `pi` | yes | **none** | never runs outside the sandbox |
 

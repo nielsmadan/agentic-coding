@@ -70,7 +70,8 @@
       "$HOME/.local/share/devin/cli/logs",
       "$HOME/.local/share/devin/cli/plugins_cache",
       "$HOME/.local/share/devin/cli/session_locks",
-      "$HOME/.local/share/devin/cli/transcripts"
+      "$HOME/.local/share/devin/cli/transcripts",
+      "$HOME/.gemini/antigravity-cli"
     ],
     "allow_file": [
       "$HOME/.local/share/devin/cli/app_state.json",
@@ -79,7 +80,8 @@
       "$HOME/.local/share/devin/cli/sessions.db-shm",
       "$HOME/.local/share/devin/cli/sessions.db-wal",
       "$HOME/.local/share/devin/cli/skill_events_spool.lock",
-      "$HOME/.local/share/devin/cli/trusted_workspaces.json"
+      "$HOME/.local/share/devin/cli/trusted_workspaces.json",
+      "$HOME/.gemini/antigravity-unified-session"
     ],
     "read": [
       "/AppleInternal",
@@ -109,8 +111,8 @@
       "$HOME/.local/share/claude",
       "$HOME/.local/share/cursor-agent",
       "$HOME/.local/share/devin",
-      "$HOME/.gemini/antigravity-cli/conversations",
-      "$HOME/.gemini/antigravity-cli/log"
+      "$HOME/.gemini/config",
+      "$HOME/.gemini/hooks"
     ],
     "read_file": [
       "$HOME/.gitconfig-local",
@@ -128,14 +130,13 @@
       "$HOME/Library/Keychains/agent-signing.keychain-db",
       "$HOME/.android/adbkey",
       "$HOME/.android/adbkey.pub",
-      "$HOME/.android/adb_known_hosts.pb",
-      "$HOME/.gemini/antigravity-cli/history.jsonl",
-      "$HOME/.gemini/antigravity-cli/conversation_summaries.db"
+      "$HOME/.android/adb_known_hosts.pb"
     ],
     "deny": [
       "$HOME/.dolt/creds",
       "$HOME/.factory/auth.v2.loginkeychain",
-      "$HOME/.cursor/extensions"
+      "$HOME/.cursor/extensions",
+      "$HOME/.gemini/antigravity-cli/daemon"
     ],
     "bypass_protection": [
       "$HOME/.docker/config.json",

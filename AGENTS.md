@@ -94,14 +94,15 @@ which wraps the real binary in `nono run -p <agent>-local` *inside* `sops-exec`.
 `<name>-raw` escape hatch that keeps the secret injection but drops the sandbox; use it for
 `loadout sync` and anything that must write outside `~/wrksp`.
 
-**`claude` and `codex` route to `-raw` automatically inside `~/ac` and `~/rc`** (the
+**`claude`, `codex` and `agy` route to `-raw` automatically inside `~/ac` and `~/rc`** (the
 `AGENT_RAW_DIRS` check in `.airc.d/05-sandbox.zsh`), since work in those repos writes outside
 `~/wrksp` by definition. They announce the switch on stderr; `AGENT_FORCE_SANDBOX=1` overrides
 it. `pi` and `opencode` have no raw variant and always sandbox.
 
-**Antigravity (`agy`) uses its native terminal sandbox and model-reviewed Auto mode.** The
-shell wrapper injects secrets with `sops-exec`. The keychain-backed login and Antigravity's
-own sandbox require the main process to run outside nono.
+**Antigravity (`agy`) runs under `antigravity-local` like the others**, routes to `agy-raw` in
+`~/ac` and `~/rc`, and uses the Always Proceed tool policy. Under nono the wrapper turns off its
+own terminal sandbox and shared server; `agy-raw` keeps both. Its login works sandboxed from the
+file copy of its token (see [docs/nono-grants.md](docs/nono-grants.md#profiles)).
 
 **Every session is told which mode it is in.** The sandboxed branch exports `AGENT_SANDBOX=1` and
 `AGENT_SANDBOX_PROFILE`; `bin/agent-sandbox-status` turns them into a one-paragraph note, which
