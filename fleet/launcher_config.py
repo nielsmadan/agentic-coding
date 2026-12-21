@@ -100,6 +100,11 @@ def fleet_path(search_path, ac_bin):
     return os.pathsep.join(dict.fromkeys((str(ac_bin), *absolute, *TOOL_DIRS)))
 
 
+def tmux_pane_env(tmux, pane):
+    # Pane IDs are scoped to a tmux socket.
+    return {"TMUX": tmux, "TMUX_PANE": pane} if tmux and pane else {}
+
+
 def injection_env(parent, home, store, ac_bin):
     process_keys = (
         "USER",
@@ -107,8 +112,6 @@ def injection_env(parent, home, store, ac_bin):
         "SHELL",
         "LANG",
         "TERM",
-        "TMUX",
-        "TMUX_PANE",
         "TMPDIR",
         "XDG_CONFIG_HOME",
         "XDG_DATA_HOME",
@@ -122,6 +125,7 @@ def injection_env(parent, home, store, ac_bin):
     )
     return {
         **{key: parent[key] for key in process_keys if key in parent},
+        **tmux_pane_env(parent.get("TMUX"), parent.get("TMUX_PANE")),
         "HOME": str(home),
         "PATH": fleet_path(parent.get("PATH", os.defpath), ac_bin),
         "SOPS_SECRETS": str(store),

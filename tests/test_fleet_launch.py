@@ -14,6 +14,7 @@ FLEET = {
     "GH_TOKEN_QUANTUMCRAFTIO": "fixture-org-dev",
     "CLAUDE_CODE_OAUTH_TOKEN": "fixture-fleet-oauth",
 }
+INJECTED_TMUX = {"TMUX": "/fixture/injected.sock,8765,0", "TMUX_PANE": "%90"}
 GITHUB = {k: v for k, v in FLEET.items() if k.startswith("GH_")}
 LEGACY_REVIEW_TOKENS = {
     "GH_TOKEN_REVIEW": "fixture-review",
@@ -269,7 +270,14 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(result["env"], self.fleet_env(FLEET))
 
     def test_codex_server_keeps_tmux_pane_identity(self):
-        tmux = {"TMUX": "/fixture/tmux.sock,4321,0", "TMUX_PANE": "%7"}
+        tmux = {"TMUX": "/fixture/tmux 'with space'.sock,4321,0", "TMUX_PANE": "%7"}
+        self.write_sops(
+            FLEET | INJECTED_TMUX,
+            before=(
+                f"assert os.environ['TMUX'] == {tmux['TMUX']!r}\n"
+                f"assert os.environ['TMUX_PANE'] == {tmux['TMUX_PANE']!r}"
+            ),
+        )
         result = self.launch(
             "codex",
             "gpt-model",
@@ -281,6 +289,37 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
             caller={**tmux, "ITERM_SESSION_ID": "fixture-terminal"},
         )
         self.assertEqual(result["env"], self.fleet_env(FLEET) | tmux)
+
+    def test_codex_server_omits_incomplete_tmux_pane_identity(self):
+        socket = "/fixture/tmux.sock,4321,0"
+        for tmux in (
+            {},
+            {"TMUX": "", "TMUX_PANE": ""},
+            {"TMUX_PANE": "%7"},
+            {"TMUX": "", "TMUX_PANE": "%7"},
+            {"TMUX": socket},
+            {"TMUX": socket, "TMUX_PANE": ""},
+        ):
+            with self.subTest(tmux=tmux):
+                self.write_sops(
+                    FLEET | INJECTED_TMUX,
+                    before=(
+                        'pane_env = {key: os.environ[key] for key in ("TMUX", "TMUX_PANE") '
+                        'if key in os.environ}\n'
+                        'assert pane_env == {}, pane_env'
+                    ),
+                )
+                result = self.launch(
+                    "codex",
+                    "gpt-model",
+                    "high",
+                    str(self.prompt),
+                    "app-server",
+                    "--listen",
+                    "unix:///tmp/bellhop-test/brigid.sock",
+                    caller=tmux,
+                )
+                self.assertEqual(result["env"], self.fleet_env(FLEET))
 
     def test_codex_ui_connects_without_credentials(self):
         socket = "unix:///tmp/bellhop-test/brigid.sock"
