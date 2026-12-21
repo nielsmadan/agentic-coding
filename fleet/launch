@@ -38,6 +38,8 @@ PROCESS_KEYS = {
     "LOGNAME",
     "SHELL",
     "TERM",
+    "TMUX",
+    "TMUX_PANE",
     "LANG",
     "TMPDIR",
     "XDG_CONFIG_HOME",

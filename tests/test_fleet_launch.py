@@ -36,6 +36,9 @@ WATCHED = (
     *ADVISORS,
     "SSH_AUTH_SOCK",
     "STUDIO_CANARY",
+    "ITERM_SESSION_ID",
+    "TMUX",
+    "TMUX_PANE",
     "ANTHROPIC_API_KEY",
     "GH_AS",
     "JINA_API_KEY",
@@ -184,8 +187,8 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
             check=False,
         )
 
-    def launch(self, harness, *args):
-        p = self.run_launcher(harness, *args)
+    def launch(self, harness, *args, caller=None):
+        p = self.run_launcher(harness, *args, caller=caller)
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)
 
@@ -264,6 +267,20 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
             ],
         )
         self.assertEqual(result["env"], self.fleet_env(FLEET))
+
+    def test_codex_server_keeps_tmux_pane_identity(self):
+        tmux = {"TMUX": "/fixture/tmux.sock,4321,0", "TMUX_PANE": "%7"}
+        result = self.launch(
+            "codex",
+            "gpt-model",
+            "high",
+            str(self.prompt),
+            "app-server",
+            "--listen",
+            "unix:///tmp/bellhop-test/brigid.sock",
+            caller={**tmux, "ITERM_SESSION_ID": "fixture-terminal"},
+        )
+        self.assertEqual(result["env"], self.fleet_env(FLEET) | tmux)
 
     def test_codex_ui_connects_without_credentials(self):
         socket = "unix:///tmp/bellhop-test/brigid.sock"

@@ -107,6 +107,8 @@ def injection_env(parent, home, store, ac_bin):
         "SHELL",
         "LANG",
         "TERM",
+        "TMUX",
+        "TMUX_PANE",
         "TMPDIR",
         "XDG_CONFIG_HOME",
         "XDG_DATA_HOME",
