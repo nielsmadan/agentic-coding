@@ -187,7 +187,10 @@ shares one channel. A session's handle adds the digits that end its checkout's f
 available suffix starting with `-2`.
 
 `bin/callboard-autojoin` applies these rules at session start. It is a `SessionStart` hook for
-Claude, Codex and Devin (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. It waits up to
+Claude, Codex and Devin (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. Pi runs it from
+the `callboard-autojoin.ts` extension in `loadout/module-config/pi/extensions/` for sessions with a
+UI, shows its line as a notice, adds it to the system prompt, and emits `callboard:joined` so the
+workbench redraws its handle line. It waits up to
 six seconds for bellhop to place the session (hooklinesinker registers it from the same event),
 keeps a handle already routed to the session ID or named Bellhop agent, and otherwise tries its
 default with a plain `callboard join`. It skips human handles. For a default already routed to

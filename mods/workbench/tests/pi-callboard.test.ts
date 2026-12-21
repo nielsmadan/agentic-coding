@@ -11,6 +11,7 @@ async function flush(): Promise<void> {
 
 function session(lookups: Lookup[], mode = 'tui') {
   const handlers = new Map<string, (event: never, ctx: CallboardContext) => unknown>()
+  const channels = new Map<string, (data: unknown) => void>()
   const calls: string[][] = []
   const widgets: string[] = []
   let renders = 0
@@ -34,13 +35,23 @@ function session(lookups: Lookup[], mode = 'tui') {
       const next = lookups[Math.min(calls.length, lookups.length) - 1] ?? { code: 1, stdout: '' }
       return { ...next, stderr: '' }
     },
+    events: {
+      on: (channel, handler) => {
+        channels.set(channel, handler)
+        return () => channels.delete(channel)
+      },
+    },
   }
   createCallboard({ truncate: (text, width) => text.slice(0, width), debug: () => undefined })(pi)
   const emit = async (event: string, payload: object = {}): Promise<void> => {
     await handlers.get(event)?.(payload as never, ctx)
     await flush()
   }
-  return { emit, calls, widgets, lines: (width = 80) => lines?.(width) ?? [], renders: () => renders }
+  const broadcast = async (channel: string): Promise<void> => {
+    channels.get(channel)?.('Callboard: This session joined callboard as `fr1`.')
+    await flush()
+  }
+  return { emit, broadcast, calls, widgets, lines: (width = 80) => lines?.(width) ?? [], renders: () => renders }
 }
 
 const rows = (...rows: object[]): Lookup => ({ code: 0, stdout: JSON.stringify(rows) })
@@ -62,6 +73,16 @@ test('a callboard command refreshes the line and other commands do not', async (
   expect(s.calls).toHaveLength(1)
 
   await s.emit('tool_result', { toolName: 'bash', input: { command: 'callboard group join flyrail' } })
+  expect(s.calls).toHaveLength(2)
+  expect(s.lines()).toEqual(['<dim>channel: flyrail, handle: fr1'])
+})
+
+test('the startup join redraws the line with the handle it got', async () => {
+  const s = session([{ code: 0, stdout: '' }, rows({ handle: 'fr1', channel: 'flyrail' })])
+  await s.emit('session_start')
+  expect(s.lines()).toEqual([])
+
+  await s.broadcast('callboard:joined')
   expect(s.calls).toHaveLength(2)
   expect(s.lines()).toEqual(['<dim>channel: flyrail, handle: fr1'])
 })

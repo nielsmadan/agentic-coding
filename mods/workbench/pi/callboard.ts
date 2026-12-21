@@ -17,6 +17,7 @@ export type CallboardContext = {
 export type CallboardPi = {
   on(event: string, handler: (event: never, ctx: CallboardContext) => unknown): unknown
   exec(command: string, args: string[], options?: { timeout?: number }): Promise<{ stdout: string; stderr: string; code: number }>
+  events: { on(channel: string, handler: (data: unknown) => void): () => void }
 }
 
 export type CallboardEvents = {
@@ -33,6 +34,7 @@ export type CallboardDeps = {
 }
 
 const WIDGET = 'workbench-callboard'
+const JOINED_CHANNEL = 'callboard:joined'
 const LOOKUP_TIMEOUT_MS = 5000
 
 export const createCallboard =
@@ -114,4 +116,6 @@ export const createCallboard =
     })
 
     on('agent_settled', () => refresh())
+
+    pi.events.on(JOINED_CHANNEL, () => refresh())
   }
