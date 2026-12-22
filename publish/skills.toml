@@ -15,8 +15,10 @@
 #   their license and modification notice
 # macos-vm — this machine's Tart and iTerm2 setup; leans on nono-sandbox
 # callboard   — companion skill vendored from the callboard package
+# security-audit — vendored unmodified from cloudflare/security-audit-skill (MIT) by
+#   bin/vendor-security-audit; it is Cloudflare's to publish
 private = [
-    "brief", "callboard", "check-notes", "colima", "loadout", "nono-sandbox", "web-fetch",
+    "brief", "callboard", "check-notes", "colima", "loadout", "nono-sandbox", "security-audit", "web-fetch",
     "frontend-design", "macos-vm", "modern-web-guidance", "theme-factory",
     "ringleader-analyze", "ringleader-cleanup", "ringleader-finish", "ringleader-init",
     "ringleader-overview", "ringleader-publish", "ringleader-recommend", "ringleader-triage",
