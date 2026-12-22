@@ -24,7 +24,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | Entry point | Provider | Model (effort) | Source |
 |---|---|---|---|
 | `claude` | Anthropic subscription | `opus` (high; Fable xhigh) | `loadout/settings/claude.json` |
-| `claude <tier>` | Anthropic subscription | low Haiku 5.5 (high), mid Sonnet 5.5 (high), high Fable 5.2 (low), xhigh Fable 5.2 (medium), max Fable 5.2 (max) | `.airc.d/07-model-tiers.zsh` |
+| `claude <tier>` | Anthropic subscription | low/mid Sonnet 5.6 (low/medium), high/xhigh/max Opus 5.6 (low/high/max) | `.airc.d/07-model-tiers.zsh` |
 | `codex` | ChatGPT subscription | GPT-6.2 Sol (max) | `loadout/defaults/codex.json` |
 | `codex <tier>`, `pix <tier>` | ChatGPT subscription | low/mid/high GPT-6.2 Sol (low/medium/max), xhigh/max GPT-6.3 Astra (high/max) | `.airc.d/07-model-tiers.zsh` |
 | Codex sub-agents | ChatGPT subscription | GPT-6.2 Sol: `haiku` low, `sonnet` medium, `opus` xhigh | `loadout/instructions/codex-subagent-models.md` |
@@ -40,7 +40,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `pi` `/model` | OpenRouter | Tencent Hy4 Flash, Muse Ember, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | ChatGPT subscription | GPT-6.3 Astra, GPT-6 Luna, GPT-5.6 Terra, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | Google AI Ultra subscription | Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.5 Flash-Lite | `loadout/settings/pi.json` `enabledModels` |
-| `picc` | Anthropic API credit | Sonnet 5.5 (high) | `.airc.d/pi.zsh` |
+| `picc` | Anthropic API credit | Sonnet 5.6 (high) | `.airc.d/pi.zsh` |
 | `pi10` | the GX10, through the llm router (`LLM_ROUTER_KEY`) | Qwen3.8-Flash-Next, never hosted | `.airc.d/pi.zsh`, `loadout/module-config/pi/models.json` |
 | `opencode`, `oc` | OpenRouter | Muse Ember; GPT-6.2 Sol selectable | `loadout/settings/opencode.json` |
 | `ocs` | OpenCode Go | MiniMax-M4 | `.airc.d/opencode.zsh` |

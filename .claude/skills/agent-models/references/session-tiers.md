@@ -86,29 +86,34 @@ native CLI's capabilities; do not claim a stub test proves server acceptance.
 These sources are read directly through `.airc` and the project skill symlink;
 no loadout sync is needed. Reload with `source ~/.airc` in the user's shell.
 
-## Current selection — 2026-12-12
+## Current selection — Anthropic 2026-12-22, OpenAI 2026-12-12
 
 Measured from the [AA leaderboard](https://artificialanalysis.ai/leaderboards/models)
-and [model details](https://artificialanalysis.ai/models) RSC records on this date.
+and [model details](https://artificialanalysis.ai/models) RSC records on those dates.
 The script's `fetch()` caches those pages under `$TMPDIR/agent-models/`.
 
 | Lab | Tier | Native model | Effort | Intelligence | USD/task |
 |---|---|---|---|---:|---:|
-| Anthropic | low | claude-haiku-5-5 | high | 29.98 | 0.661 |
-| Anthropic | mid | claude-sonnet-5-5 | high | 41.48 | 1.636 |
-| Anthropic | high | claude-fable-5-2 | low | 53.89 | 3.097 |
-| Anthropic | xhigh | claude-fable-5-2 | medium | 56.32 | 3.803 |
-| Anthropic | max | claude-fable-5-2 | max | 64.77 | 26.539 |
+| Anthropic | low | claude-sonnet-5-6 | low | 45.9 | 0.556 |
+| Anthropic | mid | claude-sonnet-5-6 | medium | 49.1 | 0.741 |
+| Anthropic | high | claude-opus-5-6 | low | 58.7 | 1.443 |
+| Anthropic | xhigh | claude-opus-5-6 | high | 61.2 | 2.198 |
+| Anthropic | max | claude-opus-5-6 | max | 64.8 | 11.558 |
 | OpenAI | low | gpt-6.2-sol | low | 40.55 | 0.184 |
 | OpenAI | mid | gpt-6.2-sol | medium | 52.43 | 0.406 |
 | OpenAI | high | gpt-6.2-sol | max | 57.26 | 1.014 |
 | OpenAI | xhigh | gpt-6.3-astra | high | 61.05 | 1.951 |
 | OpenAI | max | gpt-6.3-astra | max | 64.03 | 6.131 |
 
-On 2026-12-12 Anthropic high moved from Opus 5.5 high (51.79, $3.465), dominated
-by Fable 5.2 low, to Fable 5.2 low. Haiku 5.5 xhigh was re-measured at $1.092 (it
-was $0.248) and became dominated by Opus 5.5 low (34.75, $0.976); the user chose
-Haiku 5.5 high (29.98, $0.661), the frontier point below it, over Opus low.
+On 2026-12-22 every Anthropic tier moved to Sonnet 5.6 or Opus 5.6, which dominate
+the previous Haiku 5.5, Sonnet 5.5 and Fable 5.2 picks. Mid is Sonnet medium rather
+than Sonnet high (54.2, $1.425), which costs $0.019 less than Opus low for 4.5 fewer
+points. Opus max costs $8.08 more than Opus xhigh (62.0, $3.477) for 2.8 points, an
+intentional premium.
+
+AA scores shifted between the two dates: on 2026-12-22 GPT-6.2 Sol max measured 53.8
+at $1.142 and GPT-6.3 Astra max 61.5 at $8.065. The OpenAI rows and the notes below
+are from 2026-12-12 or earlier, so do not compare them with the Anthropic rows.
 
 OpenAI low and mid are the cheapest Sol efforts in their bands: Sol low (40.59,
 $0.184) is 2.4 points above Terra medium for $0.015 more; Sol medium (52.68,
@@ -118,9 +123,8 @@ user's choices (2026-11-20): high is Sol max rather than Sol xhigh (55.7, $0.648
 Astra tier; Astra high was chosen because Astra medium (57.0, $1.618) is dominated
 by Sol max. Astra high costs $1.06 more than Sol max for 2.8 points. On 2026-11-26
 the user moved max from Astra max to Astra xhigh (61.8, $2.521, measured that day):
-Astra max (62.2, $3.998) bought 0.4 points for $1.48 more, $3.46 per point. Fable
-max is 6.98× Fable medium's cost for 8.16 more points. These are intentional
-premiums, not value-tier recommendations.
+Astra max (62.2, $3.998) bought 0.4 points for $1.48 more, $3.46 per point. These are
+intentional premiums, not value-tier recommendations.
 
 On 2026-12-12 both Astra tiers moved from GPT-6.2 Astra to GPT-6.3 Astra,
 measured that day; AA deprecated 6.2 Astra when 6.3 shipped. 6.3 high

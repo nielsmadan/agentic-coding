@@ -4,11 +4,11 @@ _agent_model_tier() {
   case $provider in
     anthropic)
       presets=(
-        low claude-haiku-5-5:high
-        mid claude-sonnet-5-5:high
-        high claude-fable-5-2:low
-        xhigh claude-fable-5-2:medium
-        max claude-fable-5-2:max
+        low claude-sonnet-5-6:low
+        mid claude-sonnet-5-6:medium
+        high claude-opus-5-6:low
+        xhigh claude-opus-5-6:high
+        max claude-opus-5-6:max
       )
       ;;
     openai)

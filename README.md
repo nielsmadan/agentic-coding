@@ -259,11 +259,11 @@ normal CLI arguments: `claude low`, `codex high "Review this diff"`, or
 
 | Tier | Claude | Codex / pix | pig |
 |---|---|---|---|
-| `low` | Haiku 5.5 · high | GPT-6.2 Sol · low | Gemini 3.5 Flash-Lite · low |
-| `mid` | Sonnet 5.5 · high | GPT-6.2 Sol · medium | Gemini 4 Hydrogen · medium |
-| `high` | Fable 5.2 · low | GPT-6.2 Sol · max | Gemini 4 Neon · medium |
-| `xhigh` | Fable 5.2 · medium | GPT-6.3 Astra · high | Gemini 4 Neon · xhigh |
-| `max` | Fable 5.2 · max | GPT-6.3 Astra · max | Gemini 4 Carbon · high |
+| `low` | Sonnet 5.6 · low | GPT-6.2 Sol · low | Gemini 3.5 Flash-Lite · low |
+| `mid` | Sonnet 5.6 · medium | GPT-6.2 Sol · medium | Gemini 4 Hydrogen · medium |
+| `high` | Opus 5.6 · low | GPT-6.2 Sol · max | Gemini 4 Neon · medium |
+| `xhigh` | Opus 5.6 · high | GPT-6.3 Astra · high | Gemini 4 Neon · xhigh |
+| `max` | Opus 5.6 · max | GPT-6.3 Astra · max | Gemini 4 Carbon · high |
 
 The mappings live in `.airc.d/07-model-tiers.zsh`. The `agent-models` skill
 refreshes the Claude and Codex / pix tiers using Artificial Analysis intelligence

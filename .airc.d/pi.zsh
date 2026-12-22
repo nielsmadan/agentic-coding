@@ -28,5 +28,5 @@ pi10() { pi --provider gx10 --model qwen3.8-flash-next "$@"; }
 picc() {
   AGENT_HARNESS=pi _agent_sandboxed pi-local sh -c \
     'ANTHROPIC_API_KEY=$ANTHROPIC_COUNT_TOKENS_KEY exec pi "$@"' picc \
-    --model anthropic/claude-sonnet-5-5:high "$@"
+    --model anthropic/claude-sonnet-5-6:high "$@"
 }
