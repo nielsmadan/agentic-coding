@@ -152,6 +152,12 @@ TIERS = """
         max gone-model-6.2:xhigh
       )
       ;;
+    google-ai-ultra)
+      presets=(
+        high gemini-example-4:medium
+      )
+      ;;
+    *) return 1 ;;
 """
 
 
@@ -170,7 +176,7 @@ def api_record(identity, name, slug, score, cost):
 
 
 class CompareTest(unittest.TestCase):
-    def test_parse_tiers_reads_both_labs(self):
+    def test_parse_tiers_reads_every_lab(self):
         self.assertEqual(
             [
                 (t["lab"], t["tier"], t["model"], t["effort"])
@@ -180,6 +186,7 @@ class CompareTest(unittest.TestCase):
                 ("anthropic", "low", "claude-example-1-5", "xhigh"),
                 ("openai", "mid", "example-model", "high"),
                 ("openai", "max", "gone-model-6.2", "xhigh"),
+                ("google-ai-ultra", "high", "gemini-example-4", "medium"),
             ],
         )
 
@@ -202,7 +209,8 @@ class CompareTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            [m["model"] for m in missing], ["claude-example-1-5", "gone-model-6.2"]
+            [m["model"] for m in missing],
+            ["claude-example-1-5", "gone-model-6.2", "gemini-example-4"],
         )
 
     def test_dropped_leaderboard_records_come_from_the_api(self):

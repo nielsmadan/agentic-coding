@@ -375,7 +375,7 @@ def fmt_table(models, front_ids, ladder="openrouter"):
     return "\n".join(lines)
 
 
-TIER_LAB_RE = re.compile(r"^\s*(anthropic|openai)\)\s*$")
+TIER_LAB_RE = re.compile(r"^\s*([a-z][\w-]*)\)\s*$")
 TIER_ROW_RE = re.compile(r"^\s*(low|mid|high|xhigh|max)\s+([\w.\-]+):(\w+)\s*$")
 
 
@@ -439,7 +439,7 @@ def compare(models, tiers, patterns):
 def fmt_compare(rows):
     hdr = (
         f"{'model':44} {'intel':>6} {'$/task':>8} {'in$':>6} {'out$':>6}  "
-        f"{'in use as':16} note"
+        f"{'in use as':22} note"
     )
     lines = [hdr, "-" * len(hdr)]
     for r in rows:
@@ -451,7 +451,7 @@ def fmt_compare(rows):
         lines.append(
             f"{str(r['name'])[:44]:44} {num(r['intelligence'], 6, 1)} "
             f"{num(r['cost_per_task'], 8, 3)} {num(r['price_in'], 6, 2)} "
-            f"{num(r['price_out'], 6, 2)}  {', '.join(r['tiers']) or '-':16} "
+            f"{num(r['price_out'], 6, 2)}  {', '.join(r['tiers']) or '-':22} "
             f"{'; '.join(notes)}"
         )
     return "\n".join(lines)

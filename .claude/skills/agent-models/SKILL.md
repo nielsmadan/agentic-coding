@@ -74,7 +74,7 @@ session-tier proposal, use the curated view instead of the full board:
 python3 .claude/skills/agent-models/scripts/rank_models.py --compare "astra 6.3"
 ```
 
-It shows only the ten session-tier picks read from `.airc.d/07-model-tiers.zsh`,
+It shows only the session-tier picks read from `.airc.d/07-model-tiers.zsh`,
 labelled `openai:xhigh` and so on, plus every effort of each named model (words in
 any order, matched against AA's name or release slug), strongest first. Each row
 names the cheapest shown row that beats it on both index and cost. With no names
