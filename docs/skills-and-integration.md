@@ -70,7 +70,7 @@ A skill whose text must differ per harness marks the differing parts inline. Two
 skills do today, for different reasons.
 
 `code-review` is the biggest case: dispatch and sub-agent instructions differ
-between the claude/codex/devin/opencode family and pi, which fans out through a
+between the claude/codex/opencode family and pi, which fans out through a
 `workflowScript` instead of repeated tool calls. `nono-sandbox` is the other
 shape: OpenCode carries a substantially longer version, so the two documents are
 wrapped whole. (`skill-creator` shows `:::` lines too, but only inside a fenced
@@ -187,7 +187,7 @@ shares one channel. A session's handle adds the digits that end its checkout's f
 available suffix starting with `-2`.
 
 `bin/callboard-autojoin` applies these rules at session start. It is a `SessionStart` hook for
-Claude, Codex and Devin (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. Pi runs it from
+Claude and Codex (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. Pi runs it from
 the `callboard-autojoin.ts` extension in `loadout/module-config/pi/extensions/` for sessions with a
 UI, shows its line as a notice, adds it to the system prompt, and emits `callboard:joined` so the
 workbench redraws its handle line. It waits up to
@@ -458,8 +458,6 @@ the guard that keeps the advisor from doing so. prat sends it as
 `developer_instructions`, outside the prompt. A prompt-only guard failed when a
 caller passed a plan as `-f` and piped the preamble in front of it: with `-f`, prat
 drops stdin, so Codex saw a bare plan and committed two of its tasks.
-`advisor-devin` sets `--permission-mode auto`, because Devin's own config is
-`dangerous` and prat cannot append instructions for Devin.
 
 **prat reserves some native flags.** Passing one after `--` is refused with
 `this option is controlled by prat`. Measured: claude's

@@ -110,7 +110,6 @@ SYMLINKS=(
   "$SCRIPT_DIR/nono/pi-local.json:$HOME/.config/nono/profiles/pi-local.json"
   "$SCRIPT_DIR/nono/droid-local.json:$HOME/.config/nono/profiles/droid-local.json"
   "$SCRIPT_DIR/nono/cursor-local.json:$HOME/.config/nono/profiles/cursor-local.json"
-  "$SCRIPT_DIR/nono/devin-local.json:$HOME/.config/nono/profiles/devin-local.json"
   "$SCRIPT_DIR/nono/antigravity-local.json:$HOME/.config/nono/profiles/antigravity-local.json"
   # Shell
   "$SCRIPT_DIR/.airc:$HOME/.airc"

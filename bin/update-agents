@@ -7,7 +7,7 @@ install into paths the sandbox grants read-only, so their built-in updaters fail
 
     update-agents                 # update all installed agents
     update-agents pi droid        # only these
-    update-agents antigravity devin factory
+    update-agents antigravity factory
     update-agents --dry-run       # print the commands without running them
 """
 from __future__ import annotations
@@ -55,7 +55,6 @@ def agents(home: Path) -> tuple[Agent, ...]:
             (str(local_bin / "cursor-agent"), "--version"),
             (str(local_bin / "cursor-agent"), "update"),
         ),
-        Agent("devin", (str(local_bin / "devin"), "--version"), (str(local_bin / "devin"), "update")),
         Agent(
             "agy",
             (str(local_bin / "agy"), "--version"),

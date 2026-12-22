@@ -11,7 +11,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 |---|---|---|
 | Claude Max subscription | Claude Code login | `claude`, its tiers, `advisor-claude`, `cmdgen-claude` |
 | Claude API credit from the Max plan | `ANTHROPIC_COUNT_TOKENS_KEY`, mapped to `ANTHROPIC_API_KEY` inside pi only | `picc` |
-| ChatGPT subscription | Codex login, pi's `openai` login, Devin's ChatGPT connection | `codex`, its tiers, `pix`, `advisor-codex`, `cmdgen-codex`, the GPT lead in `devinx` when ChatGPT billing is enabled |
+| ChatGPT subscription | Codex login, pi's `openai` login | `codex`, its tiers, `pix`, `advisor-codex`, `cmdgen-codex` |
 | Google AI Ultra subscription | Pi's `google-ai-ultra` login | `pig`, its tiers, Pi's Gemini models under `/model` |
 | OpenRouter balance | `OPENROUTER_API_KEY` | pi's OpenRouter extras, OpenCode, hosted public extraction in `jina-fetch` and `distill`, Pi workbench session naming and message summaries, Callboard message screening, extraction benchmarks |
 | OpenCode Go subscription | `OPENCODE_API_KEY` | `ocs`, `advisor-opencode`, `cmdgen-opencode` |
@@ -31,10 +31,6 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `pix` | ChatGPT subscription | GPT-6.2 Sol (max) | `.airc.d/pi.zsh` |
 | `pig` | Google AI Ultra subscription | Gemini 4 Neon (medium) | `.airc.d/pi.zsh`, `.airc.d/07-model-tiers.zsh` |
 | `pig <tier>` | Google AI Ultra subscription | Flash-Lite, Hydrogen, Neon, or Carbon by tier | `.airc.d/07-model-tiers.zsh` |
-| `devin` | Devin subscription | `fusion-gemini-4-neon-medium-sidekick-swe-2-1-medium` | `loadout/settings/devin.json` |
-| `devinx` | ChatGPT for the GPT lead when enabled, Devin for SWE-2.1 | `fusion-gpt-6-2-sol-max-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
-| `devini` | Devin subscription | `fusion-gemini-4-neon-high-sidekick-swe-2-1-medium` | `.airc.d/devin.zsh` |
-| Devin sub-agents | Devin subscription | `haiku`/`sonnet` Sonnet 5.5 (medium), `opus` Opus 5.5 (high), as the `readonly-` and `worker-` profiles | `loadout/agents/`, `loadout/instructions/devin-subagent-models.md` |
 | `pi` | Token Pass | DeepSeek V4.1 Flash (max) | `loadout/settings/pi-model.json` |
 | `pi` `/model` | Token Pass | DeepSeek V4.1 Flash, Kimi K3.1 Pro | `loadout/settings/pi.json` `enabledModels` |
 | `pi` `/model` | OpenRouter | Tencent Hy4 Flash, Muse Ember, GPT-6.2 Sol | `loadout/settings/pi.json` `enabledModels` |
@@ -55,7 +51,6 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `advisor-pi` | Token Pass | Kimi K3.1 Pro (max) | `pratfall/config.toml` |
 | `advisor-opencode` | OpenCode Go | Tencent Hy4 (high) | `pratfall/config.toml` |
 | `advisor-droid` | Factory | Gemini 4 Neon (high) | `pratfall/config.toml` |
-| `advisor-devin` | Devin subscription | Muse Wonder (max), `muse-wonder-1-0-max` | `pratfall/config.toml` |
 | `ccli` | Anthropic subscription | `haiku` | `pratfall/config.toml` |
 | `cxcli` | ChatGPT subscription | GPT-5.6 Luna (low) | `pratfall/config.toml` |
 | `occli` | OpenCode Go | Tencent Hy4 Flash | `pratfall/config.toml` |

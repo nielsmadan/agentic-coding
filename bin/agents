@@ -48,7 +48,6 @@ def defaults(
     config_dir = Path(environ.get("XDG_CONFIG_HOME") or home / ".config")
     claude = settings(claude_dir / "settings.json", "settings/claude.json")
     codex = settings(codex_dir / "config.toml", "defaults/codex.json")
-    devin = settings(config_dir / "devin/config.json", "settings/devin.json")
     claude_env = claude.get("env") or {}
     claude_model = (
         environ.get("ANTHROPIC_MODEL")
@@ -62,7 +61,6 @@ def defaults(
         or model_settings.get("effortLevel")
         or claude.get("effortLevel")
     )
-    devin_model = environ.get("DEVIN_MODEL") or (devin.get("agent") or {}).get("model")
     pix_model, pix_effort = pix.rsplit(":", 1)
     pig_model, pig_effort = pig.rsplit(":", 1)
     return {
@@ -70,7 +68,6 @@ def defaults(
         "codex": (codex.get("model"), codex.get("model_reasoning_effort")),
         "pix": (pix_model, pix_effort),
         "pig": (pig_model, pig_effort),
-        "devin": (devin_model, None),
     }
 
 
@@ -132,10 +129,7 @@ def provider_usage_lines(
     uses = {
         "Claude Max": ["claude / claude-raw (incl. tiers)", "Claude workbench"],
         "Claude API credit": ["picc"],
-        "ChatGPT": [
-            "codex / codex-raw / pix (incl. tiers)",
-            "devinx GPT lead (if enabled)",
-        ],
+        "ChatGPT": ["codex / codex-raw / pix (incl. tiers)"],
         "Google AI Ultra": ["pig (incl. tiers)"],
         "Vercel Token Pass": [],
         "OpenRouter": [
@@ -144,10 +138,6 @@ def provider_usage_lines(
             "extraction benchmarks",
         ],
         "OpenCode Go": [],
-        "Devin": [
-            "devin / devini",
-            "devinx (SWE sidekick, GPT lead if billed through Devin)",
-        ],
         "Factory": ["droid"],
         "Cursor": ["cursor-agent / agent"],
         "Antigravity": ["agy"],
@@ -162,7 +152,6 @@ def provider_usage_lines(
         "pi": provider_name(pi.get("defaultProvider")),
         "opencode": provider_name(qualified_provider(opencode.get("model"))),
         "droid": "Factory",
-        "devin": "Devin",
     }
     for provider, usage in (
         (default_providers["pi"], "pi (default)"),

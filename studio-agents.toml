@@ -20,7 +20,7 @@
 # research skills call it by that name.
 
 extends = "studio"
-remove = ["devin", "droid", "opencode"]
+remove = ["droid", "opencode"]
 
 # A child's [[source]] list replaces the parent's, so studio.toml's sources are
 # restated before the fleet's. The fleet keeps ac-juggler's hooklinesinker hooks

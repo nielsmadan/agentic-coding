@@ -23,7 +23,7 @@ class AgentsUpdateTests(unittest.TestCase):
         chosen = update_agents.select(available, [])
 
         self.assertEqual(
-            [agent.name for agent in chosen], ["claude", "codex", "opencode", "pi", "droid", "cursor", "devin", "agy"]
+            [agent.name for agent in chosen], ["claude", "codex", "opencode", "pi", "droid", "cursor", "agy"]
         )
 
     def test_selects_named_agents_in_canonical_order(self):
@@ -36,9 +36,9 @@ class AgentsUpdateTests(unittest.TestCase):
     def test_selects_aliases_once_in_canonical_order(self):
         available = update_agents.agents(Path("/home/u"))
 
-        chosen = update_agents.select(available, ["antigravity", "factory", "devin", "agy", "droid"])
+        chosen = update_agents.select(available, ["antigravity", "factory", "agy", "droid"])
 
-        self.assertEqual([agent.name for agent in chosen], ["droid", "devin", "agy"])
+        self.assertEqual([agent.name for agent in chosen], ["droid", "agy"])
 
     def test_rejects_an_unknown_agent_name(self):
         available = update_agents.agents(Path("/home/u"))
@@ -54,13 +54,12 @@ class AgentsUpdateTests(unittest.TestCase):
     def test_calls_binaries_by_path_to_bypass_the_sandbox_wrappers(self):
         available = update_agents.agents(Path("/home/u"))
 
-        chosen = update_agents.select(available, ["antigravity", "devin", "factory"])
+        chosen = update_agents.select(available, ["antigravity", "factory"])
 
         self.assertEqual(
             [agent.update for agent in chosen],
             [
                 ("/home/u/.local/bin/droid", "update"),
-                ("/home/u/.local/bin/devin", "update"),
                 ("/home/u/.local/bin/agy", "update"),
             ],
         )

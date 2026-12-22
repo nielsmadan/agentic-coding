@@ -211,10 +211,6 @@ class Autojoin(unittest.TestCase):
 
 
 class Output(unittest.TestCase):
-    def test_devin_gets_json_context(self):
-        out = json.loads(autojoin.hook_output("joined", "devin"))
-        self.assertEqual(out["hookSpecificOutput"]["additionalContext"], "Callboard: joined")
-
     def test_claude_and_codex_show_the_note_to_the_user_and_the_model(self):
         for harness in ("claude", "codex"):
             with self.subTest(harness=harness):

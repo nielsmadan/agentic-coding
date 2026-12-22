@@ -39,12 +39,11 @@ the result is observed, not documented.
 
 Every agent must be able to run every other one: `/second-opinion` launches each
 advisor CLI under the *caller's* profile, so an agent whose files only its own
-profile grants fails as an advisor everywhere else. Devin did exactly that until
-its grants were moved.
+profile grants fails as an advisor everywhere else.
 
 1. If a vendor pack exists, `nono pull nolabs-ai/<agent>` and extend it, as
    `claude-local` does. Otherwise write `nono/<agent>-local.json` from scratch,
-   modelled on `nono/devin-local.json`: extend `default`, `agent-common` and
+   modelled on `nono/cursor-local.json`: extend `default`, `agent-common` and
    `agent-private`, and spell out the groups and `security` block.
 2. Put everything the CLI needs to run in `nono/agent-common.json`, not in its own
    profile: the install tree read-only, each state path one by one (`allow` for
@@ -89,20 +88,20 @@ fullscreen TUI or probes denied paths on every start. Add the agent to
 3. Ask the user whether the Studio profiles (`studio.toml`, `studio-agents.toml`)
    should get the harness; don't add it by default.
 4. Run `loadout check --global` first and read the diff. A key the harness writes
-   for itself (Devin's `theme_mode`) is carried over and never rendered, so leave
-   it out of the slice. A key loadout manages as a whole (Devin's `hooks`) replaces
+   for itself, such as a theme, is carried over and never rendered, so leave
+   it out of the slice. A key loadout manages as a whole, such as `hooks`, replaces
    whatever else wrote there; see Step 7 before syncing.
 5. Run `loadout sync --global`. A non-zero exit can come from unrelated project
    targets, so read every `ERROR` line before blaming the change.
 6. Start one session and check which instruction and rule files it loaded. A
    harness that imports other harnesses' config can load the global instructions
-   twice (Devin loaded Cursor's `loadout.mdc` beside its own `AGENTS.md`).
+   twice.
 
 ### Step 5: Permission checks
 
-Pick the harness's model-reviewed mode (Claude `auto`, Codex `auto_review`,
-Devin `smart`). If it has none, propose bypass inside nono and say so. Ask the
-user before choosing anything with fewer checks than the reviewed mode.
+Pick the harness's model-reviewed mode (Claude `auto`, Codex `auto_review`). If
+it has none, propose bypass inside nono and say so. Ask the user before choosing
+anything with fewer checks than the reviewed mode.
 
 A user's explicit choice of mode stands; record it in the reference table.
 
@@ -171,27 +170,26 @@ the commit to the user unless they asked for one.
 
 ### Example 1: a new harness
 
-User says: "configure-agents devin"
+User says: "configure-agents acme"
 
-1. The docs give `~/.config/devin/config.json`, `permission_mode` values, no
-   status line, and `read_config_from` imports, which default on. Login writes a
+1. The docs give `~/.config/acme/config.json`, its permission modes, no status
+   line, and imports of other harnesses' config, which default on. Login writes a
    plain credentials file, so it works in nono.
-2. Write `nono/devin-local.json` from scratch, and list Devin's install, state
+2. Write `nono/acme-local.json` from scratch, and list Acme's install, state
    files and config in `agent-common.json` so other agents can run it as an
    advisor. Add the `sync.sh` symlink, update the audit baseline, and document it
    in `docs/nono-grants.md`.
-3. Write `.airc.d/devin.zsh`, add `devin-local` to `--silent`, and add it to
+3. Write `.airc.d/acme.zsh`, add `acme-local` to `--silent`, and add it to
    `update-agents`.
-4. Add `[devin]` to `loadout.toml` and write `devin.json` with the default
-   model, `permission_mode: "smart"` (unless the user picks another),
-   `attribution`, `auto_update` and `show_hints` off, and every
-   `read_config_from` import off except `agents_standard`. Sync.
+4. Add `[acme]` to `loadout.toml` and write `acme.json` with the default model,
+   its model-reviewed permission mode (unless the user picks another), and
+   attribution, auto-update, hints and config imports off. Sync.
 5. Probe: a chain and a heredoc run, and `git push` is denied.
 6. No status line exists; tell the user.
 7. Its `SessionStart` hook wants `hookSpecificOutput.additionalContext` JSON, so
-   add a `devin` branch to `bin/agent-sandbox-status` and set
-   `AGENT_HARNESS=devin` in the wrapper. Loadout owns Devin's whole `hooks` block,
-   so render Juggler's Devin hooks through loadout too.
+   add an `acme` branch to `bin/agent-sandbox-status` and set
+   `AGENT_HARNESS=acme` in the wrapper. Loadout owns the whole `hooks` block, so
+   render Juggler's hooks through loadout too.
 
 ### Example 2: an audit
 

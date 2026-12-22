@@ -80,16 +80,6 @@ model = "gemini-4-neon"
 effort = "high"
 native_args = ["--only-tools=Read,Glob,Grep,LS"]
 
-# --permission-mode auto approves only read-only tools, and print mode rejects
-# the rest; without it Devin's config (permission_mode = "dangerous") lets it
-# edit and commit. prat cannot append instructions for Devin. Effort is part of
-# Devin's model id. Print mode refuses a workspace never trusted interactively.
-[profiles.advisor-devin]
-agent = "devin"
-timeout = 600
-model = "muse-wonder-1-0-max"
-native_args = ["--respect-workspace-trust=false", "--permission-mode", "auto"]
-
 # --- shell-command generators (llmcli.zsh) --------------------------------
 
 [profiles.cmdgen-claude]

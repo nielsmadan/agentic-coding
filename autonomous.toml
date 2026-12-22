@@ -50,14 +50,6 @@ instructions = [
     "codex-proactivity", "codex-subagent-models",
 ]
 
-[devin]
-instructions = [
-    "intro-shared", "web-fetching.shared", "video-content",
-    "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
-    "functional-style", "working-style", "interactive",
-    "devin-subagent-models",
-]
-
 [claude]
 settings    = ["claude", "claude-model"]
 permissions = []

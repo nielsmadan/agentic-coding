@@ -187,7 +187,6 @@ def weekly_usage_lines(refresh: bool, jq_dir: Path) -> list[str]:
                 daily_balance(usage, now, jq_dir),
             )
         lines.append(f"  {label:<15} {summary}")
-    lines.append(f"  {'Devin':<15} Open /usage in Devin")
     return lines
 
 

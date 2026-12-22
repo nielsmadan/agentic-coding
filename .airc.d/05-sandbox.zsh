@@ -36,14 +36,12 @@
 # com.google.Chrome. mach-register rule in nono/agent-common.json — both are
 # required, neither is sufficient alone.
 #
-# --silent covers claude, opencode, cursor, devin and antigravity only: claude and opencode draw a
+# --silent covers claude, opencode, cursor and antigravity only: claude and opencode draw a
 # fullscreen TUI that does not reclaim the region nono's capability banner writes
 # to, so the banner shows through their scroll area; cursor-agent writes an
 # in-use marker into its read-only install dir on every start, so its exit
-# summary would report that harmless denial each time; devin probes other tools'
-# config (~/.claude.json, Zed's settings, ~/.copilot/skills) on every run, which
-# would be reported the same way, as would agy's read of Antigravity's
-# credential-user-scope file. It suppresses nono's own
+# summary would report that harmless denial each time, as would agy's read of
+# Antigravity's credential-user-scope file. It suppresses nono's own
 # output wholesale, exit summary included; the child's own denial errors are
 # unaffected.
 #
@@ -82,7 +80,7 @@ _agent_raw_dir() {
 _agent_sandboxed() {
   local profile=$1 cmd=$2
   local -a nono_options=()
-  [[ $profile == (claude|opencode|cursor|devin|antigravity)-local ]] && nono_options+=(--silent)
+  [[ $profile == (claude|opencode|cursor|antigravity)-local ]] && nono_options+=(--silent)
   shift 2
   if _agent_unsandboxed_profile; then
     sops-exec "$cmd" "$@"
