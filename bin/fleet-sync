@@ -20,11 +20,57 @@ case "${1:-}" in
     echo 'unset SSH_AUTH_SOCK'
     exit 0
     ;;
+  --antigravity)
+    exec python3 -I - "$AC_ROOT" "$FLEET_HOME/antigravity" <<'PY'
+import json
+import os
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+source = Path(sys.argv[1])
+sys.path.insert(0, str(source / "fleet"))
+from antigravity_spore import isolated_home, require_local_tree
+
+try:
+    home = isolated_home(sys.argv[2], Path.home())
+    roots = {
+        "XDG_CONFIG_HOME": home / ".config",
+        "XDG_DATA_HOME": home / ".local/share",
+        "XDG_STATE_HOME": home / ".local/state",
+        "XDG_CACHE_HOME": home / ".cache",
+    }
+    profile = "studio-antigravity-spores"
+    registration = roots["XDG_CONFIG_HOME"] / "loadout/config.toml"
+    if any(path.resolve() != path for path in (*roots.values(), registration)):
+        raise ValueError("Antigravity render state must stay in the fleet home")
+    for key in ("XDG_CONFIG_HOME", "XDG_STATE_HOME"):
+        require_local_tree(roots[key] / "loadout")
+    registration.parent.mkdir(parents=True, exist_ok=True)
+    if not registration.exists():
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=registration.parent) as staged:
+            staged.write(f"source = {json.dumps(str(source))}\nprofile = {json.dumps(profile)}\n")
+            staged.flush()
+            try:
+                os.link(staged.name, registration)
+            except FileExistsError:
+                pass
+    installed = tomllib.loads(registration.read_text(encoding="utf-8"))
+    if installed != {"source": str(source), "profile": profile}:
+        raise ValueError(f"unexpected Loadout registration at {registration}")
+    env = {**os.environ, "HOME": str(home), **{key: str(path) for key, path in roots.items()}}
+    os.execvpe("loadout", ["loadout", "sync", "--root", str(source), "--profile", profile], env)
+except (OSError, ValueError) as error:
+    sys.exit(f"fleet-sync --antigravity: {error}")
+PY
+    ;;
   "") ;;
   *)
-    echo "Usage: $0 [--env]" >&2
+    echo "Usage: $0 [--env | --antigravity]" >&2
     echo "  Syncs the studio-agents profile into \$FLEET_HOME (default ~/fleet/harness)." >&2
     echo "  --env prints the shell lines an agent launcher must run." >&2
+    echo "  --antigravity renders the isolated Antigravity spore profile." >&2
     exit 64
     ;;
 esac

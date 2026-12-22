@@ -1,0 +1,51 @@
+extends = "default"
+remove = ["claude", "codex", "droid", "opencode", "pi", "permissions.pi-native-mcp"]
+
+[[source]]
+name = "ac"
+path = "loadout"
+
+[[source]]
+name = "ac-studio"
+path = "loadout/studio"
+use = ["skills"]
+
+[source.overrides]
+skills = ["web-fetch"]
+
+[[source]]
+name = "ac-juggler"
+path = "loadout/juggler-studio"
+use = ["hooks"]
+
+[[source]]
+name = "ac-studio-agents"
+path = "loadout/studio-agents"
+use = ["skills"]
+
+[source.overrides]
+skills = ["blind-spots"]
+
+[[source]]
+name = "ac-antigravity-spores"
+path = "loadout/studio-antigravity-spores"
+use = ["hooks", "settings"]
+
+[antigravity]
+settings = ["antigravity", "antigravity-spores"]
+hooks = ["hooklinesinker-antigravity", "antigravity-spore-startup"]
+instructions = [
+    "intro-shared", "web-fetching.shared", "video-content", "secrets", "sandbox",
+    "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
+    "functional-style", "working-style", "interactive",
+]
+substitute = { secrets = "secrets.studio-agents", sandbox = "sandbox.studio", "web-fetching.shared" = "web-fetching.shared.studio", git-policy = "unattended.studio-agents", agent-dispatch = "agent-dispatch.autonomous", interactive = "interactive.studio-agents" }
+
+[skills.callboard]
+harnesses = ["antigravity"]
+
+[skills.nono-sandbox]
+harnesses = []
+
+[skills.check-notes]
+harnesses = []

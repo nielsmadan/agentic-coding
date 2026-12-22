@@ -27,6 +27,7 @@ ADVISORS = {
 }
 LAYOUT = {"claude": "claude", "codex": "codex", "pi": "pi/agent"}
 HOME_KEY = {
+    "antigravity": "ANTIGRAVITY_HOME",
     "claude": "CLAUDE_CONFIG_DIR",
     "codex": "CODEX_HOME",
     "pi": "PI_CODING_AGENT_DIR",
@@ -139,13 +140,13 @@ print(json.dumps({{"argv": sys.argv[1:], "env": {{k: os.environ[k] for k in {WAT
     def write_sops(self, values, before=""):
         self.executable(
             "sops",
-            f"""import os, shlex, sys
+            f"""import os, sys
 from pathlib import Path
 if sys.argv[1:3] != ["exec-env", str(Path.home() / "fleet/secrets.yaml")]: sys.exit(15)
 if any(k in os.environ for k in ("GH_TOKEN", "STUDIO_CANARY", "SSH_AUTH_SOCK", "GH_AS")): sys.exit(16)
 {before}
-cmd = shlex.split(sys.argv[3])
-os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] + os.pathsep + "."}})
+os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
+          {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] + os.pathsep + "."}})
 """,
         )
 
@@ -380,6 +381,104 @@ os.execve(cmd[0], cmd, {{**os.environ, **{values!r}, "PATH": os.environ["PATH"] 
         self.assertEqual(env["AC_PI_SPORE_HANDLE"], handle)
         self.assertEqual(env["AC_PI_SPORE_SESSION"], SESSION)
         self.assertEqual(env["SLIMEMOLD_LAUNCH_AGENT"], handle)
+
+    def antigravity_fixture(self):
+        handle = "spore-" + SESSION.replace("-", "")
+        prompt = self.home / "spores" / ("a" * 64) / f"{handle}.md"
+        prompt.parent.mkdir(parents=True)
+        prompt.write_text("Worker instructions")
+        app_home = self.harness_root / "antigravity"
+        config = app_home / ".gemini/config"
+        config.mkdir(parents=True)
+        (config / "AGENTS.md").write_text("Fixture instructions")
+        names = (
+            "juggler-studio/hooks/hooklinesinker-antigravity.json",
+            "studio-antigravity-spores/hooks/antigravity-spore-startup.json",
+        )
+        hooks = {}
+        for name in names:
+            hooks.update(json.loads((ROOT / "loadout" / name).read_text()))
+        (config / "hooks.json").write_text(json.dumps(hooks))
+        settings = app_home / ".gemini/antigravity-cli/settings.json"
+        settings.parent.mkdir()
+        settings.write_text('{"enableTerminalSandbox":true}')
+        return app_home, prompt
+
+    def test_antigravity_spore_uses_isolated_home_and_interactive_prompt(self):
+        app_home, prompt = self.antigravity_fixture()
+        self.write_sops(FLEET | {"HOME": "/fixture/injected", "XDG_CONFIG_HOME": "/fixture/injected",
+                                "GOOGLE_API_KEY": "fixture-api"})
+        self.executable("agy", """import json, os, subprocess, sys
+from pathlib import Path
+keys = ('HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE',
+        'SOPS_AGE_KEY_FILE')
+handoff = Path(os.environ['AC_ANTIGRAVITY_STARTUP'])
+signing_path = subprocess.check_output(['git', 'config', '--type=path', '--get', 'user.signingkey'], text=True)
+print(json.dumps({'argv': sys.argv[1:], 'env': {key: os.environ[key] for key in keys},
+                  'handoff': json.loads(handoff.read_text()), 'path': str(handoff),
+                  'pid': os.getpid(), 'signing_path': signing_path.strip(),
+                  'native_api_key': 'GOOGLE_API_KEY' in os.environ}))
+""")
+        caller = {"XDG_CONFIG_HOME": str(self.home / "custom-config"),
+                  "XDG_DATA_HOME": str(self.home / "custom-data")}
+        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
+                                   "--", MESSAGE + "\nsecond line", home=app_home, caller=caller)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        launch = json.loads(result.stdout)
+        initial = launch["argv"][-1]
+        self.assertTrue(initial.endswith("\n" + MESSAGE + "\nsecond line"))
+        self.assertIn("Wait for the dispatcher's startup check", initial)
+        self.assertEqual(launch["argv"], ["--model", "gemini-fixture", "--effort", "low",
+                                         "--prompt-interactive", initial])
+        self.assertEqual(launch["env"], {
+            "HOME": str(app_home),
+            **caller,
+            "XDG_STATE_HOME": str(self.home / ".local/state"),
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+            "SOPS_AGE_KEY_FILE": str(self.home / ".config/sops/age/keys.txt"),
+        })
+        self.assertFalse(launch["native_api_key"])
+        self.assertEqual(Path(launch["path"]).parent, app_home)
+        self.assertEqual(launch["signing_path"], str(self.home / "fleet/keys/signing"))
+        self.assertEqual(launch["handoff"]["handle"], prompt.stem)
+        self.assertEqual(launch["handoff"]["role_path"], str(prompt))
+        self.assertEqual(launch["handoff"]["pid"], launch["pid"])
+
+    def test_antigravity_rejects_standing_role_and_resume_tail(self):
+        app_home, prompt = self.antigravity_fixture()
+        for role, flag in ((self.prompt, "--"), (prompt, "--conversation")):
+            with self.subTest(role=role, flag=flag):
+                rejected = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
+                                             flag, MESSAGE, home=app_home)
+                self.assertEqual(rejected.returncode, 1, rejected.stderr)
+                self.assertIn("expected a dispatched Antigravity role", rejected.stderr)
+
+    def test_antigravity_requires_rendered_hooks_before_injection(self):
+        app_home, prompt = self.antigravity_fixture()
+        (app_home / ".gemini/config/hooks.json").unlink()
+        (self.bins / "sops").unlink()
+        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
+                                   "--", MESSAGE, home=app_home)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("render the Antigravity spore profile", result.stderr)
+
+    def test_antigravity_requires_its_terminal_sandbox_before_injection(self):
+        app_home, prompt = self.antigravity_fixture()
+        (app_home / ".gemini/antigravity-cli/settings.json").write_text('{"enableTerminalSandbox":false}')
+        (self.bins / "sops").unlink()
+        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
+                                   "--", MESSAGE, home=app_home)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("must enable the terminal sandbox", result.stderr)
+
+    def test_antigravity_pause_holds_valid_dispatch_before_injection(self):
+        app_home, prompt = self.antigravity_fixture()
+        (self.bins / "sops").unlink()
+        self.answer_start_check(exit=75, decision="paused")
+        paused = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
+                                   "--", MESSAGE, home=app_home)
+        self.assertEqual(paused.returncode, 75, paused.stderr)
+        self.assertEqual(list(app_home.glob(".ac-antigravity-start-*")), [])
 
     def test_startup_marker_reaches_only_the_dispatched_codex_server(self):
         token = SESSION.replace("-", "")

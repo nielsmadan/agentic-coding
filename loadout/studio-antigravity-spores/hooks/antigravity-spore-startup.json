@@ -1,0 +1,20 @@
+{
+  "agent-sandbox-status": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/opt/ac/bin/agent-sandbox-status",
+        "timeout": 5
+      }
+    ]
+  },
+  "zz-callboard-autojoin": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 -I /opt/ac/fleet/antigravity_spore.py",
+        "timeout": 15
+      }
+    ]
+  }
+}

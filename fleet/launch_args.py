@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import re
 from dataclasses import dataclass, field
@@ -5,6 +7,7 @@ from pathlib import Path
 from uuid import UUID
 
 HOME_KEYS = {
+    "antigravity": "ANTIGRAVITY_HOME",
     "claude": "CLAUDE_CONFIG_DIR",
     "codex": "CODEX_HOME",
     "pi": "PI_CODING_AGENT_DIR",
@@ -25,10 +28,16 @@ class Invocation:
     tail: tuple[str, ...] = field(repr=False)
 
 
-def autojoin_env(invocation: Invocation) -> dict[str, str]:
-    prompt = invocation.prompt_file
+def spore_handle(prompt: Path) -> str | None:
     handle = prompt.stem
-    if prompt.parent.parent.name != "spores" or not DISPATCH_HANDLE.fullmatch(handle):
+    if prompt.parent.parent.name == "spores" and DISPATCH_HANDLE.fullmatch(handle):
+        return handle
+    return None
+
+
+def autojoin_env(invocation: Invocation) -> dict[str, str]:
+    handle = spore_handle(invocation.prompt_file)
+    if handle is None:
         return {}
     if invocation.role == "codex-server":
         return {"AC_CODEX_SPORE_STARTUP": "1"}
@@ -78,6 +87,10 @@ def plan(harness, model, effort, prompt, args, runtime_dir=None):
     ):
         raise ValueError("invalid model or effort")
     tail = tuple(args)
+    if harness == "antigravity":
+        if spore_handle(prompt) is None or len(tail) != 2 or tail[0] != "--" or not tail[1].strip():
+            raise ValueError("expected a dispatched Antigravity role and one initial message")
+        return Invocation(harness, prompt, ("--model", model, "--effort", effort), tail)
     if harness == "claude":
         if (
             len(tail) not in (4, 6)

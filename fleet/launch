@@ -7,11 +7,13 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 AC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AC / "fleet"))
 
+from antigravity_spore import STARTUP_FILE, isolated_home, prepare_startup, require_spore_config
 from launch_args import FLEET_HOMES, HOME_KEYS, autojoin_env, plan
 from launcher_config import (
     configured_store,
@@ -51,7 +53,12 @@ PROCESS_KEYS = {
 START_CHECK_SECONDS = 5
 START_CHECK_EXITS = {0: "allowed", 75: "paused"}
 HOLD_EXITS = {"paused": 75, "unavailable": 69}
-USAGE = "usage: fleet-{claude,codex,pi} MODEL EFFORT PROMPT_FILE [bellhop arguments]"
+USAGE = "usage: fleet-{claude,codex,pi,antigravity} MODEL EFFORT PROMPT_FILE [harness arguments]"
+ACCOUNT_XDG = {
+    "XDG_CONFIG_HOME": ".config",
+    "XDG_DATA_HOME": ".local/share",
+    "XDG_STATE_HOME": ".local/state",
+}
 
 
 def harness_of(program):
@@ -67,10 +74,11 @@ def credentials(role, harness, env):
     keys = (*GITHUB_KEYS, *PROVIDER_KEYS.get(harness, ()))
     if missing := [k for k in keys if not env.get(k)]:
         raise ValueError(f"fleet store lacks {', '.join(missing)}")
-    return {k: env[k] for k in (*keys, *OPTIONAL_KEYS) if env.get(k)}
+    optional = ("JINA_API_KEY",) if harness == "antigravity" else OPTIONAL_KEYS
+    return {k: env[k] for k in (*keys, *optional) if env.get(k)}
 
 
-# Each harness starts through Slime Mold's exit adapter, so a steward can end only its own session.
+# Slime Mold's exit adapters let a steward end only its own session.
 def adapter(harness, slimemold_env):
     if harness in ("claude", "codex"):
         return (str(slimemold_env / "bin/python"), "-I", "-m", f"slimemold.{harness}_host")
@@ -90,11 +98,12 @@ def harness_argv(program, invocation, prompt_text):
 
 
 def fleet_homes(harness, home):
-    layout = FLEET_HOMES[harness].parts
+    relative = Path("antigravity") if harness == "antigravity" else FLEET_HOMES[harness]
+    layout = relative.parts
     if home.parts[-len(layout):] != layout:
-        raise ValueError(f"{HOME_KEYS[harness]} must end in {FLEET_HOMES[harness]}")
+        raise ValueError(f"{HOME_KEYS[harness]} must end in {relative}")
     root = Path(*home.parts[: -len(layout)])
-    return {HOME_KEYS[h]: str(root / FLEET_HOMES[h]) for h in HOME_KEYS}
+    return {HOME_KEYS[key]: str(root / path) for key, path in FLEET_HOMES.items()}
 
 
 def child_env(harness, role, env, ac):
@@ -113,6 +122,26 @@ def child_env(harness, role, env, ac):
         "AC_DIR": str(ac),
         **credentials(role, harness, env),
     }
+
+
+def antigravity_launch(invocation, prompt, env, account_home):
+    common = child_env("antigravity", invocation.role, env, AC)
+    app_home = Path(env[HOME_KEYS["antigravity"]])
+    message, startup_file = prepare_startup(
+        invocation.prompt_file, prompt, invocation.tail[1], app_home, account_home
+    )
+    child = {
+        **common,
+        "HOME": str(app_home),
+        "AGENT_HARNESS": "antigravity",
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "user.signingkey",
+        "GIT_CONFIG_VALUE_0": str(account_home / "fleet/keys/signing"),
+        "SOPS_AGE_KEY_FILE": str(account_home / ".config/sops/age/keys.txt"),
+        STARTUP_FILE: str(startup_file),
+    }
+    return ["agy", *invocation.model_args, "--prompt-interactive", message], child
 
 
 class StartHeld(Exception):
@@ -231,6 +260,14 @@ def outer(harness, args, parent, home):
     store = configured_store(home, inherited_store(parent, home))
     # SOPS can overwrite inherited environment values, so carry the pane in the private argv.
     env = injection_env(parent, home, store, AC / "bin")
+    agy = []
+    if harness == "antigravity":
+        app_home = isolated_home(parent.get(HOME_KEYS[harness]), home)
+        require_spore_config(app_home)
+        xdg_roots = [parent.get(key) or str(home / path) for key, path in ACCOUNT_XDG.items()]
+        if any(not Path(path).is_absolute() for path in xdg_roots):
+            raise ValueError("shared XDG paths must be absolute for Antigravity")
+        agy = [str(home), str(app_home), *xdg_roots]
     argv = [
         "/bin/zsh",
         "-f",
@@ -245,6 +282,7 @@ def outer(harness, args, parent, home):
         str(slimemold_env),
         env.get("TMUX", ""),
         env.get("TMUX_PANE", ""),
+        *agy,
         *args,
     ]
     return argv, env
@@ -272,6 +310,17 @@ def launch_identity(harness, args, prompt_file, new_id):
 
 
 def inner(harness, args, env, home):
+    if harness == "antigravity":
+        if len(args) < 11:
+            raise ValueError(USAGE)
+        runtime, tmux, pane, account_home, app_home, config, data, state, *tail = args
+        home = Path(account_home)
+        env = {
+            **env,
+            HOME_KEYS[harness]: str(isolated_home(app_home, home)),
+            **dict(zip(ACCOUNT_XDG, (config, data, state))),
+        }
+        args = [runtime, tmux, pane, *tail]
     if Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
         raise ValueError("secrets were not injected from the configured fleet store")
     if len(args) < 6:
@@ -288,6 +337,9 @@ def inner(harness, args, env, home):
         Path(runtime) if runtime else None,
     )
     prompt = invocation.prompt_file.read_text(encoding="utf-8")
+    if harness == "antigravity":
+        argv, child = antigravity_launch(invocation, prompt, env, home)
+        return argv, {**child, **tmux_pane_env(tmux, pane)}
     program = adapter(harness, slimemold_env)
     identity = launch_identity(harness, args[3:], invocation.prompt_file, uuid.uuid4().hex)
     return harness_argv(program, invocation, prompt), {
@@ -302,7 +354,13 @@ def main(argv, env, home):
     if Path(argv[0]).name == "launch" and argv[1:2] == [INJECTED]:
         # The outer stage set HOME to the account's home before injecting.
         command, child = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))
-        os.execvpe(command[0], command, child)
+        try:
+            os.execvpe(command[0], command, child)
+        except OSError:
+            if STARTUP_FILE in child:
+                with suppress(OSError):
+                    Path(child[STARTUP_FILE]).unlink(missing_ok=True)
+            raise
     harness = harness_of(argv[0])
     try:
         command, child = outer(harness, argv[1:], env, home)
@@ -316,5 +374,5 @@ def main(argv, env, home):
 if __name__ == "__main__":
     try:
         main(sys.argv, os.environ, Path(pwd.getpwuid(os.getuid()).pw_dir))
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
         sys.exit(f"{Path(sys.argv[0]).name}: {exc}")
