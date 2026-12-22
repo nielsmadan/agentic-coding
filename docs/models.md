@@ -23,7 +23,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 
 | Entry point | Provider | Model (effort) | Source |
 |---|---|---|---|
-| `claude` | Anthropic subscription | `opus` (high; Fable xhigh) | `loadout/settings/claude.json` |
+| `claude` | Anthropic subscription | `opus` (Opus 5.6 high, Fable xhigh) | `loadout/settings/claude-model.json` |
 | `claude <tier>` | Anthropic subscription | low/mid Sonnet 5.6 (low/medium), high/xhigh/max Opus 5.6 (low/high/max) | `.airc.d/07-model-tiers.zsh` |
 | `codex` | ChatGPT subscription | GPT-6.2 Sol (max) | `loadout/defaults/codex.json` |
 | `codex <tier>`, `pix <tier>` | ChatGPT subscription | low/mid/high GPT-6.2 Sol (low/medium/max), xhigh/max GPT-6.3 Astra (high/max) | `.airc.d/07-model-tiers.zsh` |
@@ -40,7 +40,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `pi10` | the GX10, through the llm router (`LLM_ROUTER_KEY`) | Qwen3.8-Flash-Next, never hosted | `.airc.d/pi.zsh`, `loadout/module-config/pi/models.json` |
 | `opencode`, `oc` | OpenRouter | Muse Ember; GPT-6.2 Sol selectable | `loadout/settings/opencode.json` |
 | `ocs` | OpenCode Go | MiniMax-M4 | `.airc.d/opencode.zsh` |
-| `droid` | Factory | Gemini 4 Neon; favourites Opus 5.5, GPT-6.1 Sol | `loadout/settings/droid.json` |
+| `droid` | Factory | Gemini 4 Neon, with Opus 5.6 and GPT-6.2 Sol as favourites | `loadout/settings/droid.json` |
 
 ## Headless calls
 
