@@ -224,6 +224,20 @@ class Output(unittest.TestCase):
     def test_the_hook_cwd_comes_from_stdin(self):
         self.assertEqual(autojoin.hook_cwd(json.dumps({"cwd": "/w/app"})), "/w/app")
 
+    def test_antigravity_gets_an_injected_system_message(self):
+        out = json.loads(autojoin.hook_output("joined", "antigravity"))
+        self.assertEqual(out, {"injectSteps": [{"systemMessage": {"systemMessage": "Callboard: joined"}}]})
+
+    def test_antigravity_hook_names_its_conversation_for_bellhop(self):
+        stdin = json.dumps({"conversationId": "c-1", "cwd": "/w/app"})
+        env = autojoin.hook_env(stdin, {"AGENT_HARNESS": "antigravity"})
+        self.assertEqual(env["ANTIGRAVITY_CONVERSATION_ID"], "c-1")
+
+    def test_antigravity_hook_keeps_a_conversation_id_agy_already_set(self):
+        stdin = json.dumps({"conversationId": "c-1"})
+        env = autojoin.hook_env(stdin, {"AGENT_HARNESS": "antigravity", "ANTIGRAVITY_CONVERSATION_ID": "c-0"})
+        self.assertEqual(env["ANTIGRAVITY_CONVERSATION_ID"], "c-0")
+
     def test_codex_worker_start_and_replacements_report_missing_launch_proof(self):
         cases = [("startup", "original"), *(
             (source, "replacement") for source in ("startup", "resume", "fork", "clear", "compact")

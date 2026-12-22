@@ -162,9 +162,9 @@ Three pieces here use it:
 - `loadout/skills/callboard/` is callboard's own skill, copied from the release tag
   (`git -C <callboard checkout> show v<version>:skills/callboard/SKILL.md`). Copy it again on
   each callboard release, and only once that release is installed, or agents learn a command
-  the binary lacks. It renders to Claude, Codex and Pi only, the harnesses bellhop reaches, and
-  is private in `publish/skills.toml`.
-- The `callboard` instruction fragment (Claude, Codex and Pi lists in `loadout.toml`) sets the
+  the binary lacks. It renders to Antigravity, Claude, Codex and Pi only, the harnesses bellhop
+  reaches, and is private in `publish/skills.toml`.
+- The `callboard` instruction fragment (Antigravity, Claude, Codex and Pi lists in `loadout.toml`) sets the
   rule that all agent-to-agent communication goes through callboard (never `bellhop send`,
   Codex's `send_message_to_thread` or Claude's `SendMessage`), says the startup hook joins (and
   how to join by hand when it did not), names the standing sessions and what to contact each
@@ -187,7 +187,7 @@ shares one channel. A session's handle adds the digits that end its checkout's f
 available suffix starting with `-2`.
 
 `bin/callboard-autojoin` applies these rules at session start. It is a `SessionStart` hook for
-Claude and Codex (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. Pi runs it from
+Antigravity, Claude and Codex (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. Pi runs it from
 the `callboard-autojoin.ts` extension in `loadout/module-config/pi/extensions/` for sessions with a
 UI, shows its line as a notice, adds it to the system prompt, and emits `callboard:joined` so the
 workbench redraws its handle line. It waits up to
@@ -200,6 +200,19 @@ handle omitted by `callboard who`. Use a compatible Callboard for guarded joins.
 `handle_taken`, the hook skips occupied suffixes from `callboard who` and tries the next
 candidate. The help probe and all join attempts share the same timeout. On success the hook
 joins or creates the channel and prints a `Callboard:` line with the outcome.
+Claude and Codex get that line as JSON with a `systemMessage`, so the user sees the handle too;
+Antigravity gets it as an injected system step, which reaches only the model.
+
+Antigravity runs a hook event's groups one at a time in name order, not in `hooks.json` order,
+so `loadout/hooks/callboard-antigravity.json` names its group `zz-callboard-autojoin` to run
+after hooklinesinker's `SessionStart` ingest; ahead of it, bellhop cannot place the session
+and the join fails. The hook takes the session's `conversationId` from its input as
+`ANTIGRAVITY_CONVERSATION_ID`, the variable bellhop names an Antigravity session by, and its
+working directory from `cwd`, since Antigravity runs hooks in `~/.gemini/config`. Bellhop
+delivers to Antigravity through the language server's own API (bellhop's ADR 0009) and cannot
+confirm delivery. It finds the server from the `cli_<port>.json` file the session writes to
+`~/.gemini/antigravity-cli/daemon`, which `antigravity-local` denies, so only raw sessions
+(`agy-raw`, and `agy` in `~/ac` and `~/rc`) can be reached for now.
 Codex runs a new or changed hook only after the user trusts it, and stops at a "Hooks need review"
 screen at startup until they do. Claude and Pi have no such gate: a folder's hooks and extensions
 run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) therefore pass

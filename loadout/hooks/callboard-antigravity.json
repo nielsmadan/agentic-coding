@@ -1,0 +1,11 @@
+{
+  "zz-callboard-autojoin": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "AGENT_HARNESS=antigravity ~/.local/bin/callboard-autojoin",
+        "timeout": 20
+      }
+    ]
+  }
+}

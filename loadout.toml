@@ -31,7 +31,14 @@ instructions = [
 
 [antigravity]
 settings = "antigravity"
-hooks = ["antigravity", "juggler-antigravity", "hooklinesinker-antigravity"]
+# Antigravity runs hook groups one at a time in name order, so callboard-antigravity's group is
+# named zz-… to follow hooklinesinker's SessionStart ingest, which bellhop needs to name the session.
+hooks = ["antigravity", "juggler-antigravity", "hooklinesinker-antigravity", "callboard-antigravity"]
+instructions = [
+    "intro-shared", "web-fetching.shared", "video-content",
+    "secrets", "cloudflare", "sandbox", "containers", "processes", "callboard", "agent-dispatch", "git-policy", "git-commit-policy", "terminal",
+    "functional-style", "working-style", "interactive",
+]
 # Auto mode relies on unmatched commands reaching Antigravity's reviewer.
 permissions = false
 mcp = false
@@ -82,6 +89,6 @@ permissions = false
 render = "claude-project-servers"
 destinations = ["${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json"]
 
-# bellhop, which rings callboard's recipients, reaches only these three harnesses.
+# bellhop, which rings callboard's recipients, reaches only these harnesses.
 [skills.callboard]
-harnesses = ["claude", "codex", "pi"]
+harnesses = ["antigravity", "claude", "codex", "pi"]

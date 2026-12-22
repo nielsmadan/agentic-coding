@@ -171,15 +171,29 @@ def hook_output(note: str, harness: str | None) -> str:
     context = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
     if harness in ("claude", "codex"):
         return json.dumps({"systemMessage": text, **context})
+    if harness == "antigravity":
+        return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]})
     return text
 
 
-def hook_cwd(stdin: str) -> str:
+def hook_input(stdin: str) -> dict[str, object]:
     try:
         data = json.loads(stdin) if stdin.strip() else {}
     except ValueError:
-        data = {}
-    return str(data.get("cwd") or os.getcwd()) if isinstance(data, dict) else os.getcwd()
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def hook_cwd(stdin: str) -> str:
+    return str(hook_input(stdin).get("cwd") or os.getcwd())
+
+
+def hook_env(stdin: str, env: Mapping[str, str]) -> dict[str, str]:
+    conversation = hook_input(stdin).get("conversationId")
+    if env.get("AGENT_HARNESS") != "antigravity" or not conversation:
+        return dict(env)
+    # bellhop names an Antigravity session from this variable; the hook input carries the same ID.
+    return {"ANTIGRAVITY_CONVERSATION_ID": str(conversation), **env}
 
 
 def main() -> int:
@@ -190,8 +204,9 @@ def main() -> int:
             "codex",
         ))
         return 0
-    cwd = hook_cwd(sys.stdin.read() if not sys.stdin.isatty() else "")
-    print(hook_output(autojoin(cwd, Path.home()), os.environ.get("AGENT_HARNESS")))
+    stdin = sys.stdin.read() if not sys.stdin.isatty() else ""
+    os.environ.update(hook_env(stdin, os.environ))
+    print(hook_output(autojoin(hook_cwd(stdin), Path.home()), os.environ.get("AGENT_HARNESS")))
     return 0
 
 
