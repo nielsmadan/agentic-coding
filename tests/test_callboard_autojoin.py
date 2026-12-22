@@ -52,6 +52,40 @@ class OwnHandle(unittest.TestCase):
 
 
 class Autojoin(unittest.TestCase):
+    def test_a_restarted_session_that_is_away_comes_back(self):
+        participants = [{"handle": "app", "kind": "agent", "route": "app-agent", "away": {"note": "lunch"}}]
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": participants}), "")
+        back = CompletedProcess([], 0, "", "")
+        with (
+            patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": "app-agent"}),
+            patch.object(autojoin, "run", side_effect=[who, back]) as run,
+        ):
+            note = autojoin.autojoin("/w/app", HOME)
+        self.assertEqual(run.call_args_list[1], call(["callboard", "back", "--as", "app"], cwd="/w/app"))
+        self.assertIn("ran `callboard back`", note)
+
+    def test_a_failed_back_tells_the_session_to_run_it(self):
+        participants = [{"handle": "app", "kind": "agent", "route": "app-agent", "away": {"note": "lunch"}}]
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": participants}), "")
+        back = CompletedProcess([], 1, "", "schema_too_new")
+        with (
+            patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": "app-agent"}),
+            patch.object(autojoin, "run", side_effect=[who, back]),
+        ):
+            note = autojoin.autojoin("/w/app", HOME)
+        self.assertIn("`callboard back` failed (schema_too_new); run `callboard back` yourself.", note)
+
+    def test_a_restarted_session_that_is_not_away_just_reports_its_handle(self):
+        participants = [{"handle": "app", "kind": "agent", "route": "app-agent", "away": None}]
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": participants}), "")
+        with (
+            patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": "app-agent"}),
+            patch.object(autojoin, "run", side_effect=[who]) as run,
+        ):
+            note = autojoin.autojoin("/w/app", HOME)
+        self.assertEqual(note, "This session is on callboard as `app`.")
+        self.assertEqual(run.call_count, 1)
+
     def test_a_failed_or_unsupported_help_check_skips_a_held_handle(self):
         checkout = HOME / "wrksp/app"
         cwd = str(checkout)

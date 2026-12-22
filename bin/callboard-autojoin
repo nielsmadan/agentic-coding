@@ -105,6 +105,18 @@ def own_handle(participants: Iterable[Mapping[str, object]], session: Mapping[st
     return next((str(p["handle"]) for p in participants if str(p.get("route")) in mine), None)
 
 
+def end_away(participants: Iterable[Mapping[str, object]], handle: str, cwd: str) -> str:
+    # A restart keeps the handle without a join, and only a join ends away, so rings would stay held.
+    entry = next((p for p in participants if str(p.get("handle")) == handle), {})
+    if not entry.get("away"):
+        return ""
+    back = run(["callboard", "back", "--as", handle], cwd=cwd)
+    if back.returncode == 0:
+        return " It was marked away, so this hook ran `callboard back`; read `callboard inbox` for what was held."
+    reason = back.stderr.strip() or f"exit {back.returncode}"
+    return f" It is marked away and `callboard back` failed ({reason}); run `callboard back` yourself."
+
+
 def autojoin(cwd: str, home: Path) -> str:
     session = wait_for_session()
     if session is None:
@@ -118,7 +130,7 @@ def autojoin(cwd: str, home: Path) -> str:
     participants = who.get("participants") or []
     current = own_handle(participants, session)
     if current:
-        return f"This session is on callboard as `{current}`."
+        return f"This session is on callboard as `{current}`.{end_away(participants, current, cwd)}"
     located = checkout_of(cwd)
     if located is None:
         return "This folder is not a git checkout, so the session did not join callboard."
