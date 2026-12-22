@@ -212,7 +212,15 @@ def main() -> int:
     if sys.argv[1:] == ["--codex-hook"] and os.environ.get("AC_CODEX_SPORE_STARTUP") == "1":
         print(hook_output(
             "Automatic registration is unavailable because the launcher cannot verify the "
-            "original Codex thread. Tell the dispatcher if registration is needed.",
+            "original Codex thread. On the original dispatch's first turn, take the exact "
+            "Callboard handle assigned in your current startup brief. Use the shell to run "
+            "`bellhop whoami --json` and `callboard who`. If Bellhop identifies your unnamed "
+            "Codex session and neither this session nor the assigned handle is registered, "
+            "run `callboard join HANDLE` in the shell with the assigned handle in place of HANDLE. "
+            "If the assigned handle already routes to this session or the join succeeds, follow "
+            "the dispatcher's startup check before planning. Tell the dispatcher and wait if this "
+            "is a later thread, there is a handle collision, the assignment or identity is unclear, "
+            "or a command fails.",
             "codex",
         ))
         return 0
