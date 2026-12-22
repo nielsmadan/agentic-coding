@@ -98,7 +98,7 @@ MCP servers) are **not** auto-installed — set those up separately.
 | `nono/` | Shared and per-harness nono sandbox profiles installed by symlink |
 | `pratfall/` | [pratfall](https://github.com/nielsmadan/pratfall) profiles for the `/second-opinion` advisors and the `ccli`/`cxcli`/`occli` command generators, installed by symlink |
 | `publish/` | Generator and fail-closed manifest for the public skills collection ([nielsmadan/skills](https://github.com/nielsmadan/skills)) |
-| `loadout/kits/` | Kit manifests (`mobile.toml`, `flutter.toml`, `react-base.toml`, `react-native.toml`, `react-web.toml`, `web.toml`, `swift.toml`, `swiftui.toml`, `macos.toml`) and shared catalog parts |
+| `loadout/kits/` | Kit manifests (platform kits `web.toml`, `mobile.toml`, `desktop.toml`; stack kits such as `react-base.toml`, `react-native.toml`, `flutter.toml`, `swift.toml`, `swiftui.toml`, `macos.toml`) and shared catalog parts |
 | `.airc` / `.airc.d/` | Shell entry point and per-topic zsh files (PATH, env vars, aliases/functions per tool) |
 | `bin/` | Standalone CLI scripts on PATH (`ccmove`, `tmx`) |
 | `docs/` | Repo notes |
@@ -195,39 +195,38 @@ model (shared vs. agent-native entries, the autonomous profile).
 These parts only reach projects that select a kit. For example, `flutter.toml` contains:
 
 ```toml
-instructions = ["mobile", "flutter"]
-permissions = ["mobile", "flutter"]
+instructions = ["flutter"]
+permissions = ["flutter"]
 mcp = ["flutter"]
 skills = ["flutter-upgrade"]
 ```
 
-A project opts in by name:
+Kits stack: each lists only its own parts, and a project declares a platform kit plus the
+kits for its stack:
 
 ```sh
 loadout init project --harness claude
-loadout kit add flutter --linked     # kits = ["flutter"]
-loadout sync
+loadout kit add mobile --linked
+loadout kit add flutter --linked     # kits = ["mobile", "flutter"]
 ```
 
-Flutter and React Native select the same mobile parts directly:
-
-| Kit | Shared or framework tooling |
+| Kit | Tooling |
 |---|---|
-| `mobile` | `agent-device` workflow, setup guidance, and shell permission; also usable alone for native apps |
-| `flutter` | Shared mobile tooling, Dart and simulator MCPs, simulator tool permissions, and `/flutter-upgrade` |
-| `react-base` | Shared React guidance, `/review-react` and `/review-typescript`; normally selected through `react-native` or `react-web` |
-| `react-native` | Shared mobile tooling, React base, Splashdown-managed Metro ports, JS log guidance, and `/rn-upgrade` |
-| `web` | Browser automation, web guidance, design, themes, and SEO skills |
-| `react-web` | Everything in `web` plus React base |
+| `web` | Browser automation, web guidance, `design-review`, `design-workbench`, design, themes, and SEO skills |
+| `mobile` | `agent-device` workflow, setup guidance and shell permission, `design-review`, `design-workbench` |
+| `desktop` | `design-review` and `design-workbench` for native and web-tech desktop apps |
+| `react-base` | Shared React guidance, `/review-react` and `/review-typescript` |
+| `react-native` | Splashdown-managed Metro ports, JS log guidance, and `/rn-upgrade` |
+| `flutter` | Dart and simulator MCPs, simulator tool permissions, and `/flutter-upgrade` |
 
-For React Native use `kits = ["react-native"]`; for a React web app,
-`kits = ["react-web"]`. Existing declarations such as `["mobile", "flutter"]` still
-work: shared instruction parts render once. Linked kits pick up catalog changes on
-the next project `loadout sync`.
+For React Native use `kits = ["mobile", "react-base", "react-native"]`; for a React web
+app, `["web", "react-base"]`. Shared instruction parts render once. Linked kits pick up
+catalog changes on the next project `loadout sync`.
 
-For a native SwiftUI Mac app, use `loadout kit add macos --linked`; for SwiftUI apps on
-other Apple platforms, use `loadout kit add swiftui --linked`. Both include `review-swift`
-and `review-swiftui`, with separate language/state and presentation/interaction responsibilities.
+For a native SwiftUI Mac app, declare `["desktop", "swift", "swiftui", "macos"]`; for a
+SwiftUI app on iOS, `["mobile", "swift", "swiftui"]`. `swift` brings `review-swift` and
+`swiftui` brings `review-swiftui`, with separate language/state and presentation/interaction
+responsibilities.
 The `swift` kit remains sufficient for non-UI Swift projects.
 
 Use `loadout kit add <name> --vendored` to copy a manifest and its referenced parts into a

@@ -4,12 +4,15 @@
 
 ```text
 loadout/kits/
+  web.toml
   mobile.toml
-  flutter.toml
+  desktop.toml
   react-base.toml
   react-native.toml
-  react-web.toml
-  web.toml
+  flutter.toml
+  swift.toml
+  swiftui.toml
+  macos.toml
   instructions/<name>.md
   permissions/<name>.toml
   mcp/<name>.toml
@@ -27,20 +30,48 @@ Kit skills resolve Markdown includes in `loadout/kits/partials/`. Linked kits re
 the catalog partials. Vendoring copies every referenced partial once, including files
 shared by several selected kits. See [shared skill text](skills-and-integration.md#shared-skill-text).
 
-`mobile.toml` selects shared `agent-device` instructions and shell permission. `flutter.toml`
-selects those same mobile parts plus Flutter instructions, MCP servers and permissions, and
-`/flutter-upgrade`. `react-base.toml` selects shared React guidance, `/review-react` and `/review-typescript`.
-`react-native.toml` selects the mobile and React parts plus Metro and JS log guidance, and
-`/rn-upgrade`. `web.toml` selects browser automation guidance and
-permissions plus its four web skills; `react-web.toml` selects those web parts plus the React
-parts.
+Kits stack: each one lists only its own parts, and a project declares every kit it needs,
+platform first. No kit repeats another kit's parts.
 
-`swift.toml` selects `review-swift` for Swift language and ownership checks. `swiftui.toml`
-adds shared SwiftUI instructions and `review-swiftui` for presentation, accessibility, layout,
-navigation, localization, and input. `macos.toml` includes both reviews and adds native Mac
-window, menu, keyboard, and document interaction guidance. Use `macos` for a native SwiftUI
-Mac app, or `swiftui` for other Apple-platform SwiftUI apps. Neither requires `mobile` or VM
-tooling; `macos-vm` remains a separate optional machine-specific kit.
+**Platform kits** say where the UI runs, and carry everything any UI there needs:
+
+- `web.toml`: browser automation guidance and permissions, `design-review`,
+  `design-workbench`, and the web skills (`frontend-design`, `modern-web-guidance`,
+  `optimize-seo`, `theme-factory`).
+- `mobile.toml`: shared `agent-device` instructions and shell permission, `design-review` and
+  `design-workbench`.
+- `desktop.toml`: `design-review` and `design-workbench`, for native and web-tech desktop apps
+  (SwiftUI, AppKit, Tauri, Electron).
+
+**Framework and language kits** add what is specific to their stack:
+
+- `react-base.toml`: shared React guidance, `/review-react` and `/review-typescript`.
+- `react-native.toml`: Metro and JS log guidance, and `/rn-upgrade`.
+- `flutter.toml`: Flutter instructions, MCP servers and permissions, and `/flutter-upgrade`.
+- `swift.toml`: `review-swift` for Swift language and ownership checks.
+- `swiftui.toml`: shared SwiftUI instructions and `review-swiftui` for presentation,
+  accessibility, layout, navigation, localization, and input.
+- `macos.toml`: native Mac window, menu, keyboard, and document interaction guidance.
+
+Typical declarations:
+
+| Project | `kits` |
+|---|---|
+| React Native app | `["mobile", "react-base", "react-native"]` |
+| Flutter app | `["mobile", "flutter"]` |
+| React web app | `["web", "react-base"]` |
+| Native SwiftUI Mac app | `["desktop", "swift", "swiftui", "macos"]` |
+| SwiftUI app on iOS | `["mobile", "swift", "swiftui"]` |
+| Tauri or Electron app | `["desktop"]` plus its language kits |
+
+`design-workbench` provides catalog setup, design exploration, refresh, and commit-linked
+history. Web frontends, including Tauri and Electron, use Storybook; React Native can use
+on-device or web stories. Unsupported renderers such as SwiftUI, AppKit, and Flutter call for a
+platform-specific preview approach. Adding a kit makes the workflow available; it does not
+install preview tooling or onboard a catalog. `design-review` critiques screens and flows, and
+`design-workbench` calls it, so both sit in the same platform kits. Projects without a UI
+(backend, CLI, library-only, VM tooling) get neither. `macos-vm` remains a separate optional
+machine-specific kit.
 
 `macos-vm.toml` is for projects that test in a disposable Tart guest. Its instructions tell
 agents to clone the shared `base-macos-27` image per run, respect the two-guest limit, and
@@ -73,14 +104,12 @@ A project opts in:
 
 ```
 loadout init project --harness claude
-loadout kit add flutter --linked     # kits = ["flutter"]
-loadout sync
+loadout kit add mobile --linked
+loadout kit add flutter --linked     # kits = ["mobile", "flutter"]
 ```
 
-React Native projects declare `kits = ["react-native"]` and React web projects
-`kits = ["react-web"]`; native mobile projects can use `mobile` alone. Framework manifests reference the shared mobile parts directly. Existing
-declarations such as `["mobile", "flutter"]` still work: shared instructions concatenate
-once in first-reference order.
+Native mobile projects can use `mobile` alone. Shared instructions concatenate once in
+first-reference order.
 
 A kit is a **source**, sitting below the project's own fragments. Later kits and
 then project entries replace whole same-named skills and MCP servers. Permissions use the

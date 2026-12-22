@@ -1,4 +1,4 @@
-instructions = ["mobile", "flutter"]
-permissions = ["mobile", "flutter"]
+instructions = ["flutter"]
+permissions = ["flutter"]
 mcp = ["flutter"]
 skills = ["flutter-upgrade"]

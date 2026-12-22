@@ -1,7 +1,8 @@
 ## Flutter project tooling
 
-Use `kits = ["flutter"]` in `loadout/config.toml`. This kit includes shared mobile
-device automation, Dart analysis, simulator MCP servers, and a project-scoped upgrade skill.
+Use `kits = ["mobile", "flutter"]` in `loadout/config.toml`: `mobile` brings device
+automation and the design skills; this kit adds Dart analysis, simulator MCP servers, and a
+project-scoped upgrade skill.
 Use `agent-device` for app interaction and UI verification.
 
 ### When to reach for the deployed MCPs

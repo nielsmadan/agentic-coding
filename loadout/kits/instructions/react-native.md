@@ -1,7 +1,8 @@
 ## React Native project tooling
 
-Use `kits = ["react-native"]` in `loadout/config.toml`. This kit includes shared
-mobile device automation, the shared React guidance, and a project-scoped upgrade skill.
+Use `kits = ["mobile", "react-base", "react-native"]` in `loadout/config.toml`: `mobile`
+brings device automation and the design skills, `react-base` the shared React guidance, and
+this kit the Metro and log guidance below and a project-scoped upgrade skill.
 
 ### Metro ports (`splashdown`)
 

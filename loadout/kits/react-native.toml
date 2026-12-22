@@ -1,3 +1,2 @@
-instructions = ["mobile", "react-base", "react-native"]
-permissions = ["mobile"]
-skills = ["review-react", "review-typescript", "rn-upgrade"]
+instructions = ["react-native"]
+skills = ["rn-upgrade"]

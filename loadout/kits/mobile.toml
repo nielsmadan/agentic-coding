@@ -1,2 +1,3 @@
 instructions = ["mobile"]
 permissions = ["mobile"]
+skills = ["design-review", "design-workbench"]
