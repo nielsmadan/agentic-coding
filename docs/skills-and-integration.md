@@ -627,6 +627,27 @@ Hook **scripts** live in `loadout/module-config/claude/hooks/`; their **wiring**
 Agents run inside tmux so a phone can attach over SSH on the tailnet; it works for every agent and leaves Claude's setup-token auth alone, which Remote Control cannot.
 
 - **`bin/tmx`** starts and finds those sessions. `tmx` picks a running session (or starts one for the current directory); `tmx new [-C dir] [cmd…]` attaches to or creates the session named after a directory and its parent (`~/wrksp/lightbooth/dev1` is `lightbooth-dev1`), running `cmd` through an interactive zsh so the agent wrappers apply and a shell remains when it exits; `tmx resume [rl args]` and `tmx last` run `rl resume` in a new session, named after the session's directory when `rl resume --dry-run` can tell without a picker.
+
+The managed Pi checkpoint entry point is `tmx resume-checkpoint --socket PATH --launch-state DIR`.
+Pass the successful v1 JSON from `rl session fork-checkpoint` on standard input. Give it the absolute
+socket path of the existing tmux server and a private directory for launch records. Reuse both for
+the same operation. The launcher checks the exact provider and model in Pi 1.11.0's available model
+inventory before reserving a launch. It resumes the receipt's native session path under the
+receipt's agent directory and working directory through the normal Pi wrapper.
+The inventory and pane use the same wrapper configuration, including the caller's sandbox
+and secret-injection requirements. The pane also receives the tmux context for its own launch.
+Before reporting success, the launcher waits for Pi to confirm the loaded session and its
+actual selected model against the receipt.
+Pi records that confirmation beside the native session. The controller keeps its intent in
+the private launch-state directory. A retry can recover a confirmation that arrived after
+the initial wait, provided the original pane is still live.
+
+The command returns a JSON `launched` or `already_launched` result with an exact `tmux_target` for
+attachment and a `tmux_pane` for the launched pane.
+An unavailable pair returns `refused` with `error.code` set to `model_unavailable` and creates no
+pane. A retry finds the operation's marked pane on the original server. If it cannot verify that
+pane after reserving the operation, it returns `launch_ambiguous` and leaves the launch record for
+reconciliation.
 - **`tmx stewards`**, aliased `stewards` in `.airc.d/tmx.zsh`, opens the picker on just the tmux sessions named after an agent `bellhop agents` lists as configured; Esc leaves a plain shell. Nothing opens a picker on SSH login. `.airc.d/tmx.zsh` also defines `ta NAME`, which attaches to that session (the fleet's stewards run as `enki`, `brigid` and `lu-ban`), with session names as completions; a bare `ta` opens the `tmx` picker.
 - **`notify-phone.sh`** is a `Notification` hook. It posts to `PHONE_NOTIFY_URL` (an ntfy topic URL, held in the sops store) only for sessions inside tmux and only once the Mac has been idle for `PHONE_NOTIFY_IDLE` seconds (default 120), measured from `ioreg`'s `HIDIdleTime`, which the sandbox can read.
 - The tmux settings that make agent TUIs usable from a phone (`extended-keys` for Shift+Enter, a short `escape-time`, `window-size latest`) live in `~/rc/tmux/tmux.conf`.

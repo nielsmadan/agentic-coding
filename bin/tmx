@@ -162,10 +162,17 @@ def main(argv=None):
                      help="command to run in a new session, e.g. claude --continue")
     resume = sub.add_parser("resume", help="run `rl resume [args]` in a new session")
     resume.add_argument("rl_args", nargs=argparse.REMAINDER)
+    checkpoint = sub.add_parser("resume-checkpoint", help="resume a verified Pi checkpoint from a JSON receipt on stdin")
+    checkpoint.add_argument("--socket", required=True, help="absolute path to the existing tmux server socket")
+    checkpoint.add_argument("--launch-state", required=True, help="private directory shared by all retries")
     sub.add_parser("last", help="shorthand for `tmx resume --last`")
     sub.add_parser("ls", help="list sessions")
     args = parser.parse_args(argv)
 
+    if args.cmd == "resume-checkpoint":
+        from tmx_checkpoint import resume_checkpoint
+
+        return resume_checkpoint(args)
     if not shutil.which("tmux"):
         print("tmx: tmux is not installed", file=sys.stderr)
         return 1
