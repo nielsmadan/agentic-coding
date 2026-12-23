@@ -7,7 +7,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from agent_weekly_usage import window_from_remaining
@@ -98,6 +98,6 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--install"]:
         install(Path.home() / ".gemini/antigravity-cli/settings.json")
     elif len(sys.argv) == 1:
-        sys.stdout.write(render(json.load(sys.stdin), datetime.now(UTC)))
+        sys.stdout.write(render(json.load(sys.stdin), datetime.now(timezone.utc)))
     else:
         sys.exit("Usage: antigravity-statusline [--install]")
