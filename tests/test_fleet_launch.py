@@ -1,12 +1,10 @@
 import json
 import os
-import stat
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+import venv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +81,46 @@ if sys.argv[1:4] == ["-I", "-m", "slimemold"]:
     else:
         print(spec.get("stdout", json.dumps(reply)))
     sys.exit(spec["exit"])
+"""
+ANTIGRAVITY_CORE = '''
+import json
+import os
+import sys
+
+from .launcher import StartHeld
+
+
+def prepare_antigravity(args, *, account_home, app_home, state_home, fleet_root, hooklinesinker, origin_env):
+    observed = {
+        "args": list(args),
+        "account_home": str(account_home),
+        "app_home": str(app_home),
+        "state_home": str(state_home),
+        "fleet_root": str(fleet_root),
+        "hooklinesinker": str(hooklinesinker),
+        "origin_env": origin_env,
+        "runtime": sys.prefix,
+        "isolated": bool(sys.flags.isolated),
+        "credential_present": "GH_TOKEN" in os.environ,
+    }
+    (account_home / "antigravity-prepare.json").write_text(json.dumps(observed))
+    policy = account_home / "start-check.json"
+    if policy.exists():
+        spec = json.loads(policy.read_text())
+        if spec["exit"] != 0:
+            raise StartHeld(spec["decision"], spec["exit"])
+    return 'opaque "handoff" with a newline\\nand spaces'
+
+
+def exec_antigravity(handoff, args, *, env):
+    print(json.dumps({
+        "handoff": handoff, "args": list(args), "argv": sys.orig_argv,
+        "executable": sys.executable, "env": env,
+    }))
+    raise SystemExit(0)
+'''
+ANTIGRAVITY_HOOK = """import json, sys
+print(json.dumps({"runtime": sys.prefix, "isolated": bool(sys.flags.isolated), "input": sys.stdin.read()}))
 """
 LAUNCHES = {
     "claude": ("claude", "claude-model", "high", "PROMPT", "--session-id", SESSION),
@@ -386,6 +424,29 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
         self.assertEqual(env["SLIMEMOLD_LAUNCH_AGENT"], handle)
 
     def antigravity_fixture(self):
+        self.antigravity_runtime = self.home / "antigravity runtime"
+        venv.EnvBuilder(symlinks=True).create(self.antigravity_runtime)
+        python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+        package = self.antigravity_runtime / "lib" / python_version / "site-packages/slimemold"
+        package.mkdir()
+        (package / "__init__.py").touch()
+        (package / "antigravity_launch.py").write_text(ANTIGRAVITY_CORE, encoding="utf-8")
+        (package / "antigravity_hook.py").write_text(ANTIGRAVITY_HOOK, encoding="utf-8")
+        (package / "launcher.py").write_text(
+            "class StartHeld(Exception):\n"
+            "    def __init__(self, decision, exit_code):\n"
+            "        super().__init__('fixture policy hold')\n"
+            "        self.decision = decision\n"
+            "        self.reason = 'fixture policy hold'\n"
+            "        self.exit_code = exit_code\n",
+            encoding="utf-8",
+        )
+        self.runtime_link = self.home / "antigravity-current"
+        self.runtime_link.symlink_to(self.antigravity_runtime, target_is_directory=True)
+        (self.home / "fleet/launcher.toml").write_text(
+            'sops_file = "~/fleet/secrets.yaml"\nslimemold_env = "~/antigravity-current"\n',
+            encoding="utf-8",
+        )
         handle = "spore-" + SESSION.replace("-", "")
         prompt = self.home / "spores" / ("a" * 64) / f"{handle}.md"
         prompt.parent.mkdir(parents=True)
@@ -407,225 +468,116 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
         settings.write_text('{"enableTerminalSandbox":true}')
         return app_home, prompt
 
-    def test_antigravity_spore_uses_isolated_home_and_interactive_prompt(self):
-        app_home, prompt = self.antigravity_fixture()
-        self.write_sops(FLEET | {"HOME": "/fixture/injected", "XDG_CONFIG_HOME": "/fixture/injected",
-                                "GOOGLE_API_KEY": "fixture-api"})
-        self.executable("agy", """import json, os, subprocess, sys
-from pathlib import Path
-keys = ('HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE',
-        'SOPS_AGE_KEY_FILE')
-handoff = Path(os.environ['AC_ANTIGRAVITY_STARTUP'])
-signing_path = subprocess.check_output(['git', 'config', '--type=path', '--get', 'user.signingkey'], text=True)
-print(json.dumps({'argv': sys.argv[1:], 'env': {key: os.environ[key] for key in keys},
-                  'handoff': json.loads(handoff.read_text()), 'path': str(handoff),
-                  'pid': os.getpid(), 'signing_path': signing_path.strip(),
-                  'native_api_key': 'GOOGLE_API_KEY' in os.environ}))
-""")
-        caller = {"XDG_CONFIG_HOME": str(self.home / "custom-config"),
-                  "XDG_DATA_HOME": str(self.home / "custom-data")}
-        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
-                                   "--", MESSAGE + "\nsecond line", home=app_home, caller=caller)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        launch = json.loads(result.stdout)
-        initial = launch["argv"][-1]
-        self.assertTrue(initial.endswith("\n" + MESSAGE + "\nsecond line"))
-        self.assertIn("Wait for the dispatcher's startup check", initial)
-        self.assertEqual(launch["argv"], ["--model", "gemini-fixture", "--effort", "low",
-                                         "--prompt-interactive", initial])
-        self.assertEqual(launch["env"], {
-            "HOME": str(app_home),
-            **caller,
-            "XDG_STATE_HOME": str(self.home / ".local/state"),
-            "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
-            "SOPS_AGE_KEY_FILE": str(self.home / ".config/sops/age/keys.txt"),
-        })
-        self.assertFalse(launch["native_api_key"])
-        self.assertEqual(Path(launch["path"]).parent, app_home)
-        self.assertEqual(launch["signing_path"], str(self.home / "fleet/keys/signing"))
-        self.assertEqual(launch["handoff"]["handle"], prompt.stem)
-        self.assertEqual(launch["handoff"]["role_path"], str(prompt))
-        self.assertEqual(launch["handoff"]["pid"], launch["pid"])
-        self.assertNotIn("origin", launch["handoff"])
-
-    def antigravity_origin_fixture(self):
+    def test_antigravity_handoff_keeps_the_pinned_runtime_and_installation_environment(self):
         app_home, role = self.antigravity_fixture()
-        state = self.home / "state home"
-        directory = state / "slimemold/clock/attempt-origins"
-        directory.mkdir(mode=0o700, parents=True)
-        attempt = role.stem.removeprefix("spore-")
-        destination = directory / f"{attempt}.json"
-        caller = {
-            "XDG_STATE_HOME": str(state),
+        config, data, state = (str(self.home / f"custom-{name}") for name in ("config", "data", "state"))
+        attempt = SESSION.replace("-", "")
+        origin = {
             "SLIMEMOLD_ATTEMPT_ID": attempt,
             "SLIMEMOLD_LAUNCH_ID": attempt,
             "SLIMEMOLD_LAUNCH_AGENT": role.stem,
-            "SLIMEMOLD_ORIGIN_FILE": str(destination),
+            "SLIMEMOLD_ORIGIN_FILE": str(Path(state) / "slimemold/clock/attempt-origins" / f"{attempt}.json"),
+            "SLIMEMOLD_ORIGIN_DEADLINE": "1893456000",
         }
-        return app_home, role, caller, destination
-
-    def test_antigravity_carries_validated_origin_across_injection(self):
-        app_home, role, caller, destination = self.antigravity_origin_fixture()
-        clock = destination.parent.parent
-        relocated = self.home / "relocated clock"
-        clock.rename(relocated)
-        clock.symlink_to(relocated, target_is_directory=True)
-        assigned_path = destination
-        destination = relocated / destination.relative_to(clock)
-        caller["SLIMEMOLD_ORIGIN_FILE"] = str(destination)
-        origin_keys = [key for key in caller if key.startswith("SLIMEMOLD_")]
-        self.write_sops(FLEET | {key: "injected override" for key in origin_keys})
-        self.executable("agy", f"""import json, os
-from pathlib import Path
-record = json.loads(Path(os.environ["AC_ANTIGRAVITY_STARTUP"]).read_text())
-print(json.dumps({{"origin": record.get("origin"), "forwarded": sorted(os.environ.keys() & {set(origin_keys)!r})}}))
-""")
-        for case in ("dispatcher", "no dispatcher"):
-            with self.subTest(case=case):
-                supplied = caller if case == "dispatcher" else {"XDG_STATE_HOME": caller["XDG_STATE_HOME"]}
-                result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
-                                           "--", MESSAGE, home=app_home, caller=supplied)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                launch = json.loads(result.stdout)
-                self.assertEqual(launch["forwarded"], [])
-                if case == "dispatcher":
-                    directory = destination.parent.stat()
-                    self.assertEqual(launch["origin"], {
-                        "attempt_id": caller["SLIMEMOLD_ATTEMPT_ID"],
-                        "launch_id": caller["SLIMEMOLD_LAUNCH_ID"],
-                        "file": str(assigned_path),
-                        "directory_id": [directory.st_dev, directory.st_ino],
-                    })
-                else:
-                    self.assertIsNone(launch["origin"])
-                self.assertEqual(list(destination.parent.iterdir()), [])
-
-    def test_antigravity_holds_invalid_origin_before_injection(self):
-        app_home, role, caller, destination = self.antigravity_origin_fixture()
-        self.write_sops(FLEET, "sys.exit(87)")
-        cases = [
-            ({key: value for key, value in caller.items() if key != "SLIMEMOLD_LAUNCH_ID"}, "incomplete"),
-            (caller | {"SLIMEMOLD_LAUNCH_AGENT": "spore-" + "0" * 32}, "dispatched role"),
-            (caller | {"SLIMEMOLD_LAUNCH_ID": "0" * 32}, "dispatched role"),
-            (caller | {"SLIMEMOLD_ORIGIN_FILE": str(self.home / destination.name)}, "configured clock state"),
-        ]
-        for supplied, diagnostic in cases:
-            with self.subTest(diagnostic=diagnostic):
-                result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
-                                           "--", MESSAGE, home=app_home, caller=supplied)
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn(diagnostic, result.stderr)
-        target = self.home / "external origins"
-        target.mkdir(mode=0o700)
-        destination.parent.rmdir()
-        destination.parent.symlink_to(target, target_is_directory=True)
-        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
-                                   "--", MESSAGE, home=app_home, caller=caller)
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("origin directory must stay in the clock state", result.stderr)
-        self.assertEqual(list(app_home.glob(".ac-antigravity-start-*")), [])
-        self.assertEqual(list(target.iterdir()), [])
-
-    def test_antigravity_ack_mode_preserves_deadline_and_literal_message(self):
-        app_home, role, caller, destination = self.antigravity_origin_fixture()
-        deadline = int(time.time()) + 8
-        caller["SLIMEMOLD_ORIGIN_DEADLINE"] = str(deadline)
-        self.write_sops(FLEET | {"SLIMEMOLD_ORIGIN_DEADLINE": "1"})
-        self.executable("agy", """import json, os, sys
-from pathlib import Path
-startup = json.loads(Path(os.environ['AC_ANTIGRAVITY_STARTUP']).read_text())
-print(json.dumps({'argv': sys.argv[1:], 'start': startup['pid'], 'pid': os.getpid(),
-                  'deadline_forwarded': 'SLIMEMOLD_ORIGIN_DEADLINE' in os.environ}))
-""")
-        ready_path = destination.with_suffix(".ready.json")
-        ack_path = destination.with_suffix(".ack.json")
-        with ThreadPoolExecutor(max_workers=1) as controller:
-            run = controller.submit(
-                self.run_launcher, "antigravity", "gemini-fixture", "low", str(role),
-                "--require-origin-ack", "--", MESSAGE + "\nsecond line", home=app_home, caller=caller,
-            )
-            until = time.monotonic() + 4
-            while not ready_path.exists() and not run.done() and time.monotonic() < until:
-                time.sleep(0.01)
-            if run.done():
-                self.fail(f"launcher exited before acknowledgement: {run.result().stderr}")
-            ready = json.loads(ready_path.read_text())
-            self.assertEqual(stat.S_IMODE(ready_path.stat().st_mode), 0o600)
-            self.assertEqual(ready, {
-                "schema_version": 1,
-                "attempt_id": caller["SLIMEMOLD_ATTEMPT_ID"],
-                "handle": role.stem,
-                "harness": "antigravity",
-                "launch_id": caller["SLIMEMOLD_LAUNCH_ID"],
-                "deadline": deadline,
-                "process": {"pid": ready["process"]["pid"], "started_at": ready["process"]["started_at"]},
-                "phase_nonce": ready["phase_nonce"],
-            })
-            self.assertRegex(ready["phase_nonce"], r"^[a-f0-9]{32}$")
-            self.assertGreater(ready["process"]["started_at"], 0)
-            ack_temp = ack_path.with_suffix(".tmp")
-            with ack_temp.open("w", encoding="utf-8") as stream:
-                os.fchmod(stream.fileno(), 0o600)
-                json.dump(ready, stream, sort_keys=True)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.link(ack_temp, ack_path)
-            ack_temp.unlink()
-            result = run.result()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        launch = json.loads(result.stdout)
-        self.assertEqual(launch["start"], ready["process"]["pid"])
-        self.assertEqual(launch["pid"], ready["process"]["pid"])
-        self.assertFalse(launch["deadline_forwarded"])
-        self.assertEqual(launch["argv"][:-1], ["--model", "gemini-fixture", "--effort", "low", "--prompt-interactive"])
-        self.assertTrue(launch["argv"][-1].endswith(MESSAGE + "\nsecond line"))
-        self.assertEqual(sorted(path.name for path in destination.parent.iterdir()), [ack_path.name, ready_path.name])
-
-    def test_antigravity_ack_mode_refuses_incomplete_or_unselected_deadline(self):
-        app_home, role, caller, destination = self.antigravity_origin_fixture()
-        self.write_sops(FLEET, "sys.exit(87)")
-        key = "SLIMEMOLD_ORIGIN_DEADLINE"
-        deadline = str(int(time.time()) + 8)
-        cases = (
-            (["--require-origin-ack"], caller, "requires a managed origin and"),
-            (["--require-origin-ack"], {key: deadline}, "requires a managed origin and"),
-            (["--require-origin-ack"], caller | {key: "0" + deadline}, "canonical positive Unix seconds"),
-            ([], caller | {key: deadline}, f"{key} requires --require-origin-ack"),
+        pane = {"TMUX": "/fixture/original.sock,3456,0", "TMUX_PANE": "%12"}
+        caller = {
+            **origin,
+            **pane,
+            "XDG_CONFIG_HOME": config,
+            "XDG_DATA_HOME": data,
+            "XDG_STATE_HOME": state,
+            "AC_ANTIGRAVITY_HOOK_PYTHON": "/fixture/caller",
+        }
+        other_runtime = self.home / "other-runtime"
+        other_runtime.mkdir()
+        self.write_sops(
+            FLEET | INJECTED_TMUX | {
+                **dict.fromkeys(origin, "injected override"),
+                "HOME": "/fixture/injected",
+                "XDG_CONFIG_HOME": "/fixture/injected",
+                "XDG_DATA_HOME": "/fixture/injected",
+                "XDG_STATE_HOME": "/fixture/injected",
+                "AC_ANTIGRAVITY_HOOK_PYTHON": "/fixture/injected-python",
+                "GOOGLE_API_KEY": "fixture-api",
+            },
+            f"link = Path({str(self.runtime_link)!r})\n"
+            f"link.unlink()\nlink.symlink_to({str(other_runtime)!r}, target_is_directory=True)",
         )
-        for mode, supplied, diagnostic in cases:
-            with self.subTest(diagnostic=diagnostic):
-                result = self.run_launcher(
-                    "antigravity", "gemini-fixture", "low", str(role), *mode,
-                    "--", MESSAGE, home=app_home, caller=supplied,
+        args = ["gemini-fixture", "low", str(role), "--require-origin-ack", "--", MESSAGE + "\nsecond line"]
+        result = self.run_launcher("antigravity", *args, home=app_home, caller=caller)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.runtime_link.resolve(), other_runtime)
+        prepared = json.loads((self.home / "antigravity-prepare.json").read_text())
+        self.assertEqual(prepared, {
+            "args": args,
+            "account_home": str(self.home),
+            "app_home": str(app_home),
+            "state_home": state,
+            "fleet_root": str(self.home / "fleet"),
+            "hooklinesinker": "/opt/bin/hooklinesinker",
+            "origin_env": origin,
+            "runtime": str(self.antigravity_runtime),
+            "isolated": True,
+            "credential_present": False,
+        })
+        launch = json.loads(result.stdout)
+        python = str(self.antigravity_runtime / "bin/python")
+        handoff = 'opaque "handoff" with a newline\nand spaces'
+        self.assertEqual(launch["handoff"], handoff)
+        self.assertEqual(launch["args"], args)
+        self.assertEqual(launch["executable"], python)
+        self.assertEqual(launch["argv"][1:], [
+            "-I", "-B", str(ROOT / "fleet/launch"), "--fleet-core-injected", "antigravity",
+            str(self.antigravity_runtime), pane["TMUX"], pane["TMUX_PANE"],
+            str(self.home), str(app_home), config, data, state, handoff, *args,
+        ])
+        env = launch["env"]
+        expected = {
+            **GITHUB,
+            **pane,
+            "XDG_CONFIG_HOME": config,
+            "XDG_DATA_HOME": data,
+            "AC_ANTIGRAVITY_HOOK_PYTHON": python,
+            "AGENT_HARNESS": "antigravity",
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+            "SOPS_AGE_KEY_FILE": str(self.home / ".config/sops/age/keys.txt"),
+            "GIT_CONFIG_GLOBAL": str(ROOT / "fleet/gitconfig"),
+            "GIT_CONFIG_KEY_0": "user.signingkey",
+            "GIT_CONFIG_VALUE_0": str(self.home / "fleet/keys/signing"),
+        }
+        self.assertEqual({key: env.get(key) for key in expected}, expected)
+        self.assertFalse(env.keys() & {
+            *origin, "GOOGLE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "HOME", "XDG_STATE_HOME",
+        })
+        hook = subprocess.run(
+            [str(ROOT / "bin/fleet-antigravity-startup")],
+            env=env, input='{"hookEventName":"SessionStart"}', capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(hook.returncode, 0, hook.stderr)
+        self.assertEqual(json.loads(hook.stdout), {
+            "runtime": str(self.antigravity_runtime),
+            "isolated": True,
+            "input": '{"hookEventName":"SessionStart"}',
+        })
+
+    def test_antigravity_startup_hook_refuses_a_missing_or_relative_interpreter(self):
+        hook = ROOT / "bin/fleet-antigravity-startup"
+        for env in ({}, {"AC_ANTIGRAVITY_HOOK_PYTHON": "python3"}):
+            with self.subTest(env=env):
+                result = subprocess.run(
+                    [str(hook)], env=env, capture_output=True, text=True, timeout=5,
                 )
                 self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn(diagnostic, result.stderr)
-        self.assertEqual(list(destination.parent.iterdir()), [])
+                self.assertIn("requires the pinned Slime Mold interpreter", result.stderr)
 
-    def test_antigravity_refuses_origin_directory_change_during_injection(self):
-        app_home, role, caller, destination = self.antigravity_origin_fixture()
-        directory = destination.parent
-        moved = directory.with_suffix(".moved")
-        self.write_sops(FLEET, f"""directory = Path({str(directory)!r})
-directory.rename({str(moved)!r})
-directory.mkdir(mode=0o700)
-""")
-        self.executable("agy", "raise SystemExit(87)")
-        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
-                                   "--", MESSAGE, home=app_home, caller=caller)
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("origin directory changed during injection", result.stderr)
-        self.assertEqual(list(app_home.glob(".ac-antigravity-start-*")), [])
-        self.assertEqual(list(moved.iterdir()), [])
-
-    def test_antigravity_rejects_standing_role_and_resume_tail(self):
-        app_home, prompt = self.antigravity_fixture()
-        for role, flag in ((self.prompt, "--"), (prompt, "--conversation")):
-            with self.subTest(role=role, flag=flag):
-                rejected = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
-                                             flag, MESSAGE, home=app_home)
-                self.assertEqual(rejected.returncode, 1, rejected.stderr)
-                self.assertIn("expected a dispatched Antigravity role", rejected.stderr)
+    def test_antigravity_public_alias_refuses_internal_stage_markers(self):
+        app_home, _ = self.antigravity_fixture()
+        for marker in ("--fleet-core-prepare", "--fleet-core-injected", "--fleet-injected"):
+            with self.subTest(marker=marker):
+                result = self.run_launcher("antigravity", marker, home=app_home)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("usage: fleet-", result.stderr)
+        self.assertFalse((self.home / "antigravity-prepare.json").exists())
 
     def test_antigravity_requires_rendered_hooks_before_injection(self):
         app_home, prompt = self.antigravity_fixture()
@@ -647,12 +599,13 @@ directory.mkdir(mode=0o700)
 
     def test_antigravity_pause_holds_valid_dispatch_before_injection(self):
         app_home, prompt = self.antigravity_fixture()
+        (app_home / ".gemini/config/hooks.json").unlink()
         (self.bins / "sops").unlink()
         self.answer_start_check(exit=75, decision="paused")
         paused = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
                                    "--", MESSAGE, home=app_home)
         self.assertEqual(paused.returncode, 75, paused.stderr)
-        self.assertEqual(list(app_home.glob(".ac-antigravity-start-*")), [])
+        self.assertIn("fixture policy hold", paused.stderr)
 
     def test_startup_marker_reaches_only_the_dispatched_codex_server(self):
         token = SESSION.replace("-", "")

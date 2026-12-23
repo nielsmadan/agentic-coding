@@ -31,10 +31,10 @@ from pathlib import Path
 
 source = Path(sys.argv[1])
 sys.path.insert(0, str(source / "fleet"))
-from antigravity_spore import isolated_home, require_local_tree
+from launcher_config import antigravity_home, require_local_tree
 
 try:
-    home = isolated_home(sys.argv[2], Path.home())
+    home = antigravity_home(sys.argv[2], Path.home())
     roots = {
         "XDG_CONFIG_HOME": home / ".config",
         "XDG_DATA_HOME": home / ".local/share",

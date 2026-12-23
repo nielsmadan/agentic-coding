@@ -7,35 +7,36 @@ import subprocess
 import sys
 import time
 import uuid
-from contextlib import suppress
 from pathlib import Path
 
 AC = Path(__file__).resolve().parents[1]
+LAUNCHER = AC / "fleet/launch"
 sys.path.insert(0, str(AC / "fleet"))
 
-from antigravity_spore import (
-    NS_PER_SECOND,
-    ORIGIN_DEADLINE,
-    ORIGIN_KEYS,
-    OriginAckDeadline,
-    STARTUP_FILE,
-    isolated_home,
-    managed_origin,
-    parse_origin_deadline,
-    prepare_startup,
-    require_spore_config,
-)
-from launch_args import FLEET_HOMES, HOME_KEYS, ORIGIN_ACK_FLAG, autojoin_env, plan
+from launch_args import FLEET_HOMES, HOME_KEYS, autojoin_env, plan
 from launcher_config import (
+    ANTIGRAVITY_HOOKLINESINKER,
+    antigravity_home,
     configured_store,
     fleet_path,
     injection_env,
+    launcher_env,
+    require_antigravity_spore_config,
     slimemold_env_from_config,
     store_path_from_config,
     tmux_pane_env,
 )
 
 INJECTED = "--fleet-injected"
+CORE_PREPARE = "--fleet-core-prepare"
+CORE_INJECTED = "--fleet-core-injected"
+ANTIGRAVITY_ORIGIN_KEYS = (
+    "SLIMEMOLD_ATTEMPT_ID",
+    "SLIMEMOLD_LAUNCH_ID",
+    "SLIMEMOLD_LAUNCH_AGENT",
+    "SLIMEMOLD_ORIGIN_FILE",
+    "SLIMEMOLD_ORIGIN_DEADLINE",
+)
 GITHUB_KEYS = ("GH_TOKEN", "GH_TOKEN_QUANTUMCRAFTIO")
 PROVIDER_KEYS = {"claude": ("CLAUDE_CODE_OAUTH_TOKEN",)}
 # Optional so a missing key costs only its /second-opinion advisor, not the launch.
@@ -135,42 +136,6 @@ def child_env(harness, role, env, ac):
     }
 
 
-def antigravity_launch(invocation, prompt, env, account_home, handoff, entered):
-    common = child_env("antigravity", invocation.role, env, AC)
-    app_home = Path(env[HOME_KEYS["antigravity"]])
-    expected_fields = 3 if invocation.require_origin_ack else 2
-    if not isinstance(handoff, list) or len(handoff) != expected_fields:
-        raise ValueError("invalid Antigravity origin handoff")
-    metadata, expected = handoff[:2]
-    origin = managed_origin(metadata, invocation.prompt_file, Path(env["XDG_STATE_HOME"]))
-    if origin != expected:
-        raise ValueError("the Antigravity origin directory changed during injection")
-    ack_deadline = None
-    if invocation.require_origin_ack:
-        seconds = handoff[2]
-        if origin is None or type(seconds) is not int or seconds <= 0:
-            raise ValueError("invalid Antigravity origin acknowledgement handoff")
-        entered_monotonic_ns, entered_wall_ns = entered
-        ack_deadline = OriginAckDeadline(seconds, entered_monotonic_ns + seconds * NS_PER_SECOND - entered_wall_ns)
-        ack_deadline.remaining_ns()
-    child = {
-        **common,
-        "HOME": str(app_home),
-        "AGENT_HARNESS": "antigravity",
-        "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": "user.signingkey",
-        "GIT_CONFIG_VALUE_0": str(account_home / "fleet/keys/signing"),
-        "SOPS_AGE_KEY_FILE": str(account_home / ".config/sops/age/keys.txt"),
-    }
-    message, startup_file = prepare_startup(
-        invocation.prompt_file, prompt, invocation.tail[1], app_home, account_home, origin,
-        ack_deadline=ack_deadline,
-    )
-    child[STARTUP_FILE] = str(startup_file)
-    return ["agy", *invocation.model_args, "--prompt-interactive", message], child, ack_deadline
-
-
 class StartHeld(Exception):
     def __init__(self, decision, reason):
         super().__init__(f"fleet start held ({decision}): {reason}")
@@ -245,11 +210,15 @@ def record_hold(home, harness, held, now):
         print(f"fleet-{harness}: could not record the hold: {exc}", file=sys.stderr)
 
 
-def checked_slimemold_env(home):
+def resolve_launch_runtime(home):
     try:
-        slimemold_env = slimemold_env_from_config(home)
+        return slimemold_env_from_config(home)
     except (OSError, ValueError) as exc:
         raise StartHeld("unavailable", f"cannot resolve slimemold_env: {exc}") from None
+
+
+def checked_slimemold_env(home):
+    slimemold_env = resolve_launch_runtime(home)
     decision, reason = check_start(slimemold_env, home)
     if decision != "allowed":
         raise StartHeld(decision, reason)
@@ -281,33 +250,11 @@ def inherited_store(parent, home):
 def outer(harness, args, parent, home):
     if args[:1] == [INJECTED]:
         raise ValueError(USAGE)
-    # Every managed fleet start is checked here, before injection, with no override.
     # The inner stage uses the version checked here, even if a deploy moves `current`.
     slimemold_env = checked_slimemold_env(home)
     store = configured_store(home, inherited_store(parent, home))
     # Carry launch metadata in private argv so SOPS cannot replace it.
     env = injection_env(parent, home, store, AC / "bin")
-    agy = []
-    if harness == "antigravity":
-        app_home = isolated_home(parent.get(HOME_KEYS[harness]), home)
-        require_spore_config(app_home)
-        xdg_roots = [parent.get(key) or str(home / path) for key, path in ACCOUNT_XDG.items()]
-        if any(not Path(path).is_absolute() for path in xdg_roots):
-            raise ValueError("shared XDG paths must be absolute for Antigravity")
-        metadata = {key: parent[key] for key in ORIGIN_KEYS if key in parent}
-        origin = None
-        if metadata:
-            if len(args) < 3:
-                raise ValueError(USAGE)
-            origin = managed_origin(metadata, Path(args[2]), Path(xdg_roots[-1]))
-        handoff = [metadata, origin]
-        if tuple(args[3:4]) == (ORIGIN_ACK_FLAG,):
-            if origin is None or ORIGIN_DEADLINE not in parent:
-                raise ValueError(f"{ORIGIN_ACK_FLAG} requires a managed origin and {ORIGIN_DEADLINE}")
-            handoff.append(parse_origin_deadline(parent[ORIGIN_DEADLINE]))
-        elif ORIGIN_DEADLINE in parent:
-            raise ValueError(f"{ORIGIN_DEADLINE} requires {ORIGIN_ACK_FLAG}")
-        agy = [str(home), str(app_home), *xdg_roots, json.dumps(handoff)]
     argv = [
         "/bin/zsh",
         "-f",
@@ -316,16 +263,113 @@ def outer(harness, args, parent, home):
         sys.executable,
         "-I",
         "-S",
-        str(AC / "fleet/launch"),
+        str(LAUNCHER),
         INJECTED,
         harness,
         str(slimemold_env),
         env.get("TMUX", ""),
         env.get("TMUX_PANE", ""),
-        *agy,
         *args,
     ]
     return argv, env
+
+
+def core_runtime(value):
+    runtime = pinned_slimemold_env(value)
+    if not sys.flags.isolated or Path(sys.prefix) != runtime:
+        raise ValueError("the Antigravity launcher needs its pinned Slime Mold interpreter")
+    return runtime
+
+
+def antigravity_bootstrap(args, parent, home):
+    if args and args[0] in (INJECTED, CORE_PREPARE, CORE_INJECTED):
+        raise ValueError(USAGE)
+    runtime = resolve_launch_runtime(home)
+    inputs = (*ANTIGRAVITY_ORIGIN_KEYS, HOME_KEYS["antigravity"], "SOPS_SECRETS")
+    env = {
+        **launcher_env(parent, home, AC / "bin"),
+        **{key: parent[key] for key in inputs if key in parent},
+    }
+    argv = [
+        str(runtime / "bin/python"), "-I", "-B", str(LAUNCHER), CORE_PREPARE,
+        str(runtime), str(home), *args,
+    ]
+    try:
+        os.execve(argv[0], argv, env)
+    except OSError as exc:
+        raise StartHeld("unavailable", f"cannot start the pinned Slime Mold interpreter: {exc}") from None
+
+
+def prepare_antigravity_launch(params, parent):
+    if len(params) < 2:
+        raise ValueError(USAGE)
+    runtime_arg, home_arg, *args = params
+    runtime = core_runtime(runtime_arg)
+    home = Path(home_arg)
+    if not home.is_absolute():
+        raise ValueError("the Antigravity account home must be absolute")
+    try:
+        from slimemold.antigravity_launch import prepare_antigravity
+        from slimemold.launcher import StartHeld as CoreStartHeld
+    except ImportError:
+        held = StartHeld("unavailable", "the pinned Slime Mold runtime lacks the Antigravity launcher")
+        stop_held(home, "antigravity", held, HOLD_EXITS[held.decision])
+    app_home = antigravity_home(parent.get(HOME_KEYS["antigravity"]), home)
+    xdg_roots = [parent.get(key) or str(home / path) for key, path in ACCOUNT_XDG.items()]
+    if any(not Path(path).is_absolute() for path in xdg_roots):
+        raise ValueError("shared XDG paths must be absolute for Antigravity")
+    try:
+        handoff = prepare_antigravity(
+            args,
+            account_home=home,
+            app_home=app_home,
+            state_home=Path(xdg_roots[-1]),
+            fleet_root=home / "fleet",
+            hooklinesinker=ANTIGRAVITY_HOOKLINESINKER,
+            origin_env={key: parent[key] for key in ANTIGRAVITY_ORIGIN_KEYS if key in parent},
+        )
+    except CoreStartHeld as held:
+        stop_held(home, "antigravity", held, held.exit_code)
+    require_antigravity_spore_config(app_home)
+    store = configured_store(home, inherited_store(parent, home))
+    env = injection_env(parent, home, store, AC / "bin")
+    argv = [
+        "/bin/zsh", "-f", str(AC / "bin/sops-exec"), "/usr/bin/env",
+        str(runtime / "bin/python"), "-I", "-B", str(LAUNCHER), CORE_INJECTED, "antigravity",
+        str(runtime), env.get("TMUX", ""), env.get("TMUX_PANE", ""),
+        str(home), str(app_home), *xdg_roots, handoff, *args,
+    ]
+    os.execve(argv[0], argv, env)
+
+
+def exec_antigravity_launch(params, env):
+    if len(params) < 10 or params[0] != "antigravity":
+        raise ValueError(USAGE)
+    _, runtime_arg, tmux, pane, home_arg, app, config, data, _, handoff, *args = params
+    runtime = core_runtime(runtime_arg)
+    home = Path(home_arg)
+    if not home.is_absolute() or Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
+        raise ValueError("secrets were not injected from the configured fleet store")
+    selected = {
+        **{key: value for key, value in env.items() if key not in ("HOME", "XDG_STATE_HOME")},
+        HOME_KEYS["antigravity"]: str(antigravity_home(app, home)),
+        "XDG_CONFIG_HOME": config,
+        "XDG_DATA_HOME": data,
+    }
+    child = {
+        **child_env("antigravity", "antigravity", selected, AC),
+        **tmux_pane_env(tmux, pane),
+        "AGENT_HARNESS": "antigravity",
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+        "AC_ANTIGRAVITY_HOOK_PYTHON": str(runtime / "bin/python"),
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "user.signingkey",
+        "GIT_CONFIG_VALUE_0": str(home / "fleet/keys/signing"),
+        "SOPS_AGE_KEY_FILE": str(home / ".config/sops/age/keys.txt"),
+    }
+    from slimemold.antigravity_launch import exec_antigravity
+
+    exec_antigravity(handoff, args, env=child)
 
 
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
@@ -350,18 +394,6 @@ def launch_identity(harness, args, prompt_file, new_id):
 
 
 def inner(harness, args, env, home):
-    if harness == "antigravity":
-        entered = time.monotonic_ns(), time.time_ns()
-        if len(args) < 12:
-            raise ValueError(USAGE)
-        runtime, tmux, pane, account_home, app_home, config, data, state, metadata, *tail = args
-        home = Path(account_home)
-        env = {
-            **env,
-            HOME_KEYS[harness]: str(isolated_home(app_home, home)),
-            **dict(zip(ACCOUNT_XDG, (config, data, state))),
-        }
-        args = [runtime, tmux, pane, *tail]
     if Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
         raise ValueError("secrets were not injected from the configured fleet store")
     if len(args) < 6:
@@ -378,9 +410,6 @@ def inner(harness, args, env, home):
         Path(runtime) if runtime else None,
     )
     prompt = invocation.prompt_file.read_text(encoding="utf-8")
-    if harness == "antigravity":
-        argv, child, ack_deadline = antigravity_launch(invocation, prompt, env, home, json.loads(metadata), entered)
-        return argv, {**child, **tmux_pane_env(tmux, pane)}, ack_deadline
     program = adapter(harness, slimemold_env)
     identity = launch_identity(harness, args[3:], invocation.prompt_file, uuid.uuid4().hex)
     child = {
@@ -389,29 +418,32 @@ def inner(harness, args, env, home):
         **identity,
         **autojoin_env(invocation),
     }
-    return harness_argv(program, invocation, prompt), child, None
+    return harness_argv(program, invocation, prompt), child
+
+
+def stop_held(home, harness, held, exit_code):
+    record_hold(home, harness, held, time.time())
+    print(f"fleet-{harness}: {held}", file=sys.stderr)
+    sys.exit(exit_code)
 
 
 def main(argv, env, home):
+    if Path(argv[0]) == LAUNCHER:
+        if argv[1:2] == [CORE_PREPARE]:
+            return prepare_antigravity_launch(argv[2:], env)
+        if argv[1:2] == [CORE_INJECTED]:
+            return exec_antigravity_launch(argv[2:], env)
     if Path(argv[0]).name == "launch" and argv[1:2] == [INJECTED]:
         # The outer stage set HOME to the account's home before injecting.
-        command, child, ack_deadline = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))
-        try:
-            if ack_deadline is not None:
-                ack_deadline.remaining_ns()
-            os.execvpe(command[0], command, child)
-        except (OSError, ValueError):
-            if STARTUP_FILE in child:
-                with suppress(OSError):
-                    Path(child[STARTUP_FILE]).unlink(missing_ok=True)
-            raise
+        command, child = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))
+        os.execvpe(command[0], command, child)
     harness = harness_of(argv[0])
     try:
+        if harness == "antigravity":
+            return antigravity_bootstrap(argv[1:], env, home)
         command, child = outer(harness, argv[1:], env, home)
     except StartHeld as held:
-        record_hold(home, harness, held, time.time())
-        print(f"fleet-{harness}: {held}", file=sys.stderr)
-        sys.exit(HOLD_EXITS[held.decision])
+        stop_held(home, harness, held, HOLD_EXITS[held.decision])
     os.execve(command[0], command, child)
 
 

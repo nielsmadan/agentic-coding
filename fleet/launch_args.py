@@ -18,7 +18,6 @@ FLEET_HOMES = {
     "pi": Path("pi/agent"),
 }
 DISPATCH_HANDLE = re.compile(r"spore-[0-9a-f]{32}")
-ORIGIN_ACK_FLAG = "--require-origin-ack"
 
 
 @dataclass(frozen=True)
@@ -27,7 +26,6 @@ class Invocation:
     prompt_file: Path
     model_args: tuple[str, ...]
     tail: tuple[str, ...] = field(repr=False)
-    require_origin_ack: bool = False
 
 
 def spore_handle(prompt: Path) -> str | None:
@@ -79,7 +77,7 @@ def unix_endpoint(value, runtime_dir):
 
 
 def plan(harness, model, effort, prompt, args, runtime_dir=None):
-    if harness not in HOME_KEYS:
+    if harness not in FLEET_HOMES:
         raise ValueError("unknown harness")
     if not prompt.is_absolute() or prompt.is_symlink() or not prompt.is_file():
         raise ValueError("prompt must be an absolute path to a regular file")
@@ -89,13 +87,6 @@ def plan(harness, model, effort, prompt, args, runtime_dir=None):
     ):
         raise ValueError("invalid model or effort")
     tail = tuple(args)
-    if harness == "antigravity":
-        require_origin_ack = tail[:1] == (ORIGIN_ACK_FLAG,)
-        if require_origin_ack:
-            tail = tail[1:]
-        if spore_handle(prompt) is None or len(tail) != 2 or tail[0] != "--" or not tail[1].strip():
-            raise ValueError("expected a dispatched Antigravity role and one initial message")
-        return Invocation(harness, prompt, ("--model", model, "--effort", effort), tail, require_origin_ack)
     if harness == "claude":
         if (
             len(tail) not in (4, 6)

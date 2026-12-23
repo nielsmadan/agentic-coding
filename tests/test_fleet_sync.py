@@ -6,11 +6,23 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from fleet.launcher_config import antigravity_home
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class FleetSyncTest(unittest.TestCase):
+    def test_antigravity_settings_link_outside_home_is_refused(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            account = Path(scratch).resolve()
+            app = account / "antigravity"
+            settings = app / ".gemini/antigravity-cli/settings.json"
+            settings.parent.mkdir(parents=True)
+            settings.symlink_to(account / "settings.json")
+            with self.assertRaisesRegex(ValueError, "configuration trees must stay"):
+                antigravity_home(str(app), account)
+
     def test_antigravity_render_uses_only_its_own_home_and_registration(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch).resolve()
