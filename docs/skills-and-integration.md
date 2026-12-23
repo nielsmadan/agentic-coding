@@ -601,10 +601,11 @@ through the `~/.local/bin` symlink installed by `sync.sh`. It adapts the live mo
 context and matching weekly quota bucket to Claude's renderer. Gemini model names appear
 without the `Gemini` prefix.
 
-Antigravity runs the model-reviewed Auto mode with its native terminal sandbox. The `agy`
-wrapper injects secrets and disables automatic updates. On saving a newly trusted workspace,
-`agy` 1.6.1 removed the default-valued `agentMode`, `toolPermission`, `allowNonWorkspaceAccess`,
-`useG1Credits` and `notifications` keys. Loadout leaves those defaults to the CLI.
+Antigravity uses the Always Proceed tool policy (`toolPermission: "always-proceed"`) and its
+native terminal sandbox. This policy overrides Auto mode and honors explicit ask and deny rules.
+The `agy` wrapper injects secrets and disables automatic updates. On saving a newly trusted
+workspace, `agy` 1.6.1 drops settings with default values, including `agentMode`,
+`allowNonWorkspaceAccess`, `useG1Credits` and `notifications`.
 Loadout renders global instructions,
 skills and named hooks under `~/.gemini/config/`, including the existing Juggler and provisional
 Hooklinesinker registrations. Loadout's shared `shell.default = "allow"` would generate

@@ -15,7 +15,7 @@ either way, and loadout's deny rules (`git push`) still apply in bypass.
 | Harness | Setting | Where |
 |---|---|---|
 | Claude | `permissions.defaultMode: "auto"`, `skipAutoPermissionPrompt: true` | `loadout/settings/claude.json` |
-| Antigravity | Native Auto and request-review defaults, `enableTerminalSandbox: true` | `loadout/settings/antigravity.json` |
+| Antigravity | `toolPermission: "always-proceed"` (the user's choice on 2026-12-21), `enableTerminalSandbox: true` | `loadout/settings/antigravity.json` |
 | Codex | `approval_policy: "on-request"`, `approvals_reviewer: "auto_review"` | `loadout/defaults/codex.json` |
 | Droid | `sessionDefaultSettings.autonomyLevel: "high"` | `loadout/settings/droid.json` |
 | OpenCode, Pi | — | |

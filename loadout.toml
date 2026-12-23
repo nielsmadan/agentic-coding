@@ -40,7 +40,7 @@ instructions = [
     "functional-style", "working-style", "interactive",
     "antigravity-subagent-models",
 ]
-# Auto mode relies on unmatched commands reaching Antigravity's reviewer.
+# Native permission rules are managed locally, including the git push denial.
 permissions = false
 mcp = false
 

@@ -9,3 +9,4 @@ showFeedbackSurvey
 showTips
 statusLine.command
 statusLine.type
+toolPermission
