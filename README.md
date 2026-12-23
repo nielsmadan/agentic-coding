@@ -81,9 +81,13 @@ gives it the account's `~/fleet` path for workspace operations.
 The launcher targets a fresh interactive conversation on agy 1.6.2. The startup
 hook checks the initial input, native root and Hooklinesinker 1.8.0 process
 generation before making an exact claim with Callboard 0.5.0 or compatible.
-After the claim it injects the fleet role. The app home retains a small original
-root receipt for dispatcher verification. The operator signs in to the
-dedicated home with the subscribed Google account before the first worker run.
+Before claiming, it writes the original-root receipt once into the dispatcher's
+private clock state. The dispatcher supplies `SLIMEMOLD_ATTEMPT_ID`,
+`SLIMEMOLD_LAUNCH_ID`, `SLIMEMOLD_LAUNCH_AGENT` and `SLIMEMOLD_ORIGIN_FILE`.
+The receipt path is `attempt-origins/<attempt_id>.json` under that state. A
+fixture launched without dispatcher metadata keeps its receipt in the app home.
+After a confirmed claim the hook injects the fleet role. The operator signs in
+to the dedicated home with the subscribed Google account before the first worker run.
 Rollout also requires Slime Mold's Antigravity dispatch and lifecycle support
 and a Bellhop build that confirms Antigravity startup challenge delivery.
 

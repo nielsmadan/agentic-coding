@@ -13,7 +13,14 @@ from pathlib import Path
 AC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AC / "fleet"))
 
-from antigravity_spore import STARTUP_FILE, isolated_home, prepare_startup, require_spore_config
+from antigravity_spore import (
+    ORIGIN_KEYS,
+    STARTUP_FILE,
+    isolated_home,
+    managed_origin,
+    prepare_startup,
+    require_spore_config,
+)
 from launch_args import FLEET_HOMES, HOME_KEYS, autojoin_env, plan
 from launcher_config import (
     configured_store,
@@ -124,11 +131,17 @@ def child_env(harness, role, env, ac):
     }
 
 
-def antigravity_launch(invocation, prompt, env, account_home):
+def antigravity_launch(invocation, prompt, env, account_home, handoff):
     common = child_env("antigravity", invocation.role, env, AC)
     app_home = Path(env[HOME_KEYS["antigravity"]])
+    if not isinstance(handoff, list) or len(handoff) != 2:
+        raise ValueError("invalid Antigravity origin handoff")
+    metadata, expected = handoff
+    origin = managed_origin(metadata, invocation.prompt_file, Path(env["XDG_STATE_HOME"]))
+    if origin != expected:
+        raise ValueError("the Antigravity origin directory changed during injection")
     message, startup_file = prepare_startup(
-        invocation.prompt_file, prompt, invocation.tail[1], app_home, account_home
+        invocation.prompt_file, prompt, invocation.tail[1], app_home, account_home, origin
     )
     child = {
         **common,
@@ -258,7 +271,7 @@ def outer(harness, args, parent, home):
     # The inner stage uses the version checked here, even if a deploy moves `current`.
     slimemold_env = checked_slimemold_env(home)
     store = configured_store(home, inherited_store(parent, home))
-    # SOPS can overwrite inherited environment values, so carry the pane in the private argv.
+    # Carry launch metadata in private argv so SOPS cannot replace it.
     env = injection_env(parent, home, store, AC / "bin")
     agy = []
     if harness == "antigravity":
@@ -267,7 +280,13 @@ def outer(harness, args, parent, home):
         xdg_roots = [parent.get(key) or str(home / path) for key, path in ACCOUNT_XDG.items()]
         if any(not Path(path).is_absolute() for path in xdg_roots):
             raise ValueError("shared XDG paths must be absolute for Antigravity")
-        agy = [str(home), str(app_home), *xdg_roots]
+        metadata = {key: parent[key] for key in ORIGIN_KEYS if key in parent}
+        origin = None
+        if metadata:
+            if len(args) < 3:
+                raise ValueError(USAGE)
+            origin = managed_origin(metadata, Path(args[2]), Path(xdg_roots[-1]))
+        agy = [str(home), str(app_home), *xdg_roots, json.dumps([metadata, origin])]
     argv = [
         "/bin/zsh",
         "-f",
@@ -311,9 +330,9 @@ def launch_identity(harness, args, prompt_file, new_id):
 
 def inner(harness, args, env, home):
     if harness == "antigravity":
-        if len(args) < 11:
+        if len(args) < 12:
             raise ValueError(USAGE)
-        runtime, tmux, pane, account_home, app_home, config, data, state, *tail = args
+        runtime, tmux, pane, account_home, app_home, config, data, state, metadata, *tail = args
         home = Path(account_home)
         env = {
             **env,
@@ -338,7 +357,7 @@ def inner(harness, args, env, home):
     )
     prompt = invocation.prompt_file.read_text(encoding="utf-8")
     if harness == "antigravity":
-        argv, child = antigravity_launch(invocation, prompt, env, home)
+        argv, child = antigravity_launch(invocation, prompt, env, home, json.loads(metadata))
         return argv, {**child, **tmux_pane_env(tmux, pane)}
     program = adapter(harness, slimemold_env)
     identity = launch_identity(harness, args[3:], invocation.prompt_file, uuid.uuid4().hex)

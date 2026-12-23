@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -15,6 +16,12 @@ from uuid import UUID, uuid4
 
 STARTUP_FILE = "AC_ANTIGRAVITY_STARTUP"
 STARTUP_PREFIX = ".ac-antigravity-start-"
+ORIGIN_KEYS = (
+    "SLIMEMOLD_ATTEMPT_ID",
+    "SLIMEMOLD_LAUNCH_ID",
+    "SLIMEMOLD_LAUNCH_AGENT",
+    "SLIMEMOLD_ORIGIN_FILE",
+)
 HLS = "/opt/bin/hooklinesinker"
 STARTUP_HOOK = "python3 -I /opt/ac/fleet/antigravity_spore.py"
 HOLD = (
@@ -92,8 +99,46 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def origin_directory_id(info: os.stat_result) -> list[int]:
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise ValueError("the Antigravity origin directory must be private")
+    return [info.st_dev, info.st_ino]
+
+
+def managed_origin(metadata: dict, role_file: Path, state_home: Path) -> dict | None:
+    if not isinstance(metadata, dict) or (metadata and metadata.keys() != set(ORIGIN_KEYS)):
+        raise ValueError("incomplete Antigravity origin metadata")
+    if not metadata:
+        return None
+    attempt, launch, handle, requested = (metadata[key] for key in ORIGIN_KEYS)
+    if (
+        not isinstance(attempt, str)
+        or not re.fullmatch(r"[a-f0-9]{32}", attempt)
+        or launch != attempt
+        or handle != f"spore-{attempt}"
+        or handle != role_file.stem
+    ):
+        raise ValueError("Antigravity origin metadata does not match the dispatched role")
+    if not state_home.is_absolute():
+        raise ValueError("the Antigravity clock state home must be absolute")
+    clock = state_home / "slimemold/clock"
+    directory = clock.resolve(strict=True) / "attempt-origins"
+    name = f"{attempt}.json"
+    destination = clock / "attempt-origins" / name
+    if requested not in (str(directory / name), str(destination)):
+        raise ValueError("Antigravity origin file must match the configured clock state and attempt")
+    if directory.resolve(strict=True) != directory:
+        raise ValueError("the Antigravity origin directory must stay in the clock state")
+    return {
+        "attempt_id": attempt,
+        "launch_id": launch,
+        "file": str(destination),
+        "directory_id": origin_directory_id(directory.lstat()),
+    }
+
+
 def prepare_startup(
-    role_file: Path, role: str, message: str, app_home: Path, account_home: Path
+    role_file: Path, role: str, message: str, app_home: Path, account_home: Path, origin: dict | None = None
 ) -> tuple[str, Path]:
     pid = os.getpid()
     initial = (
@@ -110,6 +155,8 @@ def prepare_startup(
         "role_digest": digest(role),
         "fleet_root": str(account_home / "fleet"),
     }
+    if origin is not None:
+        startup["origin"] = origin
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=app_home, prefix=STARTUP_PREFIX, delete=False
     ) as record:
@@ -158,8 +205,12 @@ def command_json(args: list[str], env: dict[str, str]) -> dict:
 
 
 def verify_root(snapshot: dict, startup: dict, conversation: str, transcript: str) -> None:
-    if type(snapshot.get("protocol")) is not int or snapshot["protocol"] != 1:
-        raise ValueError("unsupported Hooklinesinker protocol")
+    if (
+        type(snapshot.get("protocol")) is not int
+        or snapshot["protocol"] != 1
+        or snapshot.get("problems") != []
+    ):
+        raise ValueError("incomplete Hooklinesinker snapshot")
     running = [row for row in snapshot["sessions"] if row.get("running") is True]
     routes = [row for row in running if (row.get("session") or {}).get("id") == conversation]
     roots = [
@@ -173,7 +224,9 @@ def verify_root(snapshot: dict, startup: dict, conversation: str, transcript: st
     root = roots[0]
     session = root["session"]
     if (
-        root.get("protocol") != 1
+        type(root.get("protocol")) is not int
+        or root["protocol"] != 1
+        or root["remoteHost"] is not None
         or root.get("event") != "SessionStart"
         or session.get("id") != conversation
         or session.get("transcriptPath") != transcript
@@ -193,6 +246,46 @@ def record_root(path: Path, startup: dict, conversation: str) -> None:
         json.dump(original, record)
         record.flush()
         os.link(record.name, path.with_suffix(".root.json"))
+
+
+def publish_origin(origin: dict, startup: dict, conversation: str) -> None:
+    path = Path(origin["file"])
+    receipt = {
+        "schema_version": 1,
+        "attempt_id": origin["attempt_id"],
+        "handle": startup["handle"],
+        "harness": "antigravity",
+        "launch_id": origin["launch_id"],
+        "process": {
+            "pid": startup["pid"],
+            "started_at": int(datetime.fromisoformat(startup["started_at"]).timestamp()),
+        },
+        "native_session_id": conversation,
+    }
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if origin_directory_id(os.fstat(directory)) != origin["directory_id"]:
+            raise ValueError("the Antigravity origin directory changed after launch")
+        temp = f".{path.name}.{uuid4().hex}.tmp"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        fd = os.open(temp, flags, 0o600, dir_fd=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as record:
+                os.fchmod(record.fileno(), 0o600)
+                json.dump(receipt, record)
+                record.flush()
+                os.fsync(record.fileno())
+                published = os.fstat(record.fileno())
+            os.link(temp, path.name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+        finally:
+            os.unlink(temp, dir_fd=directory)
+        os.fsync(directory)
+        if origin_directory_id(path.parent.lstat()) != origin["directory_id"] or not os.path.samestat(
+            path.lstat(), published
+        ):
+            raise ValueError("the Antigravity origin receipt moved before claim")
+    finally:
+        os.close(directory)
 
 
 def claim(handle: str, conversation: str, env: dict[str, str]) -> bool:
@@ -238,7 +331,10 @@ def startup_message(event: dict, env: dict[str, str]) -> str | None:
         role = role_file.read_text(encoding="utf-8")
         if digest(role) != startup["role_digest"]:
             return HOLD
-        record_root(path, startup, conversation)
+        if "origin" in startup:
+            publish_origin(startup["origin"], startup, conversation)
+        else:
+            record_root(path, startup, conversation)
     except STARTUP_ERRORS:
         return HOLD
     handle = startup["handle"]

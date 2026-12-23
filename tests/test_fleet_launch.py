@@ -443,6 +443,101 @@ print(json.dumps({'argv': sys.argv[1:], 'env': {key: os.environ[key] for key in 
         self.assertEqual(launch["handoff"]["handle"], prompt.stem)
         self.assertEqual(launch["handoff"]["role_path"], str(prompt))
         self.assertEqual(launch["handoff"]["pid"], launch["pid"])
+        self.assertNotIn("origin", launch["handoff"])
+
+    def antigravity_origin_fixture(self):
+        app_home, role = self.antigravity_fixture()
+        state = self.home / "state home"
+        directory = state / "slimemold/clock/attempt-origins"
+        directory.mkdir(mode=0o700, parents=True)
+        attempt = role.stem.removeprefix("spore-")
+        destination = directory / f"{attempt}.json"
+        caller = {
+            "XDG_STATE_HOME": str(state),
+            "SLIMEMOLD_ATTEMPT_ID": attempt,
+            "SLIMEMOLD_LAUNCH_ID": attempt,
+            "SLIMEMOLD_LAUNCH_AGENT": role.stem,
+            "SLIMEMOLD_ORIGIN_FILE": str(destination),
+        }
+        return app_home, role, caller, destination
+
+    def test_antigravity_carries_validated_origin_across_injection(self):
+        app_home, role, caller, destination = self.antigravity_origin_fixture()
+        clock = destination.parent.parent
+        relocated = self.home / "relocated clock"
+        clock.rename(relocated)
+        clock.symlink_to(relocated, target_is_directory=True)
+        assigned_path = destination
+        destination = relocated / destination.relative_to(clock)
+        caller["SLIMEMOLD_ORIGIN_FILE"] = str(destination)
+        origin_keys = [key for key in caller if key.startswith("SLIMEMOLD_")]
+        self.write_sops(FLEET | {key: "injected override" for key in origin_keys})
+        self.executable("agy", f"""import json, os
+from pathlib import Path
+record = json.loads(Path(os.environ["AC_ANTIGRAVITY_STARTUP"]).read_text())
+print(json.dumps({{"origin": record.get("origin"), "forwarded": sorted(os.environ.keys() & {set(origin_keys)!r})}}))
+""")
+        for case in ("dispatcher", "no dispatcher"):
+            with self.subTest(case=case):
+                supplied = caller if case == "dispatcher" else {"XDG_STATE_HOME": caller["XDG_STATE_HOME"]}
+                result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
+                                           "--", MESSAGE, home=app_home, caller=supplied)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                launch = json.loads(result.stdout)
+                self.assertEqual(launch["forwarded"], [])
+                if case == "dispatcher":
+                    directory = destination.parent.stat()
+                    self.assertEqual(launch["origin"], {
+                        "attempt_id": caller["SLIMEMOLD_ATTEMPT_ID"],
+                        "launch_id": caller["SLIMEMOLD_LAUNCH_ID"],
+                        "file": str(assigned_path),
+                        "directory_id": [directory.st_dev, directory.st_ino],
+                    })
+                else:
+                    self.assertIsNone(launch["origin"])
+                self.assertEqual(list(destination.parent.iterdir()), [])
+
+    def test_antigravity_holds_invalid_origin_before_injection(self):
+        app_home, role, caller, destination = self.antigravity_origin_fixture()
+        self.write_sops(FLEET, "sys.exit(87)")
+        cases = [
+            ({key: value for key, value in caller.items() if key != "SLIMEMOLD_LAUNCH_ID"}, "incomplete"),
+            (caller | {"SLIMEMOLD_LAUNCH_AGENT": "spore-" + "0" * 32}, "dispatched role"),
+            (caller | {"SLIMEMOLD_LAUNCH_ID": "0" * 32}, "dispatched role"),
+            (caller | {"SLIMEMOLD_ORIGIN_FILE": str(self.home / destination.name)}, "configured clock state"),
+        ]
+        for supplied, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
+                                           "--", MESSAGE, home=app_home, caller=supplied)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+        target = self.home / "external origins"
+        target.mkdir(mode=0o700)
+        destination.parent.rmdir()
+        destination.parent.symlink_to(target, target_is_directory=True)
+        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
+                                   "--", MESSAGE, home=app_home, caller=caller)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("origin directory must stay in the clock state", result.stderr)
+        self.assertEqual(list(app_home.glob(".ac-antigravity-start-*")), [])
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_antigravity_refuses_origin_directory_change_during_injection(self):
+        app_home, role, caller, destination = self.antigravity_origin_fixture()
+        directory = destination.parent
+        moved = directory.with_suffix(".moved")
+        self.write_sops(FLEET, f"""directory = Path({str(directory)!r})
+directory.rename({str(moved)!r})
+directory.mkdir(mode=0o700)
+""")
+        self.executable("agy", "raise SystemExit(87)")
+        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(role),
+                                   "--", MESSAGE, home=app_home, caller=caller)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("origin directory changed during injection", result.stderr)
+        self.assertEqual(list(app_home.glob(".ac-antigravity-start-*")), [])
+        self.assertEqual(list(moved.iterdir()), [])
 
     def test_antigravity_rejects_standing_role_and_resume_tail(self):
         app_home, prompt = self.antigravity_fixture()
