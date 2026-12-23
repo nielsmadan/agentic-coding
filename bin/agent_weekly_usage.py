@@ -1,11 +1,14 @@
+from __future__ import annotations
+
 import json
+import re
 import shutil
 import subprocess
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
 
@@ -84,14 +87,26 @@ def antigravity_quota() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def parse_usage_timestamp(value: str) -> datetime:
+    if isinstance(value, str):
+        if value.endswith("Z"):
+            value = value.removesuffix("Z") + "+00:00"
+        value = re.sub(
+            r"\.(\d+)(?=[+-]\d{2}:\d{2}$)",
+            lambda match: "." + match[1][:6].ljust(6, "0"),
+            value,
+        )
+    return datetime.fromisoformat(value)
+
+
 def window(snapshot: dict, observed: str | None, now: datetime) -> UsageWindow | None:
     used = snapshot.get("used_percent")
     if type(used) not in (int, float) or not 0 <= used < float("inf") or not observed:
         return None
     try:
-        observed_at = datetime.fromisoformat(observed)
+        observed_at = parse_usage_timestamp(observed)
         reset = snapshot.get("resets_at")
-        resets_at = datetime.fromisoformat(reset) if reset is not None else None
+        resets_at = parse_usage_timestamp(reset) if reset is not None else None
         if observed_at > now or (resets_at is not None and resets_at <= now):
             return None
     except (TypeError, ValueError):
@@ -166,7 +181,7 @@ def weekly_usage_lines(refresh: bool, jq_dir: Path) -> list[str]:
         "subscription", "--refresh" if refresh else "--cached", timeout=30
     )
     reports = {report["provider"]: report for report in remote.get("results", [])}
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     lines = []
     for provider, label in (("claude", "Anthropic"), ("codex", "OpenAI")):
         report = reports.get(provider, {})
@@ -257,7 +272,7 @@ def subscription_usage_lines(refresh: bool, root: Path) -> Iterator[str]:
         ultra = executor.submit(google_ai_ultra_quota, root / ".airc")
         antigravity = executor.submit(antigravity_quota)
         yield from weekly_usage_lines(refresh, jq_dir)
-        yield google_usage_line(ultra.result(), datetime.now(UTC))
+        yield google_usage_line(ultra.result(), datetime.now(timezone.utc))
         yield from antigravity_usage_lines(
-            antigravity.result(), datetime.now(UTC), jq_dir
+            antigravity.result(), datetime.now(timezone.utc), jq_dir
         )

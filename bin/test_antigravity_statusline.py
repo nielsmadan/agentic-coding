@@ -3,7 +3,7 @@ import os
 import re
 import tempfile
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
@@ -14,8 +14,9 @@ loader = SourceFileLoader("antigravity_statusline", str(SCRIPT))
 statusline = module_from_spec(spec_from_loader(loader.name, loader))
 loader.exec_module(statusline)
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
+NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
 RESET = NOW + timedelta(days=5)
+GEMINI_RESET = RESET.replace(microsecond=123456)
 
 
 def state(model_name, effort="high"):
@@ -27,7 +28,7 @@ def state(model_name, effort="high"):
         "quota": {
             "gemini-weekly": {
                 "remaining_fraction": 0.6,
-                "reset_time": RESET.isoformat(),
+                "reset_time": GEMINI_RESET.strftime("%Y-%m-%dT%H:%M:%S.%f789Z"),
             },
             "3p-weekly": {"remaining_fraction": 0.9, "reset_time": RESET.isoformat()},
         },
@@ -46,12 +47,15 @@ class StatuslineTest(unittest.TestCase):
         )
 
     def test_uses_the_weekly_quota_for_the_active_model_family(self):
-        for name, used in (("Gemini Neon (High)", 40), ("Claude Opus 5.5 (High)", 10)):
+        for name, used, reset in (
+            ("Gemini Neon (High)", 40, GEMINI_RESET),
+            ("Claude Opus 5.5 (High)", 10, RESET),
+        ):
             with self.subTest(model=name):
                 payload = statusline.claude_payload(state(name), NOW)
                 self.assertEqual(
                     payload["rate_limits"]["seven_day"],
-                    {"used_percentage": used, "resets_at": RESET.timestamp()},
+                    {"used_percentage": used, "resets_at": reset.timestamp()},
                 )
 
     def test_missing_model_at_startup(self):
