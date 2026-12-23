@@ -24,6 +24,7 @@ case "${1:-}" in
     exec python3 -I - "$AC_ROOT" "$FLEET_HOME/antigravity" <<'PY'
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -32,6 +33,40 @@ from pathlib import Path
 source = Path(sys.argv[1])
 sys.path.insert(0, str(source / "fleet"))
 from launcher_config import antigravity_home, require_local_tree
+
+
+def seed_consumer_onboarding(home):
+    path = home / ".gemini/antigravity-cli/cache/onboarding.json"
+    if path.resolve() != path or (path.exists() and not path.is_file()):
+        raise ValueError(f"Antigravity onboarding state must be a local file: {path}")
+    try:
+        original = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        original = None
+    state = {} if original is None else json.loads(original)
+    if not isinstance(state, dict):
+        raise ValueError(f"Antigravity onboarding state must be a JSON object: {path}")
+    if state.get("consumerOnboardingComplete") is True:
+        return
+
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False
+    ) as staged:
+        temporary = Path(staged.name)
+        try:
+            json.dump(state | {"consumerOnboardingComplete": True}, staged, indent=2)
+            staged.write("\n")
+            staged.flush()
+            if original is None:
+                os.link(temporary, path)
+            else:
+                if path.read_text(encoding="utf-8") != original:
+                    raise ValueError(f"Antigravity onboarding state changed during render: {path}")
+                temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
 
 try:
     home = antigravity_home(sys.argv[2], Path.home())
@@ -60,7 +95,12 @@ try:
     if installed != {"source": str(source), "profile": profile}:
         raise ValueError(f"unexpected Loadout registration at {registration}")
     env = {**os.environ, "HOME": str(home), **{key: str(path) for key, path in roots.items()}}
-    os.execvpe("loadout", ["loadout", "sync", "--root", str(source), "--profile", profile], env)
+    result = subprocess.run(
+        ["loadout", "sync", "--root", str(source), "--profile", profile], env=env
+    )
+    if result.returncode:
+        sys.exit(result.returncode if result.returncode > 0 else 128 - result.returncode)
+    seed_consumer_onboarding(home)
 except (OSError, ValueError) as error:
     sys.exit(f"fleet-sync --antigravity: {error}")
 PY
