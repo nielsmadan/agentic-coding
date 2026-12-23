@@ -47,7 +47,7 @@ instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
     "functional-style", "working-style", "interactive",
-    "codex-proactivity", "codex-subagent-models",
+    "codex-proactivity", "openai-subagent-models",
 ]
 
 [claude]
@@ -57,5 +57,6 @@ instructions = [
     "intro-claude", "web-fetching", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
     "functional-style", "working-style", "interactive",
+    "claude-subagent-models",
 ]
 substitute  = { agent-dispatch = "agent-dispatch.autonomous", git-policy = "git-policy.autonomous" }

@@ -66,12 +66,17 @@ the installed instructions.
 
 ### Multi-harness skills
 
+Shared skills request model tiers (`low`, `mid`, `high`) and worker capabilities. The global
+dispatch guidance resolves them through each active harness's model bindings. The OpenAI
+binding is shared by Codex and Pi on OpenAI. Claude Code and Antigravity have their own
+bindings. Sub-agent tiers are independent of interactive session presets.
+
 A skill whose text must differ per harness marks the differing parts inline. Two
 skills do today, for different reasons.
 
-`code-review` is the biggest case: dispatch and sub-agent instructions differ
-between the claude/codex/opencode family and pi, which fans out through a
-`workflowScript` instead of repeated tool calls. `nono-sandbox` is the other
+`code-review` shares its model tiers and review rules across harnesses and adds native
+dispatch instructions where needed. Pi fans out through a `js workflow` block with
+`subagent({ workflow: true })`. `nono-sandbox` is the other
 shape: OpenCode carries a substantially longer version, so the two documents are
 wrapped whole. (`skill-creator` shows `:::` lines too, but only inside a fenced
 example documenting the syntax — they render as-is everywhere.)

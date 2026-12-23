@@ -60,8 +60,9 @@ Flash), so the OpenRouter tiers stay in `enabledModels` as extras.
 | 5 | `pratfall/config.toml` | `advisor-pi` → `model`, `effort` | Kimi K3.1 Pro on Token Pass, `max` (user override) |
 | 5 | `pratfall/config.toml` | `advisor-opencode` → `model`, `effort` | Tencent Hy4 on OpenCode Go, `high` (user override) |
 
-Subagents take the **default**, not low: they run long-context exploration, which
-is exactly where a terse-but-pricier low tier loses on both capability and cost.
+Subagents without a tier request take the **default**. Tiered skills resolve the requested tier
+through the active harness's sub-agent model guidance and available models. Preserve user-selected
+sub-agent bindings on OpenRouter coding refreshes.
 
 ### Not targets
 

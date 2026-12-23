@@ -48,6 +48,10 @@ class DiscoveryTests(unittest.TestCase):
                 "different helper"
             )
             self.assertEqual(discovery.discover(root, "codex")[1]["conflict"], True)
+            antigravity = discovery.discover(root, "antigravity")
+            self.assertEqual(antigravity[0]["path"], str(custom / "SKILL.md"))
+            self.assertEqual(antigravity[1]["path"], selected["path"])
+            self.assertEqual(antigravity[1]["conflict"], True)
 
 
 class CollectorTests(unittest.TestCase):

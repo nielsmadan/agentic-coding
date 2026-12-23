@@ -67,6 +67,7 @@ instructions = [
     "intro-claude", "web-fetching", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
     "functional-style", "working-style", "interactive",
+    "claude-subagent-models",
 ]
 
 [codex]
@@ -77,7 +78,7 @@ instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
     "functional-style", "working-style", "interactive",
-    "codex-subagent-models",
+    "openai-subagent-models",
 ]
 
 [pi]
@@ -85,6 +86,7 @@ instructions = [
     "intro-shared", "web-fetching.shared", "video-content",
     "secrets", "cloudflare", "sandbox", "containers", "processes", "agent-dispatch", "git-policy", "git-commit-policy",
     "functional-style", "working-style", "interactive",
+    "openai-subagent-models",
 ]
 
 [skills.guide]

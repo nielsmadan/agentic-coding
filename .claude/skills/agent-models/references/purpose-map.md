@@ -54,8 +54,10 @@ picker entries, not defaults.
 
 | Harness | Source |
 |---|---|
-| Claude (subscription) | `loadout/settings/claude.json` `env.CLAUDE_CODE_SUBAGENT_MODEL`; absent means each spawn chooses or inherits |
-| Codex | `loadout/instructions/codex-subagent-models.md` table |
+| Claude (subscription) | `loadout/instructions/claude-subagent-models.md` table, subject to `loadout/settings/claude.json` `env.CLAUDE_CODE_SUBAGENT_MODEL` |
+| Codex and Pi on OpenAI | `loadout/instructions/openai-subagent-models.md` table |
+| Antigravity | `loadout/instructions/antigravity-subagent-models.md` table and the native model-selectable worker mechanism |
+| Pi on other providers | available models on the active provider |
 | OpenCode | the session model, unless an agent in `opencode.json` sets `model` |
 
 ### 5. `/second-opinion` advisors

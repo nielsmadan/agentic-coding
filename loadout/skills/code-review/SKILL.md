@@ -226,12 +226,7 @@ Announce what got auto-included. In comprehensive mode, use messages such as `De
 
 ### 3b.6. Preflight cleanup
 
-::: claude codex opencode
-Before launching any review agent, invoke `review-tidy --fix` exactly once against the resolved scope. It owns the `review-comments` invocation and runs formatting after all cleanup edits; do not invoke comment cleanup separately.
-:::
-::: pi
-Before launching any review agent, run `review-tidy --fix` exactly once against the resolved scope — **in this session, not as a subagent**. pi has no Skill tool, so read its `SKILL.md` and apply it directly, including its nested `review-comments` instructions. Do not invoke comment cleanup separately. Cleanup edits files, which the read-only `reviewer` agent cannot do; `agent:` names an agent, never a skill.
-:::
+Before launching any review agent, run `review-tidy --fix` exactly once in the lead session against the resolved scope. Use the harness's skill mechanism or read and follow its `SKILL.md` directly. It owns the `review-comments` invocation and runs formatting after all cleanup edits. Do not invoke comment cleanup separately or assign the cleanup to a read-only reviewer.
 
 | Resolved scope | Arguments for review-tidy |
 |---|---|
@@ -254,17 +249,13 @@ Keep the file list resolved in Step 3b even if cleanup edits change git status. 
 
 ### 3c. Run the selected mode
 
-::: codex
-**Pass `model` and `reasoning_effort` on every `spawn_agent` call**, at the tiers your global instructions map: high for the quick-mode reviewer and for each comprehensive perspective, mid for the Steps 4–5 scorers. "Full review reasoning effort" below means the high tier's effort, not the session's.
-:::
+Select the native model and reasoning effort or profile for the **high tier** for the quick-mode reviewer and every comprehensive perspective. Use the **mid tier** for the Steps 4–5 scorers. Resolve both tiers using the active harness's model guidance and explicitly select them where the dispatch tool supports selection. Full review reasoning effort means the high tier's effort.
 
 #### Quick mode (`--quick`)
 
-::: claude codex opencode
 Do not load `references/agents.md`. Launch exactly **one read-only review agent** and give it the resolved scope or target. Use the same model and reasoning effort as a comprehensive reviewer; do not select a faster profile or lower effort for quick mode. It must not delegate to sub-skills or dispatch more agents.
-:::
 ::: pi
-Do not load `references/agents.md`. Launch exactly **one** child via `subagent` using the builtin **`reviewer`** agent, and give it the brief below plus the resolved file list. `reviewer` grants only `read, grep, find, ls` — no bash, no edit, no nested dispatch — so it is read-only by construction. Because it has no bash it cannot resolve a scope itself: pass the concrete file list, not `--staged`.
+Use the builtin **`reviewer`** via `subagent`. Its tools are `read, grep, find, ls`, so pass the concrete file list resolved in Step 3b.
 :::
 
 For every harness, retain full review reasoning effort. Give the reviewer this integrated brief:
@@ -296,21 +287,17 @@ Launch the selected review perspectives in parallel, queuing successive batches 
 **Claude Code caps concurrent subagents** at `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`. Launch up to that many at once, then launch each remaining reviewer as soon as one returns. A launch refused with `Concurrent subagent limit reached` never ran: despite the message's "Do not retry", queue it and launch it when a slot frees, and never drop the aspect. The same limit applies to the scorer round.
 :::
 
-::: claude codex opencode
 **Launch workers that return findings without editing files**, including temporary edits: a reviewer that mutates a file to test something and restores it still corrupts what the parallel reviewers read. Include the shared rules from `references/agents.md` in every brief. Disable delegation tools for ordinary reviewers where supported; read-only access alone does not prevent delegation. If a reviewer coordinates verification, name the checks, bound the descendants, and define when it should stop. Workers can read the relevant sub-skill directly when their harness has no Skill tool.
+::: pi
+**Launch them read-only, as one `subagent` workflow.** Use a `js workflow` fenced block in the same reply as `subagent({ workflow: true })`. Include one `runs.all` entry per perspective on the builtin **`reviewer`** agent, using the resolved native high-tier model in each entry:
 :::
 ::: pi
-**Launch them read-only, as one `subagent` workflow.** pi fans out through a `workflowScript`, not through repeated tool calls — one `subagent` call carrying `runs.all([...])`, one entry per perspective, every entry on the builtin **`reviewer`** agent:
-:::
-::: pi
-```js
-{ workflowScript: `
-  const results = await runs.all([
-    { key: "correctness",    agent: "reviewer", task: "<brief for Agent 1 + resolved file list>" },
-    { key: "security", agent: "reviewer", task: "<brief for Agent 3 + resolved file list>" }
-  ]);
-  return results.map(r => r.output);
-` }
+```js workflow
+const results = await runs.all([
+  { key: "correctness", agent: "reviewer", model: "<resolved high-tier model>", task: "<brief for Agent 1 + resolved file list>" },
+  { key: "security", agent: "reviewer", model: "<resolved high-tier model>", task: "<brief for Agent 3 + resolved file list>" }
+]);
+return results.map(r => r.output);
 ```
 :::
 ::: pi
@@ -322,13 +309,7 @@ Launch the selected review perspectives in parallel, queuing successive batches 
 
 Each agent should output a list of issues. For each issue, include: what the problem is, where it is (file + line), and why it matters, and tag safe fixes `autofix` as defined in `references/agents.md`. Do NOT assign verdicts or effort — scoring happens in a separate pass.
 
-::: claude codex opencode
-**Sub-agent invocation pattern.** When a sub-agent delegates to a sub-skill, pass the resolved scope through directly:
-:::
-::: pi
-**Sub-agent invocation pattern.** Name the sub-skill in the child's `task` and let it `read` that `SKILL.md` itself — delegation works, it just resolves through the filesystem rather than a Skill tool. What does *not* carry over is the scope flag: `reviewer` has no bash, so it cannot turn `--staged` into a file list. Pass the concrete list resolved in Step 3b instead. The table below is therefore read as scope→file-list on pi, not scope→flag.
-:::
-::: claude codex opencode
+**Sub-agent invocation pattern.** Name the sub-skill in the worker's brief and pass the resolved scope directly. Workers without a skill mechanism read the named `SKILL.md`. When the worker can resolve scope flags itself, pass the argument from this table:
 
 | Resolved scope | Argument passed to sub-skill |
 |---|---|
@@ -340,19 +321,14 @@ Each agent should output a list of issues. For each issue, include: what the pro
 
 All delegated review sub-skills (`review-architecture`, `review-security`, `review-perf`, `review-interfaces`, `review-cleancode`, `review-functional`, `review-consistency`, `review-correctness`, `review-typescript`, `test --review`) accept `--staged | --unpushed | --changed | --all`. No special-casing needed. The project's `review-project` skill is expected to accept the same scope flags — if it doesn't, pass it the target/file list instead.
 
-:::
+For a worker without shell access, including Pi's `reviewer`, pass the concrete file list from Step 3b.
 Inline agents (no delegation) work directly against the file list computed in step 3b.
 
 ## Step 3.5: External Advisor Reviews (--multi only)
 
 If `--multi` flag is present in $ARGUMENTS, also get external opinions:
 
-::: claude codex opencode
-Use the **Skill tool** to invoke `second-opinion --quick`, which queries every external advisor it has configured, in parallel. (The advisor roster lives in the `second-opinion` skill — don't enumerate it here.) Phrase the prompt according to the resolved scope from step 3b:
-:::
-::: pi
-pi has no Skill tool. Read `second-opinion/SKILL.md` from the skills directory and run its advisor commands yourself with `bash`, backgrounding them so they run in parallel. Do not dispatch `second-opinion` as a subagent — it is a skill name, not an agent name. Phrase the prompt according to the resolved scope from step 3b:
-:::
+Invoke `second-opinion --quick` in the lead session using the harness's skill mechanism or by reading and following its `SKILL.md`. It queries every configured external advisor in parallel. Phrase the prompt according to the resolved scope from step 3b:
 
 - `staged` → "Review the staged changes (`git diff --cached`) in this repository."
 - `unpushed` → "Review the changes since the upstream merge base (`git diff '@{u}...HEAD'`) in this repository."

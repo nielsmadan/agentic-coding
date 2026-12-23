@@ -27,7 +27,9 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `claude <tier>` | Anthropic subscription | low/mid Sonnet 5.6 (low/medium), high/xhigh/max Opus 5.6 (low/high/max) | `.airc.d/07-model-tiers.zsh` |
 | `codex` | ChatGPT subscription | GPT-6.2 Sol (max) | `loadout/defaults/codex.json` |
 | `codex <tier>`, `pix <tier>` | ChatGPT subscription | low/mid/high GPT-6.2 Sol (low/medium/max), xhigh/max GPT-6.3 Astra (high/max) | `.airc.d/07-model-tiers.zsh` |
-| Codex sub-agents | ChatGPT subscription | GPT-6.2 Sol: `haiku` low, `sonnet` medium, `opus` xhigh | `loadout/instructions/codex-subagent-models.md` |
+| Codex and Pi (OpenAI) sub-agents | ChatGPT subscription | low = GPT-6.2 Sol (low), mid = GPT-6.2 Sol (max), high = GPT-6.3 Astra (medium) | `loadout/instructions/openai-subagent-models.md` |
+| Claude Code sub-agents | Anthropic subscription | low = Haiku, mid = Sonnet, high = Opus | `loadout/instructions/claude-subagent-models.md` |
+| Antigravity sub-agents | Google AI Ultra subscription | mid = Gemini 4 Neon (high), high = Gemini 4 Carbon (medium) | `loadout/instructions/antigravity-subagent-models.md` |
 | `pix` | ChatGPT subscription | GPT-6.2 Sol (max) | `.airc.d/pi.zsh` |
 | `pig` | Google AI Ultra subscription | Gemini 4 Neon (medium) | `.airc.d/pi.zsh`, `.airc.d/07-model-tiers.zsh` |
 | `pig <tier>` | Google AI Ultra subscription | Flash-Lite, Hydrogen, Neon, or Carbon by tier | `.airc.d/07-model-tiers.zsh` |
