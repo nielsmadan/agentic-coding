@@ -70,7 +70,8 @@ for Claude. `JINA_API_KEY` and the advisor keys (`OPENROUTER_API_KEY`,
 are passed when the file has them; a missing one leaves only its advisor
 unavailable. The Codex UI gets no credentials.
 
-Antigravity spores use `fleet-antigravity MODEL EFFORT PROMPT_FILE -- MESSAGE`.
+Managed Antigravity spores use
+`fleet-antigravity MODEL EFFORT PROMPT_FILE --require-origin-ack -- MESSAGE`.
 Create `$FLEET_HOME/antigravity` and pass that path as `ANTIGRAVITY_HOME` in the
 dispatcher configuration. Use Loadout 0.15.0 and `bin/fleet-sync --antigravity`
 to render `studio-antigravity-spores`. The render has its own Loadout registration
@@ -85,7 +86,12 @@ Before claiming, it writes the original-root receipt once into the dispatcher's
 private clock state. The dispatcher supplies `SLIMEMOLD_ATTEMPT_ID`,
 `SLIMEMOLD_LAUNCH_ID`, `SLIMEMOLD_LAUNCH_AGENT` and `SLIMEMOLD_ORIGIN_FILE`.
 The receipt path is `attempt-origins/<attempt_id>.json` under that state. A
-fixture launched without dispatcher metadata keeps its receipt in the app home.
+managed start also supplies the saved Unix-seconds deadline as
+`SLIMEMOLD_ORIGIN_DEADLINE`. The injected launcher waits for the dispatcher to
+observe its process and echo the ready record before it execs `agy`. Use
+`fleet-antigravity MODEL EFFORT PROMPT_FILE -- MESSAGE` for a receipt-only
+fixture. A fixture launched without dispatcher metadata keeps its receipt in
+the app home.
 After a confirmed claim the hook injects the fleet role. The operator signs in
 to the dedicated home with the subscribed Google account before the first worker run.
 Rollout also requires Slime Mold's Antigravity dispatch and lifecycle support
