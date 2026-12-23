@@ -14,6 +14,7 @@ description: Prepare and supervise spore work for a fleet project. Use when a le
    Keep the original message ID so you can verify the findings against the source.
 3. Use the project's dispatch instructions when dispatch is enabled. Start one spore, answer its questions over Callboard, and check its plan and readiness against the brief. Give an explicit go-ahead on the plan through Callboard before starting the next spore.
    Run `slimemold spore start --wait <receipt>` as a direct tool call and wait for its result.
+   For Antigravity, DM the worker as soon as the command confirms readiness and ask it to send its plan.
    Retry with the same receipt after an interruption or service error. If the start policy
    blocks the launch, retry with that receipt once the reported condition clears. An admitted
    start keeps its original five-minute deadline.
