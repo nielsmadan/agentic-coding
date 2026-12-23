@@ -70,6 +70,37 @@ for Claude. `JINA_API_KEY` and the advisor keys (`OPENROUTER_API_KEY`,
 are passed when the file has them; a missing one leaves only its advisor
 unavailable. The Codex UI gets no credentials.
 
+Managed Antigravity spores use
+`fleet-antigravity MODEL EFFORT PROMPT_FILE --require-origin-ack -- MESSAGE`.
+Install the matching Slime Mold launcher and origin observer before selecting this wrapper.
+ac selects the runtime through `slimemold_env`, and the wrapper and startup hook
+use that same version's Python. Keep the selected runtime installed until the
+worker exits.
+Create `$FLEET_HOME/antigravity` and pass that path as `ANTIGRAVITY_HOME` in the
+dispatcher configuration. Use Loadout 0.15.0 and `bin/fleet-sync --antigravity`
+to render `studio-antigravity-spores`. The render has its own Loadout registration
+and writes `.gemini/config` and `.gemini/antigravity-cli` in that home. The worker
+keeps the account's XDG paths for shared fleet services, and the startup role
+gives it the account's `~/fleet` path for workspace operations.
+
+The launcher targets a fresh interactive conversation on agy 1.6.2. The startup
+hook checks the initial input, native root and Hooklinesinker 1.8.0 process
+generation before making an exact claim with Callboard 0.5.0 or compatible.
+Before claiming, it writes the original-root receipt once into the dispatcher's
+private clock state. The dispatcher supplies `SLIMEMOLD_ATTEMPT_ID`,
+`SLIMEMOLD_LAUNCH_ID`, `SLIMEMOLD_LAUNCH_AGENT` and `SLIMEMOLD_ORIGIN_FILE`.
+The receipt path is `attempt-origins/<attempt_id>.json` under that state. A
+managed start also supplies the saved Unix-seconds deadline as
+`SLIMEMOLD_ORIGIN_DEADLINE`. The injected launcher waits for the dispatcher to
+observe its process and echo the ready record before it execs `agy`. Use
+`fleet-antigravity MODEL EFFORT PROMPT_FILE -- MESSAGE` for a receipt-only
+fixture. A fixture launched without dispatcher metadata keeps its receipt in
+the app home.
+After a confirmed claim the hook injects the fleet role. The operator signs in
+to the dedicated home with the subscribed Google account before the first worker run.
+Rollout also requires Slime Mold's Antigravity dispatch and lifecycle support
+and a Bellhop build that confirms Antigravity startup challenge delivery.
+
 Before injecting anything, every fleet start (scheduled, woken by Callboard or
 started by hand, Codex server and UI alike) asks Slime Mold's
 `slimemold policy start-check --json` from the version `slimemold_env` names

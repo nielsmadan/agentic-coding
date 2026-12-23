@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import re
 from dataclasses import dataclass, field
@@ -5,6 +7,7 @@ from pathlib import Path
 from uuid import UUID
 
 HOME_KEYS = {
+    "antigravity": "ANTIGRAVITY_HOME",
     "claude": "CLAUDE_CONFIG_DIR",
     "codex": "CODEX_HOME",
     "pi": "PI_CODING_AGENT_DIR",
@@ -25,10 +28,16 @@ class Invocation:
     tail: tuple[str, ...] = field(repr=False)
 
 
-def autojoin_env(invocation: Invocation) -> dict[str, str]:
-    prompt = invocation.prompt_file
+def spore_handle(prompt: Path) -> str | None:
     handle = prompt.stem
-    if prompt.parent.parent.name != "spores" or not DISPATCH_HANDLE.fullmatch(handle):
+    if prompt.parent.parent.name == "spores" and DISPATCH_HANDLE.fullmatch(handle):
+        return handle
+    return None
+
+
+def autojoin_env(invocation: Invocation) -> dict[str, str]:
+    handle = spore_handle(invocation.prompt_file)
+    if handle is None:
         return {}
     if invocation.role == "codex-server":
         return {"AC_CODEX_SPORE_STARTUP": "1"}
@@ -68,7 +77,7 @@ def unix_endpoint(value, runtime_dir):
 
 
 def plan(harness, model, effort, prompt, args, runtime_dir=None):
-    if harness not in HOME_KEYS:
+    if harness not in FLEET_HOMES:
         raise ValueError("unknown harness")
     if not prompt.is_absolute() or prompt.is_symlink() or not prompt.is_file():
         raise ValueError("prompt must be an absolute path to a regular file")

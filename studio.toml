@@ -78,3 +78,6 @@ harnesses = ["claude", "codex", "pi"]
 # The notes vault stays off the Studio, so there is nothing for it to search.
 [skills.check-notes]
 harnesses = []
+
+[skills.callboard]
+harnesses = ["claude", "codex", "pi"]
