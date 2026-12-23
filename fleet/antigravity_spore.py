@@ -9,6 +9,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -22,6 +25,10 @@ ORIGIN_KEYS = (
     "SLIMEMOLD_LAUNCH_AGENT",
     "SLIMEMOLD_ORIGIN_FILE",
 )
+ORIGIN_DEADLINE = "SLIMEMOLD_ORIGIN_DEADLINE"
+ORIGIN_ACK_MAX_BYTES = 4096
+ORIGIN_ACK_POLL_NS = 25_000_000
+NS_PER_SECOND = 1_000_000_000
 HLS = "/opt/bin/hooklinesinker"
 STARTUP_HOOK = "python3 -I /opt/ac/fleet/antigravity_spore.py"
 HOLD = (
@@ -29,6 +36,27 @@ HOLD = (
     "Tell the dispatcher and wait before planning."
 )
 STARTUP_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError)
+
+
+@dataclass(frozen=True)
+class OriginAckDeadline:
+    unix_seconds: int
+    monotonic_limit_ns: int
+
+    def remaining_ns(self) -> int:
+        remaining = min(
+            self.unix_seconds * NS_PER_SECOND - time.time_ns(),
+            self.monotonic_limit_ns - time.monotonic_ns(),
+        )
+        if remaining <= 0:
+            raise ValueError("Antigravity origin acknowledgement deadline expired")
+        return remaining
+
+
+def parse_origin_deadline(value: str) -> int:
+    if not re.fullmatch(r"[1-9][0-9]*", value):
+        raise ValueError(f"{ORIGIN_DEADLINE} must be canonical positive Unix seconds")
+    return int(value)
 
 
 def require_local_tree(path: Path) -> None:
@@ -138,8 +166,17 @@ def managed_origin(metadata: dict, role_file: Path, state_home: Path) -> dict | 
 
 
 def prepare_startup(
-    role_file: Path, role: str, message: str, app_home: Path, account_home: Path, origin: dict | None = None
+    role_file: Path,
+    role: str,
+    message: str,
+    app_home: Path,
+    account_home: Path,
+    origin: dict | None = None,
+    *,
+    ack_deadline: OriginAckDeadline | None = None,
 ) -> tuple[str, Path]:
+    if ack_deadline is not None and origin is None:
+        raise ValueError("Antigravity acknowledgement requires a managed origin")
     pid = os.getpid()
     initial = (
         f"[Fleet startup {uuid4().hex}]\n"
@@ -161,7 +198,15 @@ def prepare_startup(
         mode="w", encoding="utf-8", dir=app_home, prefix=STARTUP_PREFIX, delete=False
     ) as record:
         json.dump(startup, record)
-        return initial, Path(record.name)
+        slot = Path(record.name)
+    if ack_deadline is not None:
+        try:
+            wait_for_origin_ack(origin, startup, ack_deadline)
+        except (OSError, ValueError):
+            with suppress(OSError):
+                slot.unlink(missing_ok=True)
+            raise
+    return initial, slot
 
 
 def read_private_record(path: Path, *, consume: bool = False) -> dict:
@@ -248,6 +293,47 @@ def record_root(path: Path, startup: dict, conversation: str) -> None:
         os.link(record.name, path.with_suffix(".root.json"))
 
 
+def origin_generation(startup: dict) -> dict:
+    pid = startup["pid"]
+    stamp = datetime.fromisoformat(startup["started_at"])
+    if stamp.tzinfo is None or stamp.astimezone(timezone.utc).microsecond:
+        raise ValueError("Antigravity process start must be whole-second UTC")
+    started_at = int(stamp.timestamp())
+    if type(pid) is not int or pid <= 0 or started_at <= 0:
+        raise ValueError("invalid Antigravity process generation")
+    return {"pid": pid, "started_at": started_at}
+
+
+@contextmanager
+def checked_origin_directory(origin: dict):
+    path = Path(origin["file"])
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if origin_directory_id(os.fstat(directory)) != origin["directory_id"]:
+            raise ValueError("the Antigravity origin directory changed after launch")
+        yield directory
+    finally:
+        os.close(directory)
+
+
+def publish_origin_record(directory: int, name: str, record: dict) -> os.stat_result:
+    temp = f".{name}.{uuid4().hex}.tmp"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    fd = os.open(temp, flags, 0o600, dir_fd=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump(record, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+            published = os.fstat(stream.fileno())
+        os.link(temp, name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+    finally:
+        os.unlink(temp, dir_fd=directory)
+    os.fsync(directory)
+    return published
+
+
 def publish_origin(origin: dict, startup: dict, conversation: str) -> None:
     path = Path(origin["file"])
     receipt = {
@@ -256,36 +342,90 @@ def publish_origin(origin: dict, startup: dict, conversation: str) -> None:
         "handle": startup["handle"],
         "harness": "antigravity",
         "launch_id": origin["launch_id"],
-        "process": {
-            "pid": startup["pid"],
-            "started_at": int(datetime.fromisoformat(startup["started_at"]).timestamp()),
-        },
+        "process": origin_generation(startup),
         "native_session_id": conversation,
     }
-    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        if origin_directory_id(os.fstat(directory)) != origin["directory_id"]:
-            raise ValueError("the Antigravity origin directory changed after launch")
-        temp = f".{path.name}.{uuid4().hex}.tmp"
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-        fd = os.open(temp, flags, 0o600, dir_fd=directory)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as record:
-                os.fchmod(record.fileno(), 0o600)
-                json.dump(receipt, record)
-                record.flush()
-                os.fsync(record.fileno())
-                published = os.fstat(record.fileno())
-            os.link(temp, path.name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
-        finally:
-            os.unlink(temp, dir_fd=directory)
-        os.fsync(directory)
+    with checked_origin_directory(origin) as directory:
+        published = publish_origin_record(directory, path.name, receipt)
         if origin_directory_id(path.parent.lstat()) != origin["directory_id"] or not os.path.samestat(
             path.lstat(), published
         ):
             raise ValueError("the Antigravity origin receipt moved before claim")
-    finally:
-        os.close(directory)
+
+
+def require_unused_origin_paths(directory: int, *names: str) -> None:
+    for name in names:
+        try:
+            os.stat(name, dir_fd=directory, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        raise ValueError("an Antigravity origin handoff file already exists")
+
+
+def unique_origin_ack_fields(pairs: list[tuple]) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate Antigravity origin acknowledgement fields")
+    return fields
+
+
+def read_origin_ack(directory: int, name: str, expected: str) -> os.stat_result | None:
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            raise ValueError("Antigravity origin acknowledgement must be a private regular file")
+        contents = stream.read(ORIGIN_ACK_MAX_BYTES + 1)
+    if len(contents) > ORIGIN_ACK_MAX_BYTES:
+        raise ValueError("Antigravity origin acknowledgement is too large")
+    try:
+        ack = json.loads(contents.decode("utf-8"), object_pairs_hook=unique_origin_ack_fields)
+        echoed = json.dumps(ack, sort_keys=True)
+    except (ValueError, RecursionError):
+        raise ValueError("invalid Antigravity origin acknowledgement") from None
+    if echoed != expected:
+        raise ValueError("Antigravity origin acknowledgement does not match the ready record")
+    return info
+
+
+def wait_for_origin_ack(origin: dict, startup: dict, deadline: OriginAckDeadline) -> None:
+    deadline.remaining_ns()
+    path = Path(origin["file"])
+    ready_path = path.with_suffix(".ready.json")
+    ack_path = path.with_suffix(".ack.json")
+    ready = {
+        "schema_version": 1,
+        "attempt_id": origin["attempt_id"],
+        "handle": startup["handle"],
+        "harness": "antigravity",
+        "launch_id": origin["launch_id"],
+        "deadline": deadline.unix_seconds,
+        "process": origin_generation(startup),
+        "phase_nonce": uuid4().hex,
+    }
+    expected = json.dumps(ready, sort_keys=True)
+    if len(expected.encode("utf-8")) > ORIGIN_ACK_MAX_BYTES:
+        raise ValueError("Antigravity origin ready record is too large")
+    with checked_origin_directory(origin) as directory:
+        require_unused_origin_paths(directory, path.name, ready_path.name, ack_path.name)
+        ready_info = publish_origin_record(directory, ready_path.name, ready)
+        while True:
+            deadline.remaining_ns()
+            ack_info = read_origin_ack(directory, ack_path.name, expected)
+            if ack_info is not None:
+                break
+            time.sleep(min(deadline.remaining_ns(), ORIGIN_ACK_POLL_NS) / NS_PER_SECOND)
+        require_unused_origin_paths(directory, path.name)
+        if (
+            origin_directory_id(path.parent.lstat()) != origin["directory_id"]
+            or not os.path.samestat(ready_path.lstat(), ready_info)
+            or not os.path.samestat(ack_path.lstat(), ack_info)
+        ):
+            raise ValueError("the Antigravity origin acknowledgement moved before exec")
+        deadline.remaining_ns()
 
 
 def claim(handle: str, conversation: str, env: dict[str, str]) -> bool:

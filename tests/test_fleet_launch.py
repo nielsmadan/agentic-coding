@@ -1,9 +1,12 @@
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -522,6 +525,82 @@ print(json.dumps({{"origin": record.get("origin"), "forwarded": sorted(os.enviro
         self.assertIn("origin directory must stay in the clock state", result.stderr)
         self.assertEqual(list(app_home.glob(".ac-antigravity-start-*")), [])
         self.assertEqual(list(target.iterdir()), [])
+
+    def test_antigravity_ack_mode_preserves_deadline_and_literal_message(self):
+        app_home, role, caller, destination = self.antigravity_origin_fixture()
+        deadline = int(time.time()) + 8
+        caller["SLIMEMOLD_ORIGIN_DEADLINE"] = str(deadline)
+        self.write_sops(FLEET | {"SLIMEMOLD_ORIGIN_DEADLINE": "1"})
+        self.executable("agy", """import json, os, sys
+from pathlib import Path
+startup = json.loads(Path(os.environ['AC_ANTIGRAVITY_STARTUP']).read_text())
+print(json.dumps({'argv': sys.argv[1:], 'start': startup['pid'], 'pid': os.getpid(),
+                  'deadline_forwarded': 'SLIMEMOLD_ORIGIN_DEADLINE' in os.environ}))
+""")
+        ready_path = destination.with_suffix(".ready.json")
+        ack_path = destination.with_suffix(".ack.json")
+        with ThreadPoolExecutor(max_workers=1) as controller:
+            run = controller.submit(
+                self.run_launcher, "antigravity", "gemini-fixture", "low", str(role),
+                "--require-origin-ack", "--", MESSAGE + "\nsecond line", home=app_home, caller=caller,
+            )
+            until = time.monotonic() + 4
+            while not ready_path.exists() and not run.done() and time.monotonic() < until:
+                time.sleep(0.01)
+            if run.done():
+                self.fail(f"launcher exited before acknowledgement: {run.result().stderr}")
+            ready = json.loads(ready_path.read_text())
+            self.assertEqual(stat.S_IMODE(ready_path.stat().st_mode), 0o600)
+            self.assertEqual(ready, {
+                "schema_version": 1,
+                "attempt_id": caller["SLIMEMOLD_ATTEMPT_ID"],
+                "handle": role.stem,
+                "harness": "antigravity",
+                "launch_id": caller["SLIMEMOLD_LAUNCH_ID"],
+                "deadline": deadline,
+                "process": {"pid": ready["process"]["pid"], "started_at": ready["process"]["started_at"]},
+                "phase_nonce": ready["phase_nonce"],
+            })
+            self.assertRegex(ready["phase_nonce"], r"^[a-f0-9]{32}$")
+            self.assertGreater(ready["process"]["started_at"], 0)
+            ack_temp = ack_path.with_suffix(".tmp")
+            with ack_temp.open("w", encoding="utf-8") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                json.dump(ready, stream, sort_keys=True)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.link(ack_temp, ack_path)
+            ack_temp.unlink()
+            result = run.result()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        launch = json.loads(result.stdout)
+        self.assertEqual(launch["start"], ready["process"]["pid"])
+        self.assertEqual(launch["pid"], ready["process"]["pid"])
+        self.assertFalse(launch["deadline_forwarded"])
+        self.assertEqual(launch["argv"][:-1], ["--model", "gemini-fixture", "--effort", "low", "--prompt-interactive"])
+        self.assertTrue(launch["argv"][-1].endswith(MESSAGE + "\nsecond line"))
+        self.assertEqual(sorted(path.name for path in destination.parent.iterdir()), [ack_path.name, ready_path.name])
+
+    def test_antigravity_ack_mode_refuses_incomplete_or_unselected_deadline(self):
+        app_home, role, caller, destination = self.antigravity_origin_fixture()
+        self.write_sops(FLEET, "sys.exit(87)")
+        key = "SLIMEMOLD_ORIGIN_DEADLINE"
+        deadline = str(int(time.time()) + 8)
+        cases = (
+            (["--require-origin-ack"], caller, "requires a managed origin and"),
+            (["--require-origin-ack"], {key: deadline}, "requires a managed origin and"),
+            (["--require-origin-ack"], caller | {key: "0" + deadline}, "canonical positive Unix seconds"),
+            ([], caller | {key: deadline}, f"{key} requires --require-origin-ack"),
+        )
+        for mode, supplied, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                result = self.run_launcher(
+                    "antigravity", "gemini-fixture", "low", str(role), *mode,
+                    "--", MESSAGE, home=app_home, caller=supplied,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+        self.assertEqual(list(destination.parent.iterdir()), [])
 
     def test_antigravity_refuses_origin_directory_change_during_injection(self):
         app_home, role, caller, destination = self.antigravity_origin_fixture()

@@ -14,14 +14,18 @@ AC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AC / "fleet"))
 
 from antigravity_spore import (
+    NS_PER_SECOND,
+    ORIGIN_DEADLINE,
     ORIGIN_KEYS,
+    OriginAckDeadline,
     STARTUP_FILE,
     isolated_home,
     managed_origin,
+    parse_origin_deadline,
     prepare_startup,
     require_spore_config,
 )
-from launch_args import FLEET_HOMES, HOME_KEYS, autojoin_env, plan
+from launch_args import FLEET_HOMES, HOME_KEYS, ORIGIN_ACK_FLAG, autojoin_env, plan
 from launcher_config import (
     configured_store,
     fleet_path,
@@ -131,18 +135,24 @@ def child_env(harness, role, env, ac):
     }
 
 
-def antigravity_launch(invocation, prompt, env, account_home, handoff):
+def antigravity_launch(invocation, prompt, env, account_home, handoff, entered):
     common = child_env("antigravity", invocation.role, env, AC)
     app_home = Path(env[HOME_KEYS["antigravity"]])
-    if not isinstance(handoff, list) or len(handoff) != 2:
+    expected_fields = 3 if invocation.require_origin_ack else 2
+    if not isinstance(handoff, list) or len(handoff) != expected_fields:
         raise ValueError("invalid Antigravity origin handoff")
-    metadata, expected = handoff
+    metadata, expected = handoff[:2]
     origin = managed_origin(metadata, invocation.prompt_file, Path(env["XDG_STATE_HOME"]))
     if origin != expected:
         raise ValueError("the Antigravity origin directory changed during injection")
-    message, startup_file = prepare_startup(
-        invocation.prompt_file, prompt, invocation.tail[1], app_home, account_home, origin
-    )
+    ack_deadline = None
+    if invocation.require_origin_ack:
+        seconds = handoff[2]
+        if origin is None or type(seconds) is not int or seconds <= 0:
+            raise ValueError("invalid Antigravity origin acknowledgement handoff")
+        entered_monotonic_ns, entered_wall_ns = entered
+        ack_deadline = OriginAckDeadline(seconds, entered_monotonic_ns + seconds * NS_PER_SECOND - entered_wall_ns)
+        ack_deadline.remaining_ns()
     child = {
         **common,
         "HOME": str(app_home),
@@ -152,9 +162,13 @@ def antigravity_launch(invocation, prompt, env, account_home, handoff):
         "GIT_CONFIG_KEY_0": "user.signingkey",
         "GIT_CONFIG_VALUE_0": str(account_home / "fleet/keys/signing"),
         "SOPS_AGE_KEY_FILE": str(account_home / ".config/sops/age/keys.txt"),
-        STARTUP_FILE: str(startup_file),
     }
-    return ["agy", *invocation.model_args, "--prompt-interactive", message], child
+    message, startup_file = prepare_startup(
+        invocation.prompt_file, prompt, invocation.tail[1], app_home, account_home, origin,
+        ack_deadline=ack_deadline,
+    )
+    child[STARTUP_FILE] = str(startup_file)
+    return ["agy", *invocation.model_args, "--prompt-interactive", message], child, ack_deadline
 
 
 class StartHeld(Exception):
@@ -286,7 +300,14 @@ def outer(harness, args, parent, home):
             if len(args) < 3:
                 raise ValueError(USAGE)
             origin = managed_origin(metadata, Path(args[2]), Path(xdg_roots[-1]))
-        agy = [str(home), str(app_home), *xdg_roots, json.dumps([metadata, origin])]
+        handoff = [metadata, origin]
+        if tuple(args[3:4]) == (ORIGIN_ACK_FLAG,):
+            if origin is None or ORIGIN_DEADLINE not in parent:
+                raise ValueError(f"{ORIGIN_ACK_FLAG} requires a managed origin and {ORIGIN_DEADLINE}")
+            handoff.append(parse_origin_deadline(parent[ORIGIN_DEADLINE]))
+        elif ORIGIN_DEADLINE in parent:
+            raise ValueError(f"{ORIGIN_DEADLINE} requires {ORIGIN_ACK_FLAG}")
+        agy = [str(home), str(app_home), *xdg_roots, json.dumps(handoff)]
     argv = [
         "/bin/zsh",
         "-f",
@@ -330,6 +351,7 @@ def launch_identity(harness, args, prompt_file, new_id):
 
 def inner(harness, args, env, home):
     if harness == "antigravity":
+        entered = time.monotonic_ns(), time.time_ns()
         if len(args) < 12:
             raise ValueError(USAGE)
         runtime, tmux, pane, account_home, app_home, config, data, state, metadata, *tail = args
@@ -357,25 +379,28 @@ def inner(harness, args, env, home):
     )
     prompt = invocation.prompt_file.read_text(encoding="utf-8")
     if harness == "antigravity":
-        argv, child = antigravity_launch(invocation, prompt, env, home, json.loads(metadata))
-        return argv, {**child, **tmux_pane_env(tmux, pane)}
+        argv, child, ack_deadline = antigravity_launch(invocation, prompt, env, home, json.loads(metadata), entered)
+        return argv, {**child, **tmux_pane_env(tmux, pane)}, ack_deadline
     program = adapter(harness, slimemold_env)
     identity = launch_identity(harness, args[3:], invocation.prompt_file, uuid.uuid4().hex)
-    return harness_argv(program, invocation, prompt), {
+    child = {
         **child_env(harness, invocation.role, env, AC),
         **tmux_pane_env(tmux, pane),
         **identity,
         **autojoin_env(invocation),
     }
+    return harness_argv(program, invocation, prompt), child, None
 
 
 def main(argv, env, home):
     if Path(argv[0]).name == "launch" and argv[1:2] == [INJECTED]:
         # The outer stage set HOME to the account's home before injecting.
-        command, child = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))
+        command, child, ack_deadline = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))
         try:
+            if ack_deadline is not None:
+                ack_deadline.remaining_ns()
             os.execvpe(command[0], command, child)
-        except OSError:
+        except (OSError, ValueError):
             if STARTUP_FILE in child:
                 with suppress(OSError):
                     Path(child[STARTUP_FILE]).unlink(missing_ok=True)

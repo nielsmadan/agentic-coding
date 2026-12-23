@@ -3,6 +3,7 @@ import os
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -99,6 +100,82 @@ class AntigravityStartupTest(unittest.TestCase):
             self.assertEqual(agy.startup_message(later, self.env), agy.HOLD)
             self.assertEqual(agy.startup_message(self.native_event(), self.env), agy.HOLD)
             command.assert_not_called()
+
+    def test_origin_ack_rejects_conflicting_or_malformed_records(self):
+        _, destination = self.managed_launch()
+        startup = agy.read_private_record(self.slot)
+        ready = destination.with_suffix(".ready.json")
+        ack = destination.with_suffix(".ack.json")
+        cases = (
+            ("conflicting phase", lambda record: json.dumps(record | {"phase_nonce": "0" * 32}), "does not match"),
+            ("boolean version", lambda record: json.dumps(record | {"schema_version": True}), "does not match"),
+            ("duplicate field", lambda record: json.dumps(record)[:-1] + ', "schema_version": 1}', "invalid"),
+            ("oversized", lambda record: json.dumps(record) + ' ' * 4096, "too large"),
+        )
+        for case, encode, diagnostic in cases:
+            with self.subTest(case=case):
+                deadline = agy.OriginAckDeadline(int(time.time()) + 8, time.monotonic_ns() + 8_000_000_000)
+                def acknowledge(_):
+                    with ack.open("w", encoding="utf-8") as stream:
+                        os.fchmod(stream.fileno(), 0o600)
+                        stream.write(encode(json.loads(ready.read_text())))
+
+                with patch.object(agy.time, "sleep", side_effect=acknowledge):
+                    with self.assertRaisesRegex(ValueError, diagnostic):
+                        agy.wait_for_origin_ack(startup["origin"], startup, deadline)
+                self.assertEqual(sorted(path.name for path in destination.parent.iterdir()), [ack.name, ready.name])
+                ack.unlink()
+                ready.unlink()
+
+    def test_origin_ack_preserves_existing_destination(self):
+        _, destination = self.managed_launch()
+        startup = agy.read_private_record(self.slot)
+        ack = destination.with_suffix(".ack.json")
+        ack.write_text("existing acknowledgement")
+        deadline = agy.OriginAckDeadline(int(time.time()) + 8, time.monotonic_ns() + 8_000_000_000)
+        with self.assertRaisesRegex(ValueError, "handoff file already exists"):
+            agy.wait_for_origin_ack(startup["origin"], startup, deadline)
+        self.assertEqual(list(destination.parent.iterdir()), [ack])
+        self.assertEqual(ack.read_text(), "existing acknowledgement")
+
+    def test_origin_ack_late_echo_holds_at_either_clock_limit(self):
+        _, destination = self.managed_launch()
+        startup = agy.read_private_record(self.slot)
+        ready = destination.with_suffix(".ready.json")
+        ack = destination.with_suffix(".ack.json")
+        original_slots = list(self.home.glob(f"{agy.STARTUP_PREFIX}*"))
+        for clock in ("wall", "monotonic"):
+            with self.subTest(clock=clock):
+                deadline = agy.OriginAckDeadline(50, 20 * agy.NS_PER_SECOND)
+                wall_ns = 49 * agy.NS_PER_SECOND
+                monotonic_ns = 19 * agy.NS_PER_SECOND
+
+                def late_ack(_):
+                    nonlocal wall_ns, monotonic_ns
+                    with ack.open("w", encoding="utf-8") as stream:
+                        os.fchmod(stream.fileno(), 0o600)
+                        stream.write(ready.read_text())
+                    if clock == "wall":
+                        wall_ns = 50 * agy.NS_PER_SECOND
+                    else:
+                        wall_ns -= agy.NS_PER_SECOND
+                        monotonic_ns = 20 * agy.NS_PER_SECOND
+
+                with (
+                    patch.object(agy, "process_start", return_value=STARTED),
+                    patch.object(agy.time, "time_ns", side_effect=lambda: wall_ns),
+                    patch.object(agy.time, "monotonic_ns", side_effect=lambda: monotonic_ns),
+                    patch.object(agy.time, "sleep", side_effect=late_ack),
+                    self.assertRaisesRegex(ValueError, "acknowledgement deadline expired"),
+                ):
+                    agy.prepare_startup(
+                        self.role_file, "Fleet role", "First task", self.home,
+                        self.home.parent, startup["origin"], ack_deadline=deadline,
+                    )
+                self.assertEqual(list(self.home.glob(f"{agy.STARTUP_PREFIX}*")), original_slots)
+                self.assertEqual(sorted(path.name for path in destination.parent.iterdir()), [ack.name, ready.name])
+                ack.unlink()
+                ready.unlink()
 
     def test_resumed_root_with_retained_old_input_cannot_join(self):
         resumed = self.native_event()
