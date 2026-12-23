@@ -72,7 +72,8 @@ unavailable. The Codex UI gets no credentials.
 
 Managed Antigravity spores use
 `fleet-antigravity MODEL EFFORT PROMPT_FILE --require-origin-ack -- MESSAGE`.
-Install the matching Slime Mold launcher and origin observer before selecting this wrapper.
+Install a Slime Mold runtime with `slimemold.antigravity_stages.run_antigravity`
+and the matching origin observer before selecting this wrapper.
 ac selects the runtime through `slimemold_env`, and the wrapper and startup hook
 use that same version's Python. Keep the selected runtime installed until the
 worker exits.

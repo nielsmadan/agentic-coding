@@ -274,13 +274,6 @@ def outer(harness, args, parent, home):
     return argv, env
 
 
-def core_runtime(value):
-    runtime = pinned_slimemold_env(value)
-    if not sys.flags.isolated or Path(sys.prefix) != runtime:
-        raise ValueError("the Antigravity launcher needs its pinned Slime Mold interpreter")
-    return runtime
-
-
 def antigravity_bootstrap(args, parent, home):
     if args and args[0] in (INJECTED, CORE_PREPARE, CORE_INJECTED):
         raise ValueError(USAGE)
@@ -290,86 +283,79 @@ def antigravity_bootstrap(args, parent, home):
         **launcher_env(parent, home, AC / "bin"),
         **{key: parent[key] for key in inputs if key in parent},
     }
-    argv = [
-        str(runtime / "bin/python"), "-I", "-B", str(LAUNCHER), CORE_PREPARE,
-        str(runtime), str(home), *args,
-    ]
+    argv = [str(runtime / "bin/python"), "-I", "-B", str(LAUNCHER), CORE_PREPARE, *args]
     try:
         os.execve(argv[0], argv, env)
     except OSError as exc:
         raise StartHeld("unavailable", f"cannot start the pinned Slime Mold interpreter: {exc}") from None
 
 
-def prepare_antigravity_launch(params, parent):
-    if len(params) < 2:
-        raise ValueError(USAGE)
-    runtime_arg, home_arg, *args = params
-    runtime = core_runtime(runtime_arg)
-    home = Path(home_arg)
-    if not home.is_absolute():
-        raise ValueError("the Antigravity account home must be absolute")
+def antigravity_stage(params, env, home):
+    if not sys.flags.isolated:
+        raise ValueError("the Antigravity launcher needs its pinned Slime Mold interpreter")
+    if params[0] == CORE_PREPARE:
+        home = Path(env.get("HOME", ""))
+        if not home.is_absolute():
+            raise ValueError("the Antigravity account home must be absolute")
     try:
-        from slimemold.antigravity_launch import prepare_antigravity
+        from slimemold.antigravity_stages import Installation, run_antigravity
         from slimemold.launcher import StartHeld as CoreStartHeld
     except ImportError:
         held = StartHeld("unavailable", "the pinned Slime Mold runtime lacks the Antigravity launcher")
         stop_held(home, "antigravity", held, HOLD_EXITS[held.decision])
-    app_home = antigravity_home(parent.get(HOME_KEYS["antigravity"]), home)
-    xdg_roots = [parent.get(key) or str(home / path) for key, path in ACCOUNT_XDG.items()]
-    if any(not Path(path).is_absolute() for path in xdg_roots):
-        raise ValueError("shared XDG paths must be absolute for Antigravity")
-    try:
-        handoff = prepare_antigravity(
-            args,
+
+    def installation():
+        roots = {key: Path(env.get(key) or home / default) for key, default in ACCOUNT_XDG.items()}
+        return Installation(
             account_home=home,
-            app_home=app_home,
-            state_home=Path(xdg_roots[-1]),
+            app_home=antigravity_home(env.get(HOME_KEYS["antigravity"]), home),
+            config_home=roots["XDG_CONFIG_HOME"],
+            data_home=roots["XDG_DATA_HOME"],
+            state_home=roots["XDG_STATE_HOME"],
             fleet_root=home / "fleet",
             hooklinesinker=ANTIGRAVITY_HOOKLINESINKER,
-            origin_env={key: parent[key] for key in ANTIGRAVITY_ORIGIN_KEYS if key in parent},
+        )
+
+    def injector(paths):
+        require_antigravity_spore_config(paths.app_home)
+        store = configured_store(paths.account_home, inherited_store(env, paths.account_home))
+        prefix = ("/bin/zsh", "-f", str(AC / "bin/sops-exec"), "/usr/bin/env")
+        return prefix, injection_env(env, paths.account_home, store, AC / "bin")
+
+    try:
+        return run_antigravity(
+            params,
+            env,
+            source=LAUNCHER,
+            installation=installation,
+            injector=injector,
+            child_env=lambda stage: antigravity_child_env(stage, env),
         )
     except CoreStartHeld as held:
         stop_held(home, "antigravity", held, held.exit_code)
-    require_antigravity_spore_config(app_home)
-    store = configured_store(home, inherited_store(parent, home))
-    env = injection_env(parent, home, store, AC / "bin")
-    argv = [
-        "/bin/zsh", "-f", str(AC / "bin/sops-exec"), "/usr/bin/env",
-        str(runtime / "bin/python"), "-I", "-B", str(LAUNCHER), CORE_INJECTED, "antigravity",
-        str(runtime), env.get("TMUX", ""), env.get("TMUX_PANE", ""),
-        str(home), str(app_home), *xdg_roots, handoff, *args,
-    ]
-    os.execve(argv[0], argv, env)
 
 
-def exec_antigravity_launch(params, env):
-    if len(params) < 10 or params[0] != "antigravity":
-        raise ValueError(USAGE)
-    _, runtime_arg, tmux, pane, home_arg, app, config, data, _, handoff, *args = params
-    runtime = core_runtime(runtime_arg)
-    home = Path(home_arg)
-    if not home.is_absolute() or Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
+def antigravity_child_env(stage, env):
+    home = stage.account_home
+    if Path(env.get("SOPS_SECRETS", "")) != configured_store(home):
         raise ValueError("secrets were not injected from the configured fleet store")
     selected = {
         **{key: value for key, value in env.items() if key not in ("HOME", "XDG_STATE_HOME")},
-        HOME_KEYS["antigravity"]: str(antigravity_home(app, home)),
-        "XDG_CONFIG_HOME": config,
-        "XDG_DATA_HOME": data,
+        HOME_KEYS["antigravity"]: str(antigravity_home(str(stage.app_home), home)),
+        "XDG_CONFIG_HOME": str(stage.config_home),
+        "XDG_DATA_HOME": str(stage.data_home),
     }
-    child = {
+    return {
         **child_env("antigravity", "antigravity", selected, AC),
-        **tmux_pane_env(tmux, pane),
+        **stage.terminal_env,
         "AGENT_HARNESS": "antigravity",
         "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
-        "AC_ANTIGRAVITY_HOOK_PYTHON": str(runtime / "bin/python"),
+        "AC_ANTIGRAVITY_HOOK_PYTHON": str(stage.python),
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": "user.signingkey",
         "GIT_CONFIG_VALUE_0": str(home / "fleet/keys/signing"),
         "SOPS_AGE_KEY_FILE": str(home / ".config/sops/age/keys.txt"),
     }
-    from slimemold.antigravity_launch import exec_antigravity
-
-    exec_antigravity(handoff, args, env=child)
 
 
 AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
@@ -428,11 +414,8 @@ def stop_held(home, harness, held, exit_code):
 
 
 def main(argv, env, home):
-    if Path(argv[0]) == LAUNCHER:
-        if argv[1:2] == [CORE_PREPARE]:
-            return prepare_antigravity_launch(argv[2:], env)
-        if argv[1:2] == [CORE_INJECTED]:
-            return exec_antigravity_launch(argv[2:], env)
+    if len(argv) > 1 and Path(argv[0]) == LAUNCHER and argv[1] in (CORE_PREPARE, CORE_INJECTED):
+        return antigravity_stage(argv[1:], env, home)
     if Path(argv[0]).name == "launch" and argv[1:2] == [INJECTED]:
         # The outer stage set HOME to the account's home before injecting.
         command, child = inner(harness_of(argv[2]), argv[3:], env, Path(env["HOME"]))

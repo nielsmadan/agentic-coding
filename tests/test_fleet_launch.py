@@ -82,40 +82,59 @@ if sys.argv[1:4] == ["-I", "-m", "slimemold"]:
         print(spec.get("stdout", json.dumps(reply)))
     sys.exit(spec["exit"])
 """
-ANTIGRAVITY_CORE = '''
+ANTIGRAVITY_STAGES = '''
 import json
 import os
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 from .launcher import StartHeld
 
 
-def prepare_antigravity(args, *, account_home, app_home, state_home, fleet_root, hooklinesinker, origin_env):
-    observed = {
-        "args": list(args),
-        "account_home": str(account_home),
-        "app_home": str(app_home),
-        "state_home": str(state_home),
-        "fleet_root": str(fleet_root),
-        "hooklinesinker": str(hooklinesinker),
-        "origin_env": origin_env,
-        "runtime": sys.prefix,
-        "isolated": bool(sys.flags.isolated),
-        "credential_present": "GH_TOKEN" in os.environ,
-    }
-    (account_home / "antigravity-prepare.json").write_text(json.dumps(observed))
-    policy = account_home / "start-check.json"
-    if policy.exists():
-        spec = json.loads(policy.read_text())
-        if spec["exit"] != 0:
-            raise StartHeld(spec["decision"], spec["exit"])
-    return 'opaque "handoff" with a newline\\nand spaces'
+Installation = SimpleNamespace
 
-
-def exec_antigravity(handoff, args, *, env):
+def run_antigravity(params, env, *, source, installation, injector, child_env):
+    marker, *args = params
+    if marker == "--fleet-core-prepare":
+        paths = installation()
+        observed = {
+            "args": args,
+            "account_home": str(paths.account_home),
+            "app_home": str(paths.app_home),
+            "state_home": str(paths.state_home),
+            "fleet_root": str(paths.fleet_root),
+            "hooklinesinker": str(paths.hooklinesinker),
+            "origin_env": {key: value for key, value in env.items() if key.startswith("SLIMEMOLD_")},
+            "runtime": sys.prefix,
+            "isolated": bool(sys.flags.isolated),
+            "credential_present": "GH_TOKEN" in env,
+        }
+        (paths.account_home / "antigravity-prepare.json").write_text(json.dumps(observed))
+        policy = paths.account_home / "start-check.json"
+        if policy.exists():
+            spec = json.loads(policy.read_text())
+            if spec["exit"] != 0:
+                raise StartHeld(spec["decision"], spec["exit"])
+        prefix, injector_env = injector(paths)
+        stage = {key: str(getattr(paths, key))
+                 for key in ("account_home", "app_home", "config_home", "data_home")}
+        stage["terminal_env"] = (
+            {key: env[key] for key in ("TMUX", "TMUX_PANE")}
+            if env.get("TMUX") and env.get("TMUX_PANE") else {}
+        )
+        command = [*prefix, sys.executable, "-I", "-B", str(source),
+                   "--fleet-core-injected", json.dumps(stage), *args]
+        os.execve(command[0], command, injector_env)
+    if marker != "--fleet-core-injected":
+        raise ValueError("fixture expected a private Antigravity launch stage")
+    serialized, *args = args
+    stage = json.loads(serialized)
+    for key in ("account_home", "app_home", "config_home", "data_home"):
+        stage[key] = Path(stage[key])
     print(json.dumps({
-        "handoff": handoff, "args": list(args), "argv": sys.orig_argv,
-        "executable": sys.executable, "env": env,
+        "args": args, "argv": sys.orig_argv, "executable": sys.executable,
+        "env": child_env(SimpleNamespace(python=Path(sys.executable), **stage)),
     }))
     raise SystemExit(0)
 '''
@@ -430,7 +449,7 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
         package = self.antigravity_runtime / "lib" / python_version / "site-packages/slimemold"
         package.mkdir()
         (package / "__init__.py").touch()
-        (package / "antigravity_launch.py").write_text(ANTIGRAVITY_CORE, encoding="utf-8")
+        (package / "antigravity_stages.py").write_text(ANTIGRAVITY_STAGES, encoding="utf-8")
         (package / "antigravity_hook.py").write_text(ANTIGRAVITY_HOOK, encoding="utf-8")
         (package / "launcher.py").write_text(
             "class StartHeld(Exception):\n"
@@ -522,14 +541,10 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
         })
         launch = json.loads(result.stdout)
         python = str(self.antigravity_runtime / "bin/python")
-        handoff = 'opaque "handoff" with a newline\nand spaces'
-        self.assertEqual(launch["handoff"], handoff)
         self.assertEqual(launch["args"], args)
         self.assertEqual(launch["executable"], python)
-        self.assertEqual(launch["argv"][1:], [
-            "-I", "-B", str(ROOT / "fleet/launch"), "--fleet-core-injected", "antigravity",
-            str(self.antigravity_runtime), pane["TMUX"], pane["TMUX_PANE"],
-            str(self.home), str(app_home), config, data, state, handoff, *args,
+        self.assertEqual(launch["argv"][1:5], [
+            "-I", "-B", str(ROOT / "fleet/launch"), "--fleet-core-injected",
         ])
         env = launch["env"]
         expected = {
@@ -596,6 +611,16 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
                                    "--", MESSAGE, home=app_home)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("must enable the terminal sandbox", result.stderr)
+
+    def test_antigravity_holds_before_injection_on_an_older_runtime(self):
+        app_home, prompt = self.antigravity_fixture()
+        stages, = self.antigravity_runtime.glob("lib/python*/site-packages/slimemold/antigravity_stages.py")
+        stages.unlink()
+        (self.bins / "sops").unlink()
+        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
+                                   "--", MESSAGE, home=app_home)
+        self.assertEqual(result.returncode, 69, result.stderr)
+        self.assertIn("pinned Slime Mold runtime lacks the Antigravity launcher", result.stderr)
 
     def test_antigravity_pause_holds_valid_dispatch_before_injection(self):
         app_home, prompt = self.antigravity_fixture()
