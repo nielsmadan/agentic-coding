@@ -1,0 +1,11 @@
+# Keys loadout manages in this destination. Generated; edit the fragment instead.
+# loadout-owned-format: 2
+enableTerminalSandbox
+historySize
+model
+runningLightSpeed
+showFeedbackSurvey
+showTips
+statusLine.command
+statusLine.type
+toolPermission

@@ -32,7 +32,7 @@ path = "loadout/studio-antigravity-spores"
 use = ["hooks", "settings"]
 
 [antigravity]
-settings = ["antigravity", "antigravity-spores"]
+settings = ["antigravity-spores", "antigravity-common"]
 hooks = ["hooklinesinker-antigravity", "antigravity-spore-startup"]
 instructions = [
     "intro-shared", "web-fetching.shared", "video-content", "secrets", "sandbox",

@@ -1,12 +1,5 @@
 {
-  "model": "Gemini Neon (Medium)",
-  "toolPermission": "always-proceed",
-  "enableTerminalSandbox": true,
-  "historySize": -1,
   "colorScheme": "dark",
-  "showTips": false,
-  "showFeedbackSurvey": false,
-  "runningLightSpeed": "off",
   "statusLine": {
     "type": "command",
     "command": "~/.local/bin/antigravity-statusline"

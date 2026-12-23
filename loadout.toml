@@ -30,7 +30,7 @@ instructions = [
 ]
 
 [antigravity]
-settings = "antigravity"
+settings = ["antigravity", "antigravity-common"]
 # Antigravity runs hook groups one at a time in name order, so callboard-antigravity's group is
 # named zz-… to follow hooklinesinker's SessionStart ingest, which bellhop needs to name the session.
 hooks = ["antigravity", "juggler-antigravity", "hooklinesinker-antigravity", "callboard-antigravity"]
