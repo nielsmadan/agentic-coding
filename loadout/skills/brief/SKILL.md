@@ -7,7 +7,7 @@ description: Prepare and supervise spore work for a fleet project. Use when a le
 
 ## Instructions
 
-1. Establish the outcome. For a large change, take decisions that need Niels through the fleet's proposal process. Split the work into independently verifiable tasks, each sized for one spore. Queue dependent work until its prerequisites are ready.
+1. Establish the outcome. For a large change, take decisions that need the operator through the fleet's proposal process. Split the work into independently verifiable tasks, each sized for one spore. Queue dependent work until its prerequisites are ready.
 2. Write one brief per task using the form below. Leave the implementation design to the spore. Choose its tier from `spores/profiles.toml` and name the flow. Use `chipshot` for a bounded change and `longshot` for a multi-hour build.
    Give the spore a readable path or attachment for the evidence it needs. For a private Callboard
    message, relay the needed passage you can share in the brief or a direct message to the spore.

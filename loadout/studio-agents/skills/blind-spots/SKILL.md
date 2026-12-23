@@ -1,6 +1,6 @@
 ---
 name: blind-spots
-description: Surface consequential decisions a plan, design, or research brief left silently assumed, recommend an answer to each, and get them settled without waiting on Niels — by the project's lead, with second opinions on consequential ones, and one batch to Niels per run for disagreements and decisions reserved for him. Use when a workflow (longshot, approaches, evaluate-tech, release-review, research-general, research-tech) calls `blind-spots`, or a task says "blind spots", "stress-test this plan", "poke holes in this", "what am I missing", "what haven't we decided". Do NOT use for a clear factual lookup, to generate ideas when it is unclear what to build (use `ideation`), or to review an already-written plan with agents (use `review-plan`).
+description: Surface consequential decisions a plan, design, or research brief left silently assumed, recommend an answer to each, and get them settled without waiting on the operator — by the project's lead, with second opinions on consequential ones, and one batch to the operator per run for disagreements and decisions reserved for him. Use when a workflow (longshot, approaches, evaluate-tech, release-review, research-general, research-tech) calls `blind-spots`, or a task says "blind spots", "stress-test this plan", "poke holes in this", "what am I missing", "what haven't we decided". Do NOT use for a clear factual lookup, to generate ideas when it is unclear what to build (use `ideation`), or to review an already-written plan with agents (use `review-plan`).
 argument-hint: '[plan, design, idea, or research brief to probe; blank = take it from the task]'
 effort: high
 ---
@@ -13,10 +13,10 @@ plan left open and get each one settled by whoever owns it.
 A plan or research brief can feel complete because its gaps were filled in silently.
 Make those decisions visible before they steer implementation or research. Nobody
 watches this session, so the questions do not go to a person waiting at a prompt:
-they go to the project's lead, and Niels hears only about disagreements and the
+they go to the project's lead, and the operator hears only about disagreements and the
 decisions reserved for him.
 
-The two routes this uses, to the lead and to Niels, are in your global instructions
+The two routes this uses, to the lead and to the operator, are in your global instructions
 under "Settling Open Questions".
 
 ## Instructions
@@ -89,7 +89,7 @@ would argue with. The sweep exists to catch the ones that do not.
 ➡️ <recommended answer> — <why> — cost if wrong: <what breaks or must be redone>
 ```
 
-- **reserved** — Niels decides it, never an agent: a big new feature, including
+- **reserved** — the operator decides it, never an agent: a big new feature, including
   the start of a longshot run on one, and anything the task, the repo's instructions
   or the lead's role reserves for him. A package to install is not a decision; it
   goes through the package gate.
@@ -110,16 +110,16 @@ fine; prune again.
 - **consequential** — run `second-opinion` on it first, with the brief, the options and
   your recommendation, so two other models weigh in. When you and they end up agreeing,
   that is the ruling. When they still disagree after you have weighed their reasons,
-  your answer becomes a provisional ruling that goes into Niels's batch. Work continues
+  your answer becomes a provisional ruling that goes into the operator's batch. Work continues
   on it unless its cost if wrong is irreversible; then the work that depends on it waits
-  for Niels and the rest continues.
-- **reserved** — never decide it. It goes into Niels's batch with your recommendation,
+  for the operator and the rest continues.
+- **reserved** — never decide it. It goes into the operator's batch with your recommendation,
   and the work that depends on it waits. A longshot run on a big new feature does not
   start without his approval.
 
 **If you are not the lead:** send the batch to your lead by the lead route, with your
 recon summary so the lead does not redo it, and wait for its rulings. The lead
-forwards reserved decisions to Niels. While waiting, continue independent read-only
+forwards reserved decisions to the operator. While waiting, continue independent read-only
 work.
 
 A sent batch stays pending until rulings come back. Silence, elapsed time and the
@@ -133,28 +133,28 @@ Ruling: <decision> — <why> — <cost if wrong> — decided by: <who>
 ```
 
 `<who>` is `lead`, `lead + second-opinion (<model>, <model>)`, `lead, provisional;
-disputed, sent to Niels`, or `Niels`. Write rulings into the calling workflow's ledger
+disputed, sent to the operator`, or `operator`. Write rulings into the calling workflow's ledger
 when it keeps one, such as longshot's; otherwise into the brief you return or the
 task's result.
 
-### 7. One batch to Niels per run
+### 7. One batch to the operator per run
 
-The lead collects the disputed and the reserved decisions and sends them by the Niels
+The lead collects the disputed and the reserved decisions and sends them by the operator
 route in one message when the pass closes, never one at a time. Each item carries the
 question, the options, the lead's answer, what the other models said when it was
-disputed, the cost if wrong, and what is waiting on it. When Niels answers, his answer
-replaces the provisional ruling as `decided by: Niels`, and the lead has the work that
+disputed, the cost if wrong, and what is waiting on it. When the operator answers, his answer
+replaces the provisional ruling as `decided by: operator`, and the lead has the work that
 built on a different answer redone.
 
 ### 8. Close
 
 Stop when the intended outcome is understood, the framing has been challenged,
 credible alternatives have been considered, and every consequential decision is
-settled or waiting on Niels. Unknown facts may remain.
+settled or waiting on the operator. Unknown facts may remain.
 
 Return a compact brief to the caller: purpose, scope, settled constraints and
 priorities, alternatives considered and why the chosen approach fits, the rulings with
-who decided each, what waits on Niels and what is blocked on it, and remaining factual
+who decided each, what waits on the operator and what is blocked on it, and remaining factual
 questions. If the context already settles everything, return immediately. The caller
 owns its own approval steps; do not add a closing confirmation. Invoked directly by a
 task, put the brief in the task's result.
@@ -179,7 +179,7 @@ email or by link (ordinary), and one for moving billing to the workspace. Billin
 the workspace is a big new feature, so it is reserved. The lead rules on invites
 directly, and runs `second-opinion` on the two consequential ones. The models agree on
 many workspaces, but not on migration, so that ruling is provisional. The billing
-decision and the migration dispute reach Niels as one batch. Longshot's run waits on
+decision and the migration dispute reach the operator as one batch. Longshot's run waits on
 the billing decision, because it is the start approval for a big feature.
 
 ### A research brief
@@ -187,20 +187,20 @@ the billing decision, because it is the start approval for a big feature.
 `research-tech` calls this on "pick a queue for the job runner" in a lead session.
 Purpose and constraints are in the task; the only open fork is whether jobs must
 survive a restart. Consequential, so the lead runs `second-opinion`, they agree on
-durable jobs, and the ruling goes back in the returned brief. Niels gets nothing.
+durable jobs, and the ruling goes back in the returned brief. The operator gets nothing.
 
 ## Troubleshooting
 
-### Everything ends up in Niels's batch
+### Everything ends up in the operator's batch
 
 "Reserved" was read too broadly. It covers big new features and what is explicitly
 reserved for him; an uncertain call is consequential, not reserved.
 
-### The lead or Niels has not answered
+### The lead or the operator has not answered
 
 A batch stays pending until its rulings come back, by the routes in your global
 instructions under "Settling Open Questions". Report it as a blocker with the batch
-attached; do not decide on the lead's or Niels's behalf.
+attached; do not decide on the lead's or the operator's behalf.
 
 ### A decision turns out to depend on one already ruled
 

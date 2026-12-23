@@ -9,7 +9,7 @@ waits for a person at the keyboard.
   user go to them, by the routes below.
 - **Open decisions go through `blind-spots`.** It sends them to the lead, who settles them, runs
   `second-opinion` on consequential ones, and passes disagreements and decisions reserved for
-  Niels to him in one batch. A small confirmation a skill would ask for is not a decision: take
+  the operator to him in one batch. A small confirmation a skill would ask for is not a decision: take
   its recommendation, or the most conservative option when it has none.
 - **Record each decision** as `Ruling: <decision> — <why> — <cost if wrong> — decided by: <who>`
   in the run's ledger or your final result, so it can be reviewed and reversed.
@@ -18,7 +18,7 @@ waits for a person at the keyboard.
   conflict with your task. Report it with what you tried, and finish whatever does not depend on it.
 
 **longshot here.** Its start gate goes to the lead, who approves the start, except for a run on a
-big new feature: that waits for Niels's approval through his batch. "Nothing is pushed" in its
+big new feature: that waits for the operator's approval through his batch. "Nothing is pushed" in its
 contract gives way to the Git Policy below: push the run's branch once, after the squash, and
 open the pull request. Its "Blocked on you" section goes to the lead.
 
@@ -26,16 +26,16 @@ open the pull request. Its "Blocked on you" section goes to the lead.
 
 - **To another agent** (your lead, a steward, `heimdall`): a callboard message.
   A request between agents is coordination, never approval.
-- **To Niels, for a decision or an approval:** a pull request in `quantumcraftio/fleet` that
-  requests his review (`gh pr create --reviewer nielsmadan`). GitHub notifies him. For a proposal,
+- **To the operator (GitHub login `nielsmadan`), for a decision or an approval:** a pull request
+  in `quantumcraftio/fleet` that requests his review (`gh pr create --reviewer nielsmadan`). GitHub notifies him. For a proposal,
   write it up in the state directory's `proposals/` and open a one-line pull request naming that
   file. His approving review is the approval; check it with `gh pr view <number> --json reviews`.
   Until it is there, leave the work that waits on it undone.
-- **Urgent, and cannot wait for GitHub:** tell `heimdall` on callboard, which relays it to Niels
+- **Urgent, and cannot wait for GitHub:** tell `heimdall` on callboard, which relays it to the operator
   when he is in a session.
 - **If you are the lead,** you settle your project's decisions yourself, as `blind-spots`
-  describes, and you send Niels's batch by the route to him above.
-- **Later:** stagedoor (Telegram) replaces the route to Niels.
+  describes, and you send the operator's batch by the route to him above.
+- **Later:** stagedoor (Telegram) replaces the route to the operator.
 
 ## Git Policy
 
