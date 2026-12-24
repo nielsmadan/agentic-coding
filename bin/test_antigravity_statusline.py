@@ -1,7 +1,10 @@
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from importlib.machinery import SourceFileLoader
@@ -64,6 +67,55 @@ class StatuslineTest(unittest.TestCase):
         )
         self.assertEqual(payload["model"], {"display_name": None})
         self.assertEqual(payload["rate_limits"]["seven_day"], None)
+
+    def run_with_rl(self, directory, body):
+        rl = directory / "rl"
+        rl.write_text(f"#!{sys.executable}\n{body}")
+        rl.chmod(0o700)
+        with patch.object(statusline, "RL", rl):
+            statusline.pass_on_usage(b'{"quota": {}}', directory / "share")
+
+    def wait_for(self, path):
+        deadline = time.monotonic() + 10
+        while not path.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        return json.loads(path.read_text())
+
+    def test_hands_the_raw_payload_to_ringleader_in_a_session_of_its_own(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.run_with_rl(directory, f"""import json, os, sys
+from pathlib import Path
+call = {{'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'leads': os.getsid(0) == os.getpid()}}
+Path({name!r}, 'new').write_text(json.dumps(call))
+os.replace({str(directory / "new")!r}, {str(directory / "call")!r})
+""")
+            self.assertEqual(self.wait_for(directory / "call"), {
+                "argv": ["usage", "capture", "antigravity", "--state-dir", f"{name}/share/ringleader"],
+                "stdin": '{"quota": {}}',
+                "leads": True,
+            })
+
+    def test_the_footer_does_not_wait_for_a_slow_capture(self):
+        with tempfile.TemporaryDirectory() as name:
+            started = time.monotonic()
+            self.run_with_rl(Path(name), "import time\ntime.sleep(3)\n")
+            self.assertLess(time.monotonic() - started, 1)
+
+    def test_a_capture_that_cannot_start_leaves_the_footer_and_exit_code(self):
+        with tempfile.TemporaryDirectory() as name:
+            script = Path(name) / "bin/antigravity-statusline"
+            script.parent.mkdir()
+            source = SCRIPT.read_text().replace('Path("/opt/bin/rl")', f"Path({name!r})")
+            script.write_text(source.replace("SCRIPT.parents[1]", f"Path({str(SCRIPT.parents[1])!r})"))
+            done = subprocess.run(
+                [sys.executable, str(script)],
+                input=json.dumps(state("Gemini Neon (High)")),
+                env={**os.environ, "PYTHONPATH": str(SCRIPT.parent), "PYTHONDONTWRITEBYTECODE": "1"},
+                capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertIn("neon high", re.sub(r"\x1b\[[0-9;]*m", "", done.stdout))
 
     def test_installs_only_when_the_user_has_no_custom_footer(self):
         with tempfile.TemporaryDirectory() as directory:

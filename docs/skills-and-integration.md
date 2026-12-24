@@ -601,7 +601,9 @@ sets the dark color scheme and calls the status line through the `~/.local/bin` 
 by `sync.sh`. The `studio-antigravity-spores` profile leaves color selection to the native CLI
 and calls the deployed status line directly. The status line adapts the live model, effort,
 context and matching weekly quota bucket to Claude's renderer. Gemini model names appear
-without the `Gemini` prefix.
+without the `Gemini` prefix. After printing, the script passes the payload
+to `rl usage capture antigravity` in the background, which saves the quota for Ringleader. Without
+that command, the status line works as before and saves nothing.
 
 Antigravity uses the Always Proceed tool policy (`toolPermission: "always-proceed"`) and its
 native terminal sandbox. This policy overrides Auto mode and honors explicit ask and deny rules.
