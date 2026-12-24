@@ -1,6 +1,8 @@
 #!/bin/sh
-case "${AC_ANTIGRAVITY_HOOK_PYTHON-}" in
-    /*) exec "$AC_ANTIGRAVITY_HOOK_PYTHON" -I -m slimemold.antigravity_hook ;;
+# Slime Mold's launcher sets the first, fleet/launch the second.
+python="${SLIMEMOLD_HOOK_PYTHON:-${AC_ANTIGRAVITY_HOOK_PYTHON-}}"
+case "$python" in
+    /*) exec "$python" -I -m slimemold.antigravity_hook ;;
 esac
 printf '%s\n' 'Antigravity startup requires the pinned Slime Mold interpreter' >&2
 exit 1
