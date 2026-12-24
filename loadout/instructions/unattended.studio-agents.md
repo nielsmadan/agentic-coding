@@ -16,10 +16,10 @@ waits for a person at the keyboard.
 - **Stop only for what cannot be settled:** a missing credential, a package that needs
   installing, or something on the critical list in `APPROVAL.md`. Report it with what you tried, and finish whatever does not depend on it.
 
-**longshot here.** It has no start gate: send the plan to the lead and start in the same turn. It may
-use sub-agents as the skill describes. "Nothing is pushed" in its
-contract gives way to the Git Policy below: push the run's branch once, after the squash, and
-open the pull request. Its "Blocked on you" section goes to the lead.
+**chipshot and longshot here.** Neither waits for a go-ahead: send the plan to the lead, if you have
+one, and start in the same turn. longshot may use sub-agents as the skill describes, and "Nothing is
+pushed" in its contract gives way to the Git Policy below: push the run's branch once, after the
+squash, and open the pull request. Its "Blocked on you" section goes to the lead.
 
 ## Settling Open Questions
 
