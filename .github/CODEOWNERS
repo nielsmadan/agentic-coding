@@ -1,6 +1,6 @@
-# Everything here is the operator's, because it reaches his own sessions, is published, or sets
-# what the fleet may do. The lines without an owner below are the exception: only fleet agents
-# load those files, and they merge after one review.
+# Everything here is the operator's, because it reaches his own sessions, is published, or holds
+# the fleet's permissions, credentials, hooks or launchers. The lines without an owner below are
+# the exception: only fleet agents load those files, and they merge after one review.
 # A later line wins, and a line without an owner gives its files none.
 * @nielsmadan
 
