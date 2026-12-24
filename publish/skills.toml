@@ -18,7 +18,7 @@
 # security-audit — vendored unmodified from cloudflare/security-audit-skill (MIT) by
 #   bin/vendor-security-audit; it is Cloudflare's to publish
 private = [
-    "brief", "callboard", "check-notes", "colima", "loadout", "nono-sandbox", "security-audit", "web-fetch",
+    "callboard", "check-notes", "colima", "loadout", "nono-sandbox", "security-audit", "web-fetch",
     "frontend-design", "macos-vm", "modern-web-guidance", "theme-factory",
     "ringleader-analyze", "ringleader-cleanup", "ringleader-finish", "ringleader-init",
     "ringleader-overview", "ringleader-publish", "ringleader-recommend", "ringleader-triage",
