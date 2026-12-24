@@ -272,7 +272,7 @@ class Output(unittest.TestCase):
         env = autojoin.hook_env(stdin, {"AGENT_HARNESS": "antigravity", "ANTIGRAVITY_CONVERSATION_ID": "c-0"})
         self.assertEqual(env["ANTIGRAVITY_CONVERSATION_ID"], "c-0")
 
-    def test_codex_worker_start_and_replacements_report_missing_launch_proof(self):
+    def test_codex_worker_start_and_replacements_keep_manual_join_guarded(self):
         cases = [("startup", "original"), *(
             (source, "replacement") for source in ("startup", "resume", "fork", "clear", "compact")
         )]
@@ -288,8 +288,16 @@ class Output(unittest.TestCase):
                 patch.object(autojoin, "autojoin") as plain_join,
             ):
                 self.assertEqual(autojoin.main(), 0)
-                note = json.loads(stdout.getvalue())["systemMessage"]
+                output = json.loads(stdout.getvalue())
+                note = output["systemMessage"]
                 self.assertIn("cannot verify the original Codex thread", note)
+                self.assertIn("On the original dispatch's first turn", note)
+                self.assertIn("`bellhop whoami --json` and `callboard who`", note)
+                self.assertIn("`callboard join HANDLE` in the shell", note)
+                self.assertIn("neither this session nor the assigned handle is registered", note)
+                self.assertIn("startup check before planning", note)
+                self.assertIn("Tell the dispatcher and wait", note)
+                self.assertEqual(output["hookSpecificOutput"]["additionalContext"], note)
                 plain_join.assert_not_called()
 
     def test_claude_hook_keeps_its_normal_join_with_an_inherited_codex_marker(self):
