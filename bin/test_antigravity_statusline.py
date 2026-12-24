@@ -1,5 +1,6 @@
 import json
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -68,54 +69,82 @@ class StatuslineTest(unittest.TestCase):
         self.assertEqual(payload["model"], {"display_name": None})
         self.assertEqual(payload["rate_limits"]["seven_day"], None)
 
-    def run_with_rl(self, directory, body):
+    def fake_rl(self, directory, seconds=0):
         rl = directory / "rl"
-        rl.write_text(f"#!{sys.executable}\n{body}")
-        rl.chmod(0o700)
-        with patch.object(statusline, "RL", rl):
-            statusline.pass_on_usage(b'{"quota": {}}', directory / "share")
-
-    def wait_for(self, path):
-        deadline = time.monotonic() + 10
-        while not path.exists() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        return json.loads(path.read_text())
-
-    def test_hands_the_raw_payload_to_ringleader_in_a_session_of_its_own(self):
-        with tempfile.TemporaryDirectory() as name:
-            directory = Path(name)
-            self.run_with_rl(directory, f"""import json, os, sys
+        rl.write_text(f"""#!{sys.executable}
+import json, os, sys, time
 from pathlib import Path
 call = {{'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'leads': os.getsid(0) == os.getpid()}}
-Path({name!r}, 'new').write_text(json.dumps(call))
+Path({str(directory / "new")!r}).write_text(json.dumps(call))
 os.replace({str(directory / "new")!r}, {str(directory / "call")!r})
+time.sleep({seconds})
 """)
-            self.assertEqual(self.wait_for(directory / "call"), {
+        rl.chmod(0o700)
+        return rl
+
+    def recorded(self, directory):
+        deadline = time.monotonic() + 10
+        while not (directory / "call").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        return json.loads((directory / "call").read_text())
+
+    def run_script(self, directory, rl, payload):
+        source = SCRIPT.read_text()
+        for original in ('Path("/opt/bin/rl")', "SCRIPT.parents[1]"):
+            self.assertEqual(source.count(original), 1)
+        script = directory / "antigravity-statusline"
+        script.write_text(
+            source.replace('Path("/opt/bin/rl")', f"Path({str(rl)!r})")
+            .replace("SCRIPT.parents[1]", f"Path({str(SCRIPT.parents[1])!r})")
+        )
+        return subprocess.run(
+            [sys.executable, str(script)],
+            input=payload,
+            env={
+                **os.environ,
+                "PYTHONPATH": str(SCRIPT.parent),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "XDG_DATA_HOME": str(directory / "share"),
+            },
+            capture_output=True, text=True, timeout=30,
+        )
+
+    def test_hands_the_raw_payload_to_a_slow_ringleader_without_waiting(self):
+        payload = json.dumps(state("Gemini Neon (High)"), indent=3)
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            started = time.monotonic()
+            done = self.run_script(directory, self.fake_rl(directory, seconds=8), payload)
+            self.assertLess(time.monotonic() - started, 6)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertIn("neon high", re.sub(r"\x1b\[[0-9;]*m", "", done.stdout))
+            self.assertEqual(self.recorded(directory), {
                 "argv": ["usage", "capture", "antigravity", "--state-dir", f"{name}/share/ringleader"],
-                "stdin": '{"quota": {}}',
+                "stdin": payload,
                 "leads": True,
             })
 
-    def test_the_footer_does_not_wait_for_a_slow_capture(self):
-        with tempfile.TemporaryDirectory() as name:
-            started = time.monotonic()
-            self.run_with_rl(Path(name), "import time\ntime.sleep(3)\n")
-            self.assertLess(time.monotonic() - started, 1)
-
     def test_a_capture_that_cannot_start_leaves_the_footer_and_exit_code(self):
         with tempfile.TemporaryDirectory() as name:
-            script = Path(name) / "bin/antigravity-statusline"
-            script.parent.mkdir()
-            source = SCRIPT.read_text().replace('Path("/opt/bin/rl")', f"Path({name!r})")
-            script.write_text(source.replace("SCRIPT.parents[1]", f"Path({str(SCRIPT.parents[1])!r})"))
-            done = subprocess.run(
-                [sys.executable, str(script)],
-                input=json.dumps(state("Gemini Neon (High)")),
-                env={**os.environ, "PYTHONPATH": str(SCRIPT.parent), "PYTHONDONTWRITEBYTECODE": "1"},
-                capture_output=True, text=True, timeout=20,
-            )
+            directory = Path(name)
+            done = self.run_script(directory, directory, json.dumps(state("Gemini Neon (High)")))
             self.assertEqual((done.returncode, done.stderr), (0, ""))
             self.assertIn("neon high", re.sub(r"\x1b\[[0-9;]*m", "", done.stdout))
+
+    def test_finds_ringleader_on_the_path_when_it_is_not_deployed(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.fake_rl(directory)
+            with patch.object(statusline, "RL", directory / "missing"), patch.dict(os.environ, {"PATH": name}):
+                statusline.pass_on_usage(b"{}", directory)
+            self.assertEqual(self.recorded(directory)["stdin"], "{}")
+
+    def test_data_home_is_the_configured_one_or_the_accounts(self):
+        account = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        with patch.dict(os.environ, {"HOME": "/elsewhere", "XDG_DATA_HOME": "/data"}):
+            self.assertEqual(statusline.account_data_home(), Path("/data"))
+            del os.environ["XDG_DATA_HOME"]
+            self.assertEqual(statusline.account_data_home(), account / ".local/share")
 
     def test_installs_only_when_the_user_has_no_custom_footer(self):
         with tempfile.TemporaryDirectory() as directory:

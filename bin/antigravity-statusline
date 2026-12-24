@@ -128,7 +128,7 @@ if __name__ == "__main__":
         raw = sys.stdin.buffer.read()
         sys.stdout.write(render(json.loads(raw), datetime.now(timezone.utc)))
         sys.stdout.flush()
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(OSError, KeyError):
             pass_on_usage(raw, account_data_home())
     else:
         sys.exit("Usage: antigravity-statusline [--install]")
