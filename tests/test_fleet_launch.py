@@ -594,6 +594,42 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
                 self.assertIn("usage: fleet-", result.stderr)
         self.assertFalse((self.home / "antigravity-prepare.json").exists())
 
+    def run_antigravity_stage(self, *args, flags=("-I",), store=None):
+        return subprocess.run(
+            [str(self.antigravity_runtime / "bin/python"), *flags, "-B", str(ROOT / "fleet/launch"), *args],
+            cwd=self.home,
+            env={
+                **GITHUB,
+                "HOME": str(self.home),
+                "PATH": os.defpath,
+                "SOPS_SECRETS": str(store or self.home / "fleet/secrets.yaml"),
+            },
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+
+    def test_antigravity_child_requires_secrets_from_the_configured_store(self):
+        app_home, _ = self.antigravity_fixture()
+        stage = json.dumps({
+            "account_home": str(self.home),
+            "app_home": str(app_home),
+            "config_home": str(self.home / ".config"),
+            "data_home": str(self.home / ".local/share"),
+            "terminal_env": {},
+        })
+        configured = self.run_antigravity_stage("--fleet-core-injected", stage)
+        self.assertEqual(configured.returncode, 0, configured.stderr)
+        other = self.run_antigravity_stage(
+            "--fleet-core-injected", stage, store=self.home / ".config/sops/secrets.yaml",
+        )
+        self.assertEqual(other.returncode, 1, other.stderr)
+        self.assertIn("not injected from the configured fleet store", other.stderr)
+
+    def test_antigravity_stage_requires_an_isolated_interpreter(self):
+        self.antigravity_fixture()
+        result = self.run_antigravity_stage("--fleet-core-prepare", flags=())
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("needs its pinned Slime Mold interpreter", result.stderr)
+
     def test_antigravity_requires_rendered_hooks_before_injection(self):
         app_home, prompt = self.antigravity_fixture()
         (app_home / ".gemini/config/hooks.json").unlink()
