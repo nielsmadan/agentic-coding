@@ -8,7 +8,8 @@ description: Prepare and supervise spore work for a fleet project. Use when a le
 ## Instructions
 
 1. Establish the outcome. Split the work into independently verifiable tasks, each sized for one spore. Queue dependent work until its prerequisites are ready.
-2. Write one brief per task using the form below. Leave the implementation design to the spore. Say in which repository and part the change belongs, and which of our tools the spore may extend to get there. Choose its tier from `spores/profiles.toml` and name the flow. Use `chipshot` for a bounded change and `longshot` for a multi-hour build.
+2. Go through the `placement` skill for each task before you write its brief. Its answers go under "Where the change belongs".
+   Write one brief per task using the form below. Leave the implementation design to the spore. Say in which repository and part the change belongs, and which of our tools the spore may extend to get there. Choose its tier from `spores/profiles.toml` and name the flow. Use `chipshot` for a bounded change and `longshot` for a multi-hour build.
    Give the spore a readable path or attachment for the evidence it needs. For a private Callboard
    message, relay the needed passage you can share in the brief or a direct message to the spore.
    Keep the original message ID so you can verify the findings against the source.
