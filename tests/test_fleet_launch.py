@@ -624,6 +624,14 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
         self.assertEqual(other.returncode, 1, other.stderr)
         self.assertIn("not injected from the configured fleet store", other.stderr)
 
+    def test_a_fleet_session_can_start_antigravity(self):
+        app_home, prompt = self.antigravity_fixture()
+        store = str(self.home / "fleet/secrets.yaml")
+        result = self.run_launcher("antigravity", "gemini-fixture", "low", str(prompt),
+                                   "--", MESSAGE, home=app_home, caller={"SOPS_SECRETS": store})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["env"]["GIT_CONFIG_GLOBAL"], str(ROOT / "fleet/gitconfig"))
+
     def test_antigravity_stage_requires_an_isolated_interpreter(self):
         self.antigravity_fixture()
         result = self.run_antigravity_stage("--fleet-core-prepare", flags=())
