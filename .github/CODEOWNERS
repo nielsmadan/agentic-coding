@@ -1,60 +1,8 @@
-# Only what is on the critical list in the fleet's APPROVAL.md: permissions, the hooks that
-# enforce them, credentials and the launchers' access. Everything else merges after one review.
+# Everything here is the operator's, because it reaches his own sessions, is published, or sets
+# what the fleet may do. The lines without an owner below are the exception: only fleet agents
+# load those files, and they merge after one review.
 # A later line wins, and a line without an owner gives its files none.
+* @nielsmadan
 
-# This file, and the workflow that holds a token.
-/.github/ @nielsmadan
-
-# Which permission modules, sources and hooks each profile renders.
-/*.toml @nielsmadan
-/sync.sh @nielsmadan
-/install.sh @nielsmadan
-
-# Permission rules, approval modes and sandbox settings.
-/loadout/permissions.toml @nielsmadan
-/loadout/kits/permissions/ @nielsmadan
-/loadout/autonomous/ @nielsmadan
-/loadout/push-deny/ @nielsmadan
-/loadout/settings/ @nielsmadan
-/loadout/defaults/ @nielsmadan
-/loadout/studio-antigravity-spores/ @nielsmadan
-/bin/sync-antigravity-policy @nielsmadan
-/loadout/settings/*-model.json
-/loadout/defaults/codex-model.*
-
-# MCP servers, with the credential each one gets.
-/loadout/mcp.toml @nielsmadan
-/loadout/studio/mcp.toml @nielsmadan
-/loadout/kits/mcp/ @nielsmadan
-
-# Hook wiring, and the hooks that allow or refuse a call.
-/loadout/hooks/ @nielsmadan
-/loadout/module-config/claude/hooks/auto-approve-mcp.sh @nielsmadan
-/loadout/module-config/claude/hooks/enforce-fix-failures.sh @nielsmadan
-/loadout/module-config/claude/hooks/redirect-gh-api.sh @nielsmadan
-
-# The sandbox, and what runs outside it.
-/nono/ @nielsmadan
-/bin/nono-audit @nielsmadan
-/bin/sandbox-shims/ @nielsmadan
-/bin/agent-chromium @nielsmadan
-/bin/agent-device-daemon @nielsmadan
-/launchd/ @nielsmadan
-/codex/ @nielsmadan
-
-# Credentials.
-/bin/sops-exec @nielsmadan
-/bin/gh @nielsmadan
-/bin/git-credential-fleet @nielsmadan
-/bin/cf-as @nielsmadan
-/pratfall/ @nielsmadan
-
-# Launchers. Any file under .airc.d can redefine a sandboxed wrapper.
-/.airc @nielsmadan
-/.airc.d/ @nielsmadan
-/bin/fleet-* @nielsmadan
-/bin/rl-launch/ @nielsmadan
-/fleet/ @nielsmadan
-
-# Which skills are published.
-/publish/ @nielsmadan
+/loadout/studio-agents/instructions/
+/loadout/studio-agents/skills/

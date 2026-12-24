@@ -21,7 +21,7 @@ use = ["hooks"]
 [[source]]
 name = "ac-studio-agents"
 path = "loadout/studio-agents"
-use = ["skills"]
+use = ["instructions", "skills"]
 
 [source.overrides]
 skills = ["blind-spots"]
