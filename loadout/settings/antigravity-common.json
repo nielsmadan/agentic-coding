@@ -1,0 +1,9 @@
+{
+  "model": "Gemini Neon (Medium)",
+  "toolPermission": "always-proceed",
+  "enableTerminalSandbox": true,
+  "historySize": -1,
+  "showTips": false,
+  "showFeedbackSurvey": false,
+  "runningLightSpeed": "off"
+}

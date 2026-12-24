@@ -595,9 +595,11 @@ it for the rest of the thread after a single read slower than one second, so the
 provider answers from each thread's last footer and renders on a worker thread. Open a
 new Codex session after installing and use `/statusline` to change the selected footer.
 
-Loadout renders Antigravity's defaults from `loadout/settings/antigravity.json` to
-`~/.gemini/antigravity-cli/settings.json`. The status line runs `bin/antigravity-statusline`
-through the `~/.local/bin` symlink installed by `sync.sh`. It adapts the live model, effort,
+Loadout renders shared Antigravity defaults from `loadout/settings/antigravity-common.json` to
+`~/.gemini/antigravity-cli/settings.json`. The personal fragment `loadout/settings/antigravity.json`
+sets the dark color scheme and calls the status line through the `~/.local/bin` symlink installed
+by `sync.sh`. The `studio-antigravity-spores` profile leaves color selection to the native CLI
+and calls the deployed status line directly. The status line adapts the live model, effort,
 context and matching weekly quota bucket to Claude's renderer. Gemini model names appear
 without the `Gemini` prefix.
 
