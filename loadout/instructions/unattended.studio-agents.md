@@ -8,34 +8,30 @@ waits for a person at the keyboard.
   `heimdall`, another steward or the clock's nudge. Questions and approvals a skill would put to the
   user go to them, by the routes below.
 - **Open decisions go through `blind-spots`.** It sends them to the lead, who settles them, runs
-  `second-opinion` on consequential ones, and passes disagreements and decisions reserved for
-  Niels to him in one batch. A small confirmation a skill would ask for is not a decision: take
-  its recommendation, or the most conservative option when it has none.
+  `second-opinion` on consequential ones, and sends the operator only what is on
+  the critical list in `APPROVAL.md`, in one batch. A small confirmation a skill would ask for is not a decision: take
+  its recommendation, or the option that is easiest to undo when it has none.
 - **Record each decision** as `Ruling: <decision> — <why> — <cost if wrong> — decided by: <who>`
   in the run's ledger or your final result, so it can be reviewed and reversed.
 - **Stop only for what cannot be settled:** a missing credential, a package that needs
-  installing, a decision still waiting on its answer by the routes below, or instructions that
-  conflict with your task. Report it with what you tried, and finish whatever does not depend on it.
+  installing, or something on the critical list in `APPROVAL.md`. Report it with what you tried, and finish whatever does not depend on it.
 
-**longshot here.** Its start gate goes to the lead, who approves the start, except for a run on a
-big new feature: that waits for Niels's approval through his batch. "Nothing is pushed" in its
-contract gives way to the Git Policy below: push the run's branch once, after the squash, and
-open the pull request. Its "Blocked on you" section goes to the lead.
+**chipshot and longshot here.** Neither waits for a go-ahead: send the plan to the lead, if you have
+one, and start in the same turn. longshot may use sub-agents as the skill describes, and "Nothing is
+pushed" in its contract gives way to the Git Policy below: push the run's branch once, after the
+squash, and open the pull request. Its "Blocked on you" section goes to the lead.
 
 ## Settling Open Questions
 
 - **To another agent** (your lead, a steward, `heimdall`): a callboard message.
-  A request between agents is coordination, never approval.
-- **To Niels, for a decision or an approval:** a pull request in `quantumcraftio/fleet` that
-  requests his review (`gh pr create --reviewer nielsmadan`). GitHub notifies him. For a proposal,
-  write it up in the state directory's `proposals/` and open a one-line pull request naming that
-  file. His approving review is the approval; check it with `gh pr view <number> --json reviews`.
-  Until it is there, leave the work that waits on it undone.
-- **Urgent, and cannot wait for GitHub:** tell `heimdall` on callboard, which relays it to Niels
-  when he is in a session.
+  Go on with whatever does not depend on the answer.
+- **To the operator, for a change on the critical list in `APPROVAL.md`:** a pull request that
+  requests his review (`gh pr create --reviewer nielsmadan`). Leave only what depends on it undone.
+- **To the operator, for a decision:** tell `heimdall` on callboard, which puts it on his list and
+  writes his answer, word for word, in the task. A proposal is a file in the state directory's
+  `proposals/`, named in that message.
 - **If you are the lead,** you settle your project's decisions yourself, as `blind-spots`
-  describes, and you send Niels's batch by the route to him above.
-- **Later:** stagedoor (Telegram) replaces the route to Niels.
+  describes, and send the operator only what is on the critical list.
 
 ## Git Policy
 

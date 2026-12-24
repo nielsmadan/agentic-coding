@@ -12,7 +12,7 @@ values into that tool's process tree only.
   credentials (`gh`'s hosts file, Codex's `auth.json`, Claude's credentials, the keychain,
   the commit signing key in `~/fleet/keys`).
 - **Never use `SSH_AUTH_SOCK` or a forwarded SSH agent, even when one is present.** It belongs to
-  Niels and asks him for Touch ID on each use. Git and `gh` both act as the factory's dev
+  the operator and asks him for Touch ID on each use. Git and `gh` both act as the factory's dev
   account, over HTTPS with its scoped token(s). Never run `gh auth login`,
   `ssh-keygen` or `ssh-add`, and never write a token to a file, the keychain or a git credential
   store. If a push or a pull request fails for lack of a credential, report it.
