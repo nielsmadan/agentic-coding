@@ -1,6 +1,6 @@
 ---
 name: blind-spots
-description: Surface consequential decisions a plan, design, or research brief left silently assumed, recommend an answer to each, and get them settled without waiting on the operator — by the project's lead, with second opinions on consequential ones, and one batch to the operator per run for disagreements and decisions reserved for him. Use when a workflow (longshot, approaches, evaluate-tech, release-review, research-general, research-tech) calls `blind-spots`, or a task says "blind spots", "stress-test this plan", "poke holes in this", "what am I missing", "what haven't we decided". Do NOT use for a clear factual lookup, to generate ideas when it is unclear what to build (use `ideation`), or to review an already-written plan with agents (use `review-plan`).
+description: Surface consequential decisions a plan, design, or research brief left silently assumed, recommend an answer to each, and get them settled without waiting on the operator — by the project's lead, with second opinions on consequential ones, and one batch to the operator per run for what is on the critical list in `APPROVAL.md`. Use when a workflow (longshot, approaches, evaluate-tech, release-review, research-general, research-tech) calls `blind-spots`, or a task says "blind spots", "stress-test this plan", "poke holes in this", "what am I missing", "what haven't we decided". Do NOT use for a clear factual lookup, to generate ideas when it is unclear what to build (use `ideation`), or to review an already-written plan with agents (use `review-plan`).
 argument-hint: '[plan, design, idea, or research brief to probe; blank = take it from the task]'
 effort: high
 ---
@@ -13,8 +13,8 @@ plan left open and get each one settled by whoever owns it.
 A plan or research brief can feel complete because its gaps were filled in silently.
 Make those decisions visible before they steer implementation or research. Nobody
 watches this session, so the questions do not go to a person waiting at a prompt:
-they go to the project's lead, and the operator hears only about disagreements and the
-decisions reserved for him.
+they go to the project's lead, and the operator hears only about what is on the critical
+list in `APPROVAL.md`.
 
 The two routes this uses, to the lead and to the operator, are in your global instructions
 under "Settling Open Questions".
@@ -89,10 +89,9 @@ would argue with. The sweep exists to catch the ones that do not.
 ➡️ <recommended answer> — <why> — cost if wrong: <what breaks or must be redone>
 ```
 
-- **reserved** — the operator decides it, never an agent: a big new feature, including
-  the start of a longshot run on one, and anything the task, the repo's instructions
-  or the lead's role reserves for him. A package to install is not a decision; it
-  goes through the package gate.
+- **reserved** — it is on the critical list in `APPROVAL.md`, so the operator decides it,
+  never an agent. A big new feature and the start of a longshot run are not on the
+  list. A package to install is not a decision; it goes through the package gate.
 - **consequential** — a wrong answer is costly: architecture, a public interface or
   persisted format, user-visible behaviour, a repo boundary, or anything expensive
   to reverse.
@@ -110,21 +109,19 @@ fine; prune again.
 - **consequential** — run `second-opinion` on it first, with the brief, the options and
   your recommendation, so two other models weigh in. When you and they end up agreeing,
   that is the ruling. When they still disagree after you have weighed their reasons,
-  your answer becomes a provisional ruling that goes into the operator's batch. Work continues
-  on it unless its cost if wrong is irreversible; then the work that depends on it waits
-  for the operator and the rest continues.
+  you decide, and the ruling records the disagreement. It does not go to the operator.
 - **reserved** — never decide it. It goes into the operator's batch with your recommendation,
-  and the work that depends on it waits. A longshot run on a big new feature does not
-  start without his approval.
+  and only the work that depends on it waits.
 
 **If you are not the lead:** send the batch to your lead by the lead route, with your
-recon summary so the lead does not redo it, and wait for its rulings. The lead
-forwards reserved decisions to the operator. While waiting, continue independent read-only
-work.
+recon summary so the lead does not redo it, and go on in the same turn with your own
+recommendations as provisional rulings. When the lead rules differently, its ruling
+replaces yours and you redo what was built on it. The lead forwards reserved decisions
+to the operator.
 
-A sent batch stays pending until rulings come back. Silence, elapsed time and the
-route's delivery receipt settle nothing. When a route is missing, that is a blocker:
-report it, as your global instructions say; do not settle the batch yourself.
+A reserved decision stays pending until the operator's answer comes back, and what
+depends on it waits. Silence, elapsed time and the route's delivery receipt never settle
+one. When the route to the lead is missing, report it and go on with the rest.
 
 ### 6. Record every ruling
 
@@ -132,25 +129,24 @@ report it, as your global instructions say; do not settle the batch yourself.
 Ruling: <decision> — <why> — <cost if wrong> — decided by: <who>
 ```
 
-`<who>` is `lead`, `lead + second-opinion (<model>, <model>)`, `lead, provisional;
-disputed, sent to the operator`, or `operator`. Write rulings into the calling workflow's ledger
+`<who>` is `lead`, `lead + second-opinion (<model>, <model>)`, `lead, disputed by
+<model>`, `worker, provisional`, or `operator`. Write rulings into the calling workflow's ledger
 when it keeps one, such as longshot's; otherwise into the brief you return or the
 task's result.
 
 ### 7. One batch to the operator per run
 
-The lead collects the disputed and the reserved decisions and sends them by the operator
-route in one message when the pass closes, never one at a time. Each item carries the
-question, the options, the lead's answer, what the other models said when it was
-disputed, the cost if wrong, and what is waiting on it. When the operator answers, his answer
-replaces the provisional ruling as `decided by: operator`, and the lead has the work that
-built on a different answer redone.
+The lead collects the reserved decisions and sends them by the operator route in one
+message when the pass closes, never one at a time. Each item carries the question, the
+options, the lead's recommendation, the cost if wrong, and what is waiting on it. His
+answer is recorded as `decided by: operator`. With no reserved decision, nothing is sent.
 
 ### 8. Close
 
 Stop when the intended outcome is understood, the framing has been challenged,
-credible alternatives have been considered, and every consequential decision is
-settled or waiting on the operator. Unknown facts may remain.
+credible alternatives have been considered, and every consequential decision has a
+ruling, a worker's provisional one included, or is reserved and waiting on the operator.
+Unknown facts may remain.
 
 Return a compact brief to the caller: purpose, scope, settled constraints and
 priorities, alternatives considered and why the chosen approach fits, the rulings with
@@ -175,12 +171,12 @@ task, put the brief in the task's result.
 `longshot add team workspaces` in an implementer session. Recon finds single-tenant
 auth. The batch to the lead: one decision for many workspaces per user (consequential),
 one for migrating or grandfathering existing data (consequential), one for invites by
-email or by link (ordinary), and one for moving billing to the workspace. Billing on
-the workspace is a big new feature, so it is reserved. The lead rules on invites
-directly, and runs `second-opinion` on the two consequential ones. The models agree on
-many workspaces, but not on migration, so that ruling is provisional. The billing
-decision and the migration dispute reach the operator as one batch. Longshot's run waits on
-the billing decision, because it is the start approval for a big feature.
+email or by link (ordinary), and one for a paid email provider. The provider is new
+spending, so it is reserved. The implementer starts on its own recommendations for the
+other three. The lead rules on invites directly, and runs `second-opinion` on the two
+consequential ones. The models agree on many workspaces, but not on migration, so the
+lead decides that one and records the disagreement. The operator gets the provider
+decision alone, and only the sending of invites waits for it.
 
 ### A research brief
 
@@ -193,14 +189,14 @@ durable jobs, and the ruling goes back in the returned brief. The operator gets 
 
 ### Everything ends up in the operator's batch
 
-"Reserved" was read too broadly. It covers big new features and what is explicitly
-reserved for him; an uncertain call is consequential, not reserved.
+"Reserved" was read too broadly. It covers the critical list in `APPROVAL.md` and nothing
+else; a big, uncertain or disputed call is consequential, not reserved.
 
 ### The lead or the operator has not answered
 
-A batch stays pending until its rulings come back, by the routes in your global
-instructions under "Settling Open Questions". Report it as a blocker with the batch
-attached; do not decide on the lead's or the operator's behalf.
+Without the lead's answer, go on with your provisional rulings and list them in the
+result. Without the operator's answer, leave only what depends on the reserved decision
+undone, and report it with the decision attached.
 
 ### A decision turns out to depend on one already ruled
 
