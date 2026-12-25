@@ -151,6 +151,9 @@ class StatuslineUsageTest(unittest.TestCase):
         weekly = {"used_percentage": 60, "resets_at": reset}
         with tempfile.TemporaryDirectory() as directory:
             capture = Path(directory) / "ringleader/claude-limits.json"
+            capture.parent.mkdir()
+            existing = json.dumps({"captured_at": 0, "rate_limits": {}})
+            capture.write_text(existing)
             for _ in range(2):
                 killed = subprocess.run(
                     [
@@ -160,11 +163,12 @@ class StatuslineUsageTest(unittest.TestCase):
                         str(CAPTURE_SCRIPT),
                         str(capture),
                     ],
-                    input=json.dumps({"captured_at": 0, "rate_limits": {}}),
+                    input=existing,
                     text=True,
                     timeout=5,
                 )
                 self.assertEqual(killed.returncode, -signal.SIGKILL)
+                self.assertEqual(capture.read_text(), existing)
 
             capture_weekly_usage(directory, weekly)
 
