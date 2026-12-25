@@ -13,3 +13,8 @@ witr --pid <pid> --json | jq '{Process: .Process | {PID, PPID, Command, Cmdline,
 
 Never pass `--env`. If witr is unavailable or inconclusive, follow up with `ps`, `lsof`,
 `launchctl`, or the launch logs; ancestry cannot recover an exited parent.
+
+**Never print arguments with `pgrep` or `ps`:** no `pgrep -fl`, no `ps aux` or `ps -ef`, no
+`ps` with `command` or `args`. For a process that changed its title, as Pi does, they can show
+its environment, tokens included. Use `pgrep -l` or `ps -o pid,lstart,comm -p <pid>`, and
+`witr --pid <pid>` when you need the command.
