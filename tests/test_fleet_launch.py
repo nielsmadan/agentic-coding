@@ -562,13 +562,25 @@ os.execve("/bin/sh", ["/bin/sh", "-c", sys.argv[3]],
 
     def test_antigravity_startup_hook_refuses_a_missing_or_relative_interpreter(self):
         hook = ROOT / "bin/fleet-antigravity-startup"
-        for env in ({}, {"AC_ANTIGRAVITY_HOOK_PYTHON": "python3"}):
+        for env in ({}, {"AC_ANTIGRAVITY_HOOK_PYTHON": "python3"}, {"SLIMEMOLD_HOOK_PYTHON": "python3"}):
             with self.subTest(env=env):
                 result = subprocess.run(
                     [str(hook)], env=env, capture_output=True, text=True, timeout=5,
                 )
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("requires the pinned Slime Mold interpreter", result.stderr)
+
+    def test_antigravity_startup_hook_runs_the_interpreter_slime_molds_launcher_names(self):
+        with tempfile.TemporaryDirectory() as name:
+            python = Path(name) / "python"
+            python.write_text("#!/bin/sh\necho \"$@\"\n")
+            python.chmod(0o700)
+            result = subprocess.run(
+                [str(ROOT / "bin/fleet-antigravity-startup")],
+                env={"SLIMEMOLD_HOOK_PYTHON": str(python), "AC_ANTIGRAVITY_HOOK_PYTHON": "/usr/bin/false"},
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual((result.returncode, result.stdout), (0, "-I -m slimemold.antigravity_hook\n"), result.stderr)
 
     def test_antigravity_public_alias_refuses_internal_stage_markers(self):
         app_home, _ = self.antigravity_fixture()
