@@ -39,7 +39,7 @@ the sandbox: see below.
 |---|---|---|---|
 | `claude` | yes | `claude-raw` | auto-routes to raw inside `~/ac` and `~/rc` |
 | `codex` | yes | `codex-raw` | same auto-routing |
-| `agy` | yes | `agy-raw` | same auto-routing; Always Proceed runs every command unprompted, so raw it is contained only by Antigravity's terminal sandbox |
+| `agy` | yes | `agy-raw` | same auto-routing; Always Proceed runs every command unprompted, so do not count on anything to contain a raw session. Antigravity's own terminal sandbox is on, but in tests with agy 1.6.2 a command could write outside the workspace, and one that asked to run outside the sandbox (`BypassSandbox`) reached a local server that was blocked without it, both without a prompt |
 | `opencode` | yes | **none** | never runs outside the sandbox |
 | `pi` | yes | **none** | never runs outside the sandbox |
 
