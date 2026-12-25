@@ -1,7 +1,6 @@
 import fcntl
 import json
 import sys
-import tempfile
 from pathlib import Path
 
 RINGLEADER_CAPTURE_TTL_SECONDS = 600
@@ -33,20 +32,11 @@ def save_usage(path: Path, snapshot: dict) -> None:
             previous = {}
         if keep_previous_capture(previous, snapshot):
             return
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            dir=path.parent,
-            prefix=".claude-limits.",
-            encoding="utf-8",
-            delete=False,
-        ) as handle:
-            temporary = Path(handle.name)
-            try:
-                json.dump(snapshot, handle)
-                handle.flush()
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.touch(mode=0o600)
+        with temporary.open("w", encoding="utf-8") as handle:
+            json.dump(snapshot, handle)
+        temporary.replace(path)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,9 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -10,6 +12,17 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 STATUSLINE = Path(__file__).with_name("statusline.sh")
+CAPTURE_SCRIPT = Path(__file__).with_name("capture-usage.py")
+KILLED_DURING_WRITE = """
+import json, os, runpy, signal, sys
+def dump(snapshot, handle):
+    handle.write("{" * 4096)
+    handle.flush()
+    os.kill(os.getpid(), signal.SIGKILL)
+json.dump = dump
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 TIMEZONE = ZoneInfo("Europe/Berlin")
 RESET_AT = datetime(2026, 8, 29, 10, tzinfo=TIMEZONE)
 
@@ -132,6 +145,37 @@ class StatuslineUsageTest(unittest.TestCase):
             self.assertGreater(
                 snapshot["captured_at"], (now - timedelta(minutes=1)).timestamp()
             )
+
+    def test_a_capture_after_killed_redraws_leaves_one_whole_file(self) -> None:
+        reset = (datetime.now(TIMEZONE) + timedelta(days=3)).timestamp()
+        weekly = {"used_percentage": 60, "resets_at": reset}
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "ringleader/claude-limits.json"
+            for _ in range(2):
+                killed = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        KILLED_DURING_WRITE,
+                        str(CAPTURE_SCRIPT),
+                        str(capture),
+                    ],
+                    input=json.dumps({"captured_at": 0, "rate_limits": {}}),
+                    text=True,
+                    timeout=5,
+                )
+                self.assertEqual(killed.returncode, -signal.SIGKILL)
+
+            capture_weekly_usage(directory, weekly)
+
+            self.assertEqual(
+                {entry.name for entry in capture.parent.iterdir()},
+                {"claude-limits.json", "claude-limits.lock"},
+            )
+            self.assertEqual(
+                json.loads(capture.read_text())["rate_limits"]["seven_day"], weekly
+            )
+            self.assertEqual(capture.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
