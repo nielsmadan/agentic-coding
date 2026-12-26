@@ -1,7 +1,6 @@
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from io import StringIO
-from itertools import product
 from pathlib import Path
 from subprocess import CompletedProcess
 import json
@@ -346,11 +345,10 @@ class Output(unittest.TestCase):
         cases = [("startup", "original"), *(
             (source, "replacement") for source in ("startup", "resume", "fork", "clear", "compact")
         )]
-        markers = ("AC_CODEX_SPORE_STARTUP", "SLIMEMOLD_CODEX_SPORE_STARTUP")
-        for (source, session), marker in product(cases, markers):
+        for source, session in cases:
             with (
-                self.subTest(source=source, session=session, marker=marker),
-                patch.dict(autojoin.os.environ, {marker: "1"}),
+                self.subTest(source=source, session=session),
+                patch.dict(autojoin.os.environ, {"SLIMEMOLD_CODEX_SPORE_STARTUP": "1"}),
                 patch("sys.argv", ["callboard-autojoin", "--codex-hook"]),
                 patch("sys.stdin", StringIO(json.dumps({
                     "source": source, "session_id": session, "cwd": "/w/app",
@@ -373,7 +371,7 @@ class Output(unittest.TestCase):
 
     def test_claude_hook_keeps_its_normal_join_with_an_inherited_codex_marker(self):
         with (
-            patch.dict(autojoin.os.environ, {"AC_CODEX_SPORE_STARTUP": "1", "AGENT_HARNESS": "claude"}),
+            patch.dict(autojoin.os.environ, {"SLIMEMOLD_CODEX_SPORE_STARTUP": "1", "AGENT_HARNESS": "claude"}),
             patch("sys.argv", ["callboard-autojoin"]),
             patch("sys.stdin", StringIO('{"cwd": "/w/app"}')),
             patch("sys.stdout", new_callable=StringIO) as stdout,

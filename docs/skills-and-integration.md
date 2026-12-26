@@ -225,16 +225,10 @@ Codex runs a new or changed hook only after the user trusts it, and stops at a "
 screen at startup until they do. Claude and Pi have no such gate: a folder's hooks and extensions
 run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) therefore pass
 `--dangerously-bypass-hook-trust`, which Codex accepts only on the command line, and the TUI
-forwards it to its app server. The fleet launcher passes the same flag to Slime Mold's
+forwards it to its app server. Slime Mold's launcher passes the same flag to its
 `codex_host` before `--remote` for Codex terminal launches.
 
-For dispatched Pi workers, the fleet profile installs a separate startup extension. The
-launcher passes the generated handle and native `--session-id`. On the initial session's first
-turn, the extension checks that ID and calls `callboard join HANDLE --native-session UUID --json`.
-The strict CLI verifies the caller and owns the binding transaction. The dispatcher still
-verifies its separate startup challenge. A refusal or incompatible CLI reports a diagnostic
-and leaves the manual startup instructions available. Switching to a new, resumed, or forked
-session within Pi cannot claim the launch's handle.
+Slime Mold's own Pi adapter joins a dispatched Pi worker under its assigned handle.
 
 Dispatched Codex workers keep the manual startup instructions. The hook reports that the
 launcher cannot verify the original Codex thread. A later fresh thread on the same server can

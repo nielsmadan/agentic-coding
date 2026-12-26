@@ -46,7 +46,7 @@ use = ["hooks", "module-config"]
 [[source]]
 name = "ac-studio-agents"
 path = "loadout/studio-agents"
-use = ["instructions", "skills", "module-config"]
+use = ["instructions", "skills"]
 
 [source.overrides]
 skills = ["blind-spots"]
