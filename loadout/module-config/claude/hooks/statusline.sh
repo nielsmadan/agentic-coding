@@ -11,9 +11,12 @@ def cache_state: if . == null then ""
   elif .caching_observed != true then "unknown"
   elif .warm != true or (.expires_at != null and .expires_at <= now) then "cold"
   else "warm" end;
+# rate_limits date from the last request, and only the cache expiry tells when that was
+def requested_at: .prompt_cache | {"5m": 300, "1h": 3600}[.ttl | tostring] as $ttl
+  | if $ttl != null and (.expires_at | type) == "number" then [.expires_at - $ttl, now] | min | floor else null end;
 def usage_snapshot:
-  if .rate_limits.seven_day | (.used_percentage | type) == "number" and .used_percentage >= 0 and .used_percentage <= 100 and (.resets_at | type) == "number" and .resets_at > now
-  then {captured_at: (now | floor), rate_limits} | tojson
+  requested_at as $at | if $at != null and (.rate_limits.seven_day | (.used_percentage | type) == "number" and .used_percentage >= 0 and .used_percentage <= 100 and (.resets_at | type) == "number" and .resets_at > now)
+  then {captured_at: $at, rate_limits} | tojson
   else "" end;
 @sh "current_dir=\(.workspace.current_dir // .cwd) model_name=\(.model.display_name // "Unknown Model") ctx_pct=\(.context_window.used_percentage // 0 | floor) effort=\(.effort.level // "") fast_mode=\(if .fast_mode then "1" else "" end) seven_d=\(.rate_limits.seven_day | used) seven_today=\(.rate_limits.seven_day | today_left(now)) seven_left=\(.rate_limits.seven_day | left) cache_state=\(.prompt_cache | cache_state) cache_left=\(.prompt_cache | {resets_at: .expires_at} | left) usage_snapshot=\(usage_snapshot)"')"
 

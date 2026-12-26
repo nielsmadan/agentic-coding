@@ -70,11 +70,23 @@ def calculate_fields(at: datetime) -> dict[str, str]:
     return dict(part.split("=", 1) for part in shlex.split(result.stdout))
 
 
-def capture_weekly_usage(directory: str, weekly: dict) -> None:
+def cache_after(requested_at: float, ttl: str = "1h") -> dict:
+    return {"ttl": ttl, "expires_at": requested_at + {"5m": 300, "1h": 3600}[ttl]}
+
+
+def capture_weekly_usage(
+    directory: str, weekly: dict, prompt_cache: dict | None = None
+) -> str:
     env = dict(os.environ, XDG_DATA_HOME=directory)
     env.pop("ANTHROPIC_BASE_URL", None)
-    payload = {"cwd": directory, "rate_limits": {"seven_day": weekly}}
-    subprocess.run(
+    if prompt_cache is None:
+        prompt_cache = cache_after(datetime.now().timestamp())
+    payload = {
+        "cwd": directory,
+        "rate_limits": {"seven_day": weekly},
+        "prompt_cache": prompt_cache,
+    }
+    return subprocess.run(
         ["bash", str(STATUSLINE), "--capture-usage"],
         input=json.dumps(payload),
         env=env,
@@ -82,7 +94,7 @@ def capture_weekly_usage(directory: str, weekly: dict) -> None:
         capture_output=True,
         timeout=5,
         check=True,
-    )
+    ).stdout
 
 
 class StatuslineUsageTest(unittest.TestCase):
@@ -145,6 +157,64 @@ class StatuslineUsageTest(unittest.TestCase):
             self.assertGreater(
                 snapshot["captured_at"], (now - timedelta(minutes=1)).timestamp()
             )
+
+    def test_an_idle_session_keeps_the_time_of_its_last_request(self) -> None:
+        now = int(datetime.now().timestamp())
+        weekly = {"used_percentage": 40, "resets_at": now + 86400}
+        for ttl in ("5m", "1h"):
+            with self.subTest(ttl=ttl), tempfile.TemporaryDirectory() as directory:
+                capture = Path(directory) / "ringleader/claude-limits.json"
+
+                capture_weekly_usage(directory, weekly, cache_after(now - 7200, ttl))
+
+                self.assertEqual(
+                    json.loads(capture.read_text())["captured_at"], now - 7200
+                )
+
+    def test_an_idle_session_does_not_replace_a_newer_reading(self) -> None:
+        now = int(datetime.now().timestamp())
+        newer = {"used_percentage": 60, "resets_at": now + 86400}
+        older = {"used_percentage": 70, "resets_at": now + 43200}
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "ringleader/claude-limits.json"
+
+            capture_weekly_usage(directory, newer, cache_after(now - 1200))
+            capture_weekly_usage(directory, older, cache_after(now - 7200))
+
+            self.assertEqual(
+                json.loads(capture.read_text()),
+                {"captured_at": now - 1200, "rate_limits": {"seven_day": newer}},
+            )
+
+    def test_a_capture_is_never_dated_in_the_future(self) -> None:
+        now = datetime.now().timestamp()
+        weekly = {"used_percentage": 40, "resets_at": now + 86400}
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "ringleader/claude-limits.json"
+
+            capture_weekly_usage(directory, weekly, cache_after(now + 600))
+
+            self.assertLessEqual(
+                json.loads(capture.read_text())["captured_at"],
+                datetime.now().timestamp(),
+            )
+
+    def test_saves_nothing_when_the_request_time_is_unknown(self) -> None:
+        now = datetime.now().timestamp()
+        weekly = {"used_percentage": 40, "resets_at": now + 86400}
+        for prompt_cache in (
+            {},
+            {"ttl": "1h", "expires_at": None},
+            {"ttl": "2h", "expires_at": now + 7200},
+        ):
+            with (
+                self.subTest(prompt_cache=prompt_cache),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                line = capture_weekly_usage(directory, weekly, prompt_cache)
+
+                self.assertIn("40%", line)
+                self.assertFalse((Path(directory) / "ringleader").exists())
 
     def test_a_capture_after_killed_redraws_leaves_one_whole_file(self) -> None:
         reset = (datetime.now(TIMEZONE) + timedelta(days=3)).timestamp()
