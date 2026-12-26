@@ -1,6 +1,5 @@
 #!/bin/sh
-# Slime Mold's launcher sets the first, fleet/launch the second.
-python="${SLIMEMOLD_HOOK_PYTHON:-${AC_ANTIGRAVITY_HOOK_PYTHON-}}"
+python="${SLIMEMOLD_HOOK_PYTHON-}"
 case "$python" in
     /*) exec "$python" -I -m slimemold.antigravity_hook ;;
 esac

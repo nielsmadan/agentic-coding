@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fleet.launcher_config import antigravity_home
+from fleet.antigravity_home import antigravity_home
 
 
 ROOT = Path(__file__).resolve().parents[1]

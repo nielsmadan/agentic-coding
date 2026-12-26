@@ -217,11 +217,13 @@ class SopsExecTest(unittest.TestCase):
         fake_bin = base / "bin"
         fake_bin.mkdir()
         sops = fake_bin / "sops"
-        sops.write_text('#!/bin/sh\nshift 2\nexec sh -c "$1"\n')
+        sops.write_text('#!/bin/sh\n[ "$1" = exec-env ] || exit 15\necho "$2" > "$SOPS_OPENED"\nshift 2\nexec sh -c "$1"\n')
         sops.chmod(0o755)
         self.environment = dict(
             os.environ,
             PATH=f"{fake_bin}:{os.environ['PATH']}",
+            HOME=str(base),
+            SOPS_OPENED=str(base / "opened"),
             SOPS_SECRETS=str(self.store),
             SOPS_AGE_KEY_FILE=str(self.key),
             AGENT_REQUIRE_SECRETS="1",
@@ -239,6 +241,16 @@ class SopsExecTest(unittest.TestCase):
         result = self.run_sops_exec("echo", "ran")
         self.assertEqual(result.returncode, 78)
         self.assertIn("refusing to run 'echo' without secrets", result.stderr)
+
+    def test_opens_the_named_store_with_the_default_age_key(self):
+        default = Path(self.environment["HOME"]) / ".config/sops"
+        (default / "age").mkdir(parents=True)
+        for path in (self.store, default / "secrets.yaml", default / "age/keys.txt"):
+            path.write_text("")
+        del self.environment["SOPS_AGE_KEY_FILE"]
+        result = self.run_sops_exec("echo", "ran")
+        self.assertEqual((result.returncode, result.stdout), (0, "ran\n"), result.stderr)
+        self.assertEqual(Path(self.environment["SOPS_OPENED"]).read_text().strip(), str(self.store))
 
     def test_requirement_is_not_inherited_by_the_child(self):
         self.store.write_text("")
