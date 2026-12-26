@@ -244,6 +244,75 @@ class Autojoin(unittest.TestCase):
                     ],
                 )
 
+    def test_a_named_agent_outside_a_checkout_joins_without_a_channel(self):
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": []}), "")
+        success = CompletedProcess([], 0, "", "")
+        with (
+            patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": "app-lead"}),
+            patch.object(autojoin, "checkout_of", return_value=None),
+            patch.object(autojoin, "run", side_effect=[who, success]) as run,
+        ):
+            self.assertEqual(
+                autojoin.autojoin("/w/repos", HOME),
+                "This session joined callboard as `app-lead` and has no project channel here.",
+            )
+        self.assertEqual(
+            run.call_args_list,
+            [
+                call(["callboard", "who", "--json"], cwd="/w/repos"),
+                call(["callboard", "join", "app-lead", "--json"], cwd="/w/repos", timeout=ANY),
+            ],
+        )
+
+    def test_a_named_agent_in_a_checkout_joins_the_project_channel(self):
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": []}), "")
+        success = CompletedProcess([], 0, "", "")
+        with (
+            patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": "app-lead"}),
+            patch.object(autojoin, "checkout_of", return_value=(HOME / "wrksp/app", None)),
+            patch.object(autojoin, "run", side_effect=[who, success, success]),
+        ):
+            self.assertEqual(
+                autojoin.autojoin("/w/app", HOME),
+                "This session joined callboard as `app-lead` and joined its project channel `group:app`.",
+            )
+
+    def test_an_unnamed_session_outside_a_checkout_does_not_join(self):
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": []}), "")
+        with (
+            patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": None}),
+            patch.object(autojoin, "checkout_of", return_value=None),
+            patch.object(autojoin, "run", side_effect=[who]),
+        ):
+            self.assertEqual(
+                autojoin.autojoin("/w/repos", HOME),
+                "This folder is not a git checkout, so the session did not join callboard.",
+            )
+
+    def test_a_named_agent_whose_handle_is_held_joins_nothing(self):
+        held = (
+            "`app-lead` is this agent's own handle, but someone else holds it, so this session did not "
+            "join callboard. Do not join under another handle; report the conflict."
+        )
+        guarded = CompletedProcess([], 0, "options:\n  --replace-route ROUTE\n", "")
+        unguarded = CompletedProcess([], 0, "options:\n  --json\n", "")
+        error = {"code": "handle_taken", "message": "current route is other"}
+        conflict = CompletedProcess([], 1, json.dumps({"status": "error", "error": error}), "")
+        for kind, route, results, note in (
+            ("human", None, [], held),
+            ("agent", "other", [unguarded], held),
+            ("agent", "other", [guarded, conflict], f"{held} Callboard said: current route is other"),
+        ):
+            participants = [{"handle": "app-lead", "kind": kind, "route": route}]
+            who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": participants}), "")
+            with (
+                self.subTest(kind=kind, results=results),
+                patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": "app-lead"}),
+                patch.object(autojoin, "checkout_of", return_value=None),
+                patch.object(autojoin, "run", side_effect=[who, *results]),
+            ):
+                self.assertEqual(autojoin.autojoin("/w/repos", HOME), note)
+
 
 class Output(unittest.TestCase):
     def test_claude_and_codex_show_the_note_to_the_user_and_the_model(self):

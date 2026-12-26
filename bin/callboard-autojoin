@@ -131,12 +131,18 @@ def autojoin(cwd: str, home: Path) -> str:
     current = own_handle(participants, session)
     if current:
         return f"This session is on callboard as `{current}`.{end_away(participants, current, cwd)}"
+    agent = session.get("agent")
     located = checkout_of(cwd)
-    if located is None:
+    if located:
+        checkout, origin = located
+        project = repo_name(origin, checkout)
+        channel_project = project if has_channel(checkout, home) else None
+        base = sanitize(str(agent)) if agent else default_handle(project, checkout)
+    elif agent:
+        channel_project = None
+        base = sanitize(str(agent))
+    else:
         return "This folder is not a git checkout, so the session did not join callboard."
-    checkout, origin = located
-    project = repo_name(origin, checkout)
-    base = sanitize(str(session["agent"])) if session.get("agent") else default_handle(project, checkout)
     taken = {
         str(p["handle"]): p.get("kind")
         for p in participants
@@ -157,7 +163,13 @@ def autojoin(cwd: str, home: Path) -> str:
                 line.lstrip().startswith("--replace-route ")
                 for line in help_text.splitlines()
             )
-    candidates = chain((base,) if try_base else (), suffixed_handles(base, taken))
+    held = (
+        f"`{base}` is this agent's own handle, but someone else holds it, so this session did not "
+        "join callboard. Do not join under another handle; report the conflict."
+    )
+    if agent and not try_base:
+        return held
+    candidates = chain((base,) if try_base else (), () if agent else suffixed_handles(base, taken))
     failure = "Callboard join timed out before trying a handle."
     for handle in candidates:
         remaining = deadline - time.monotonic()
@@ -165,7 +177,7 @@ def autojoin(cwd: str, home: Path) -> str:
             break
         joined = run(["callboard", "join", handle, "--json"], cwd=cwd, timeout=remaining)
         if joined.returncode == 0:
-            channel = join_channel(project) if has_channel(checkout, home) else "has no project channel here"
+            channel = join_channel(channel_project) if channel_project else "has no project channel here"
             return f"This session joined callboard as `{handle}` and {channel}."
         raw_error = (json_of(joined) or {}).get("error")
         error = raw_error if isinstance(raw_error, dict) else {}
@@ -173,6 +185,8 @@ def autojoin(cwd: str, home: Path) -> str:
         failure = f"`callboard join {handle}` failed: {diagnostic}"
         if error.get("code") != "handle_taken":
             break
+        if agent:
+            return f"{held} Callboard said: {diagnostic}"
     return failure
 
 
