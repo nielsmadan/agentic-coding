@@ -198,6 +198,24 @@ printf '%s\\n' "$?"
                 result = self.run_shell("source .airc.d/05-sandbox.zsh; _agent_unsandboxed_profile")
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_agent_device_runs_with_a_disabled_nono_shim(self):
+        self.environment.pop("AGENT_SANDBOX", None)
+        self.isolate_path("nono", "agent-device-daemon", "agent-device")
+        bin_dir = Path(self.temporary.name) / "bin"
+        (bin_dir / "nono").write_text("#!/bin/sh\nexit 1\n")
+        (bin_dir / "agent-device-daemon").write_text("#!/bin/sh\nexec nono\n")
+        (bin_dir / "agent-device").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        for profile in ("studio", "studio-agents", "unsandboxed"):
+            with self.subTest(profile=profile):
+                self.config.write_text(f'profile = "{profile}"\n')
+                result = self.run_shell('''
+source .airc.d/05-sandbox.zsh
+source .airc.d/agent-device.zsh
+agent-device session list 'two words'
+''')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), ["session", "list", "two words"])
+
     def test_explicit_sandbox_requirements_take_precedence(self):
         for key in ("AGENT_FORCE_SANDBOX", "AGENT_REQUIRE_SANDBOX"):
             with self.subTest(key=key):
