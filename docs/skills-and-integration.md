@@ -203,8 +203,11 @@ another session, it tries the default only if `callboard join --help` advertises
 `--replace-route`. Older versions can transfer a handle on a plain join, including a pruned
 handle omitted by `callboard who`. Use a compatible Callboard for guarded joins. On
 `handle_taken`, the hook skips occupied suffixes from `callboard who` and tries the next
-candidate. The help probe and all join attempts share the same timeout. On success the hook
-joins or creates the channel and prints a `Callboard:` line with the outcome.
+candidate. A named Bellhop agent joins under its name in any folder, and outside a checkout it
+joins no project channel. It never takes a suffix: when its handle is held, the hook joins nothing
+and says so. An unnamed session outside a checkout does not join. The help probe and all join
+attempts share the same timeout. On success the hook joins or creates the channel and prints a
+`Callboard:` line with the outcome.
 Claude and Codex get that line as JSON with a `systemMessage`, so the user sees the handle too;
 Antigravity gets it as an injected system step, which reaches only the model.
 
