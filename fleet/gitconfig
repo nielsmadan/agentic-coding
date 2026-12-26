@@ -1,4 +1,4 @@
-# Global git config for the fleet's sessions; `bin/fleet-sync --env` points GIT_CONFIG_GLOBAL here.
+# Git config of rc's fleet-state-sync and of `bin/fleet-sync --env`; the fleet's agents use the fleet repository's copy.
 [user]
 	name = quantumcraftdev
 	email = 354587309+quantumcraftdev@users.noreply.github.com

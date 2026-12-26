@@ -31,7 +31,7 @@ from pathlib import Path
 
 source = Path(sys.argv[1])
 sys.path.insert(0, str(source / "fleet"))
-from launcher_config import antigravity_home, require_local_tree
+from antigravity_home import antigravity_home, require_local_tree
 
 try:
     home = antigravity_home(sys.argv[2], Path.home())
@@ -69,7 +69,7 @@ PY
   *)
     echo "Usage: $0 [--env | --antigravity]" >&2
     echo "  Syncs the studio-agents profile into \$FLEET_HOME (default ~/fleet/harness)." >&2
-    echo "  --env prints the shell lines an agent launcher must run." >&2
+    echo "  --env prints the matching environment as shell lines." >&2
     echo "  --antigravity renders the isolated Antigravity spore profile." >&2
     exit 64
     ;;

@@ -47,74 +47,24 @@ The Mac Studio has two profiles for one shared macOS user, both raw and without
 agent-chromium. There this repo is a read-only checkout at `/opt/ac`, which
 `studio-deploy` in `~/rc` updates; nothing here assumes `~/ac`. `/opt/ac/sync.sh
 --profile studio` renders Niels's own sessions into the default directories.
-`/opt/ac/bin/fleet-sync` renders `studio-agents` into `~/fleet/harness` with its
+The fleet's agents render from the private fleet repository, with its own
+`fleet-sync`. While that has no checkout, `studio-deploy` falls back to
+`/opt/ac/bin/fleet-sync`, which renders `studio-agents` into `~/fleet/harness` with its
 own loadout machine config, since a second profile in the same directories would
-overwrite or retire the first; the agent launcher runs what `bin/fleet-sync
---env` prints, which also drops a forwarded SSH agent and points git at
+overwrite or retire the first. `bin/fleet-sync --env` prints the matching
+environment, which also drops a forwarded SSH agent and points git at
 `fleet/gitconfig`: commits as the factory's dev account, signed with its key in
 `~/fleet/keys/signing`, pushed over HTTPS with the token for each repo's owner
 (`bin/git-credential-fleet`).
 
-The stewards start through `bin/fleet-claude`, `bin/fleet-codex` and
-`bin/fleet-pi`, which `slimemold sync` writes into bellhop's agent entries as
-`fleet-<harness> MODEL EFFORT PROMPT_FILE` followed by bellhop's arguments. All
-three run `fleet/launch`: it injects the separate fleet SOPS file named in
-`~/fleet/launcher.toml` (never the Studio's own store) into a clean
-environment, then starts the harness with all three fleet homes (so a
-`/second-opinion` advisor never falls back to Niels's login), `SOPS_SECRETS`
-naming the fleet file (so a nested `sops-exec` re-injects it, not the Studio's),
-`fleet/gitconfig`, `AC_DIR`, this checkout's `bin/` first on `PATH`, the dev
-account's GitHub tokens, and the fleet's own `CLAUDE_CODE_OAUTH_TOKEN`, required
-for Claude. `JINA_API_KEY` and the advisor keys (`OPENROUTER_API_KEY`,
-`AI_GATEWAY_API_KEY`, `FACTORY_API_KEY`, and the Claude token for Codex and Pi)
-are passed when the file has them; a missing one leaves only its advisor
-unavailable. The Codex UI gets no credentials.
-
-Managed Antigravity spores use
-`fleet-antigravity MODEL EFFORT PROMPT_FILE --require-origin-ack -- MESSAGE`.
-Install the matching Slime Mold launcher and origin observer before selecting this wrapper.
-ac selects the runtime through `slimemold_env`, and the wrapper and startup hook
-use that same version's Python. Keep the selected runtime installed until the
-worker exits.
-Create `$FLEET_HOME/antigravity` and pass that path as `ANTIGRAVITY_HOME` in the
-dispatcher configuration. Use Loadout 0.15.0 and `bin/fleet-sync --antigravity`
-to render `studio-antigravity-spores`. The render has its own Loadout registration
-and writes `.gemini/config` and `.gemini/antigravity-cli` in that home. The worker
-keeps the account's XDG paths for shared fleet services, and the startup role
-gives it the account's `~/fleet` path for workspace operations.
-
-The launcher targets a fresh interactive conversation on agy 1.6.2. The startup
-hook checks the initial input, native root and Hooklinesinker 1.8.0 process
-generation before making an exact claim with Callboard 0.5.0 or compatible.
-Before claiming, it writes the original-root receipt once into the dispatcher's
-private clock state. The dispatcher supplies `SLIMEMOLD_ATTEMPT_ID`,
-`SLIMEMOLD_LAUNCH_ID`, `SLIMEMOLD_LAUNCH_AGENT` and `SLIMEMOLD_ORIGIN_FILE`.
-The receipt path is `attempt-origins/<attempt_id>.json` under that state. A
-managed start also supplies the saved Unix-seconds deadline as
-`SLIMEMOLD_ORIGIN_DEADLINE`. The injected launcher waits for the dispatcher to
-observe its process and echo the ready record before it execs `agy`. Use
-`fleet-antigravity MODEL EFFORT PROMPT_FILE -- MESSAGE` for a receipt-only
-fixture. A fixture launched without dispatcher metadata keeps its receipt in
-the app home.
-After a confirmed claim the hook injects the fleet role. The operator signs in
-to the dedicated home with the subscribed Google account before the first worker run.
-Rollout also requires Slime Mold's Antigravity dispatch and lifecycle support
-and a Bellhop build that confirms Antigravity startup challenge delivery.
-
-Before injecting anything, every fleet start (scheduled, woken by Callboard or
-started by hand, Codex server and UI alike) asks Slime Mold's
-`slimemold policy start-check --json` from the version `slimemold_env` names
-whether it may start. Only exit 0 with `decision: "allowed"` proceeds. A pause
-holds the start with exit 75; any other answer, or none within 5 seconds, holds
-it with exit 69. Each hold appends a JSON line with its decision and reason to
-`~/Library/Logs/fleet/launch-holds.log`. There is no override: lift a pause
-with the watchdog's `resume` (see Slime Mold's `watchdog/README.md`), then wake
-the stewards that need it, since held starts are not replayed. Deploy a Slime
-Mold that has `start-check` before this launcher. While no `pause_marker` is
-configured, roll this launcher back before rolling Slime Mold back past it, or
-every fleet start holds. Once the key is set, removing the guard could let starts
-through during a pause: roll back only to a Slime Mold that reads the key, or by
-a separately approved recovery that keeps starts held.
+Slime Mold's launcher starts the fleet's agents, configured in the private fleet
+repository. It takes `bin/sops-exec`, `bin/gh` and `bin/fleet-antigravity-startup`
+from this checkout. That last script is the startup hook of an Antigravity agent:
+it runs Slime Mold's hook with the interpreter the launcher names in
+`SLIMEMOLD_HOOK_PYTHON`. Create `$FLEET_HOME/antigravity` first; then
+`bin/fleet-sync --antigravity` renders
+`studio-antigravity-spores` into `$FLEET_HOME/antigravity`, with a Loadout
+registration of its own.
 
 Machine prerequisites (`python3`, the agent CLIs, `npx`/`uvx`/`dart` for some
 MCP servers) are **not** auto-installed — set those up separately.
