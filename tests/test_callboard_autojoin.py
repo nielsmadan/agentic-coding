@@ -52,6 +52,34 @@ class OwnHandle(unittest.TestCase):
 
 
 class Autojoin(unittest.TestCase):
+    def test_worker_checkout_leaves_registration_to_the_dispatcher(self):
+        cwd = "/w/spore-0123456789abcdef0123456789abcdef"
+        with patch.object(autojoin, "run", side_effect=AssertionError("unexpected command")) as run:
+            note = autojoin.autojoin(cwd, HOME)
+        self.assertEqual(note, "The dispatcher assigns this session's handle.")
+        run.assert_not_called()
+
+    def test_similar_checkout_names_still_join(self):
+        who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": []}), "")
+        success = CompletedProcess([], 0, "", "")
+        cases = (
+            ("spore-123", "app123"),
+            ("spore-" + "a" * 31 + "g", "app"),
+            ("spore-" + "a" * 32 + "-copy", "app"),
+        )
+        for name, handle in cases:
+            checkout = HOME / "wrksp" / name
+            with (
+                self.subTest(name=name),
+                patch.object(autojoin, "wait_for_session", return_value={"session_id": "s", "agent": None}),
+                patch.object(autojoin, "checkout_of", return_value=(checkout, "https://example.org/app.git")),
+                patch.object(autojoin, "run", side_effect=[who, success, success]),
+            ):
+                self.assertEqual(
+                    autojoin.autojoin(str(checkout), HOME),
+                    f"This session joined callboard as `{handle}` and joined its project channel `group:app`.",
+                )
+
     def test_a_restarted_session_that_is_away_comes_back(self):
         participants = [{"handle": "app", "kind": "agent", "route": "app-agent", "away": {"note": "lunch"}}]
         who = CompletedProcess([], 0, json.dumps({"status": "ok", "participants": participants}), "")
@@ -351,7 +379,7 @@ class Output(unittest.TestCase):
                 patch.dict(autojoin.os.environ, {"SLIMEMOLD_CODEX_SPORE_STARTUP": "1"}),
                 patch("sys.argv", ["callboard-autojoin", "--codex-hook"]),
                 patch("sys.stdin", StringIO(json.dumps({
-                    "source": source, "session_id": session, "cwd": "/w/app",
+                    "source": source, "session_id": session, "cwd": "/w/spore-0123456789abcdef0123456789abcdef",
                 }))),
                 patch("sys.stdout", new_callable=StringIO) as stdout,
                 patch.object(autojoin, "autojoin") as plain_join,

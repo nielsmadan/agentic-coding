@@ -191,7 +191,9 @@ shares one channel. A session's handle adds the digits that end its checkout's f
 (`callboard/dev2` is `callboard2`). A conflict for that default sends the next session to an
 available suffix starting with `-2`.
 
-`bin/callboard-autojoin` applies these rules at session start. It is a `SessionStart` hook for
+`bin/callboard-autojoin` applies these rules at session start. In a startup folder named
+`spore-` followed by 32 lowercase hexadecimal digits, it leaves registration to the dispatcher
+and prints a note. It is a `SessionStart` hook for
 Antigravity, Claude and Codex (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. Pi runs it from
 the `callboard-autojoin.ts` extension in `loadout/module-config/pi/extensions/` for sessions with a
 UI, shows its line as a notice, adds it to the system prompt, and emits `callboard:joined` so the
