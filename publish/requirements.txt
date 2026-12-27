@@ -1,2 +1,2 @@
-# loadout v0.13.0 — the renderer for both the skills repo workflow and the pre-commit check
-loadout @ git+https://github.com/nielsmadan/loadout@739ddf64f2d6a0cbaa1b6e203b4795b32cfd7ad1
+# loadout v0.15.0 — the renderer for both the skills repo workflow and the pre-commit check
+loadout @ git+https://github.com/nielsmadan/loadout@bf3b792cee4837163b8e7884ef413020573917d1
