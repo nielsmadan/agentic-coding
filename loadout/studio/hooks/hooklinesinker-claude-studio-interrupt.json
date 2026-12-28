@@ -1,0 +1,13 @@
+{
+  "Interrupt": [
+    {
+      "hooks": [
+        {
+          "command": "/opt/bin/hooklinesinker ingest --agent claude --event Interrupt",
+          "timeout": 3,
+          "type": "command"
+        }
+      ]
+    }
+  ]
+}

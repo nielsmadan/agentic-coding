@@ -17,7 +17,7 @@ path = "loadout"
 [[source]]
 name = "ac-studio"
 path = "loadout/studio"
-use = ["mcp", "skills"]
+use = ["mcp", "skills", "hooks"]
 
 [source.overrides]
 skills = ["web-fetch"]
@@ -53,7 +53,7 @@ instructions = [
 
 [claude]
 settings = ["claude", "claude-afk", "claude-studio"]
-hooks = ["claude", "hooklinesinker-claude", "ringleader-claude-studio"]
+hooks = ["claude", "hooklinesinker-claude", "hooklinesinker-claude-studio-interrupt", "ringleader-claude-studio"]
 preserve = ["model", "modelSettings", "effortLevel"]
 plugins = ["claude", "unsandboxed", "studio"]
 instructions = [
