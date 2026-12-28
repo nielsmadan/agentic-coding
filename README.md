@@ -11,6 +11,8 @@ nono profiles, `.airc`, and launchd-facing helper binaries.
 Treat `loadout.toml` as the ownership manifest: edit the declared source
 fragment, never the generated file in a harness's config directory.
 
+The [docs overview](docs/overview.md) lists configuration guides and references.
+
 ## Quick start
 
 ```sh
@@ -135,9 +137,9 @@ documentation, security audits, and more. They live under `loadout/skills/`;
 invoke one with `/<skill-name>` plus any arguments. loadout renders them to
 Claude, Codex, OpenCode, and Pi.
 
-- **Full catalog:** [`loadout/skills/README.md`](loadout/skills/README.md) — every
-  skill with arguments and examples. There's also a summary table in
-  [`AGENTS.md`](AGENTS.md#skills).
+The [skill catalog](loadout/skills/README.md) lists arguments and examples.
+[Skills and harness integration](docs/skills-and-integration.md) covers
+adding skills and how Loadout renders them.
 
 ### Public variants
 
@@ -161,13 +163,9 @@ permissions, edit the source and run:
 loadout sync --global
 ```
 
-The `/loadout` skill is the normal interface: it edits the narrowest source
-fragment and syncs. Global rules live in `loadout/permissions.toml`; a project's
-own live in its `loadout/permissions.toml`, with `permissions.local.toml` for
-personal rules that are never committed.
-
-See the [Permissions section in `AGENTS.md`](AGENTS.md#permissions) for the full
-model (shared vs. agent-native entries, the autonomous profile).
+The `/loadout` skill edits the relevant source fragment and syncs. See
+[Permissions](docs/skills-and-integration.md#permissions) for global, project
+and personal rules, tool-native entries, and the autonomous profile.
 
 ## Project kits
 
