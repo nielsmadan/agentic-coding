@@ -118,6 +118,9 @@ def end_away(participants: Iterable[Mapping[str, object]], handle: str, cwd: str
 
 
 def autojoin(cwd: str, home: Path) -> str:
+    if re.fullmatch(r"spore-[0-9a-f]{32}", Path(cwd).name):
+        return "The dispatcher assigns this session's handle."
+
     session = wait_for_session()
     if session is None:
         return (
