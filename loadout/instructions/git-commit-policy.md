@@ -10,7 +10,9 @@ When the user asks you to commit, aim for a clean final history rather than maxi
 
 ### Commit Message Format
 
-This format covers my own repos: those whose `origin` is on GitHub under `nielsmadan` or `quantumcraftio`, and those with no remote at all. In any other repo, match the convention its recent history shows instead.
+Check the repository's `AGENTS.md` and `CLAUDE.md` for a commit format and follow it when present. Use the same subject format for pull request titles.
+
+If the repository specifies no format, use the rules below for repos whose `origin` is on GitHub under `nielsmadan` or `quantumcraftio`, and for repos with no remote. In other repos, follow the convention in recent commit history.
 
 Use only these three types — no others, no scopes:
 
