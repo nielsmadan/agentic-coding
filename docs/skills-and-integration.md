@@ -301,11 +301,15 @@ Shell-command and MCP permissions for all four agents (Claude, Codex, OpenCode, 
 
 To change permissions: edit the source, then run `loadout sync --global` (also run by `./sync.sh` and `./install.sh`). `loadout explain <fragment>` reports where an instruction fragment came from and which targets use it. Deeper reference — per-harness matcher semantics, pattern shapes, known upstream bugs — lives in the loadout repo under `docs/reference/`, and is only needed when changing loadout itself.
 
-Use `/loadout` to change permissions. Global rules live in `loadout/permissions.toml`;
-a project's own live in its `loadout/permissions.toml`, with `permissions.local.toml` for
-personal rules that are never committed. `[shell]` and `[mcp]` entries go to all four agents; `[claude.extra]` / `[opencode.extra]` hold remaining
-tool-native entries with no cross-agent equivalent. Codex's token matcher can't express legacy
-shell glob entries (those ending in `*`), so they fall through to its normal approval prompt.
+Use `/loadout` to change permissions. Global rules live in `loadout/permissions.toml`.
+A project's rules live in its own `loadout/permissions.toml`. Use a
+[stealth source](../loadout/skills/loadout/references/configuration.md#stealth-sources)
+targeting that project for personal rules.
+
+`[shell]` and `[mcp]` entries go to all four agents. `[claude.extra]` and
+`[opencode.extra]` hold tool-native entries with no cross-agent equivalent.
+Codex's token matcher can't express legacy shell glob entries (those ending
+in `*`), so they fall through to its normal approval prompt.
 
 `[mcp]` here is *policy* — which tools of a server may be called. Which servers exist at all is
 `loadout/mcp.toml` (see MCP Servers below); the two sources are edited independently.
