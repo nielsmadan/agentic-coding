@@ -191,34 +191,35 @@ shares one channel. A session's handle adds the digits that end its checkout's f
 (`callboard/dev2` is `callboard2`). A conflict for that default sends the next session to an
 available suffix starting with `-2`.
 
-`bin/callboard-autojoin` applies these rules at session start. In a startup folder named
-`spore-` followed by 32 lowercase hexadecimal digits, it leaves registration to the dispatcher
-and prints a note. It is a `SessionStart` hook for
-Antigravity, Claude and Codex (`loadout/hooks/`), linked into `~/.local/bin` by `sync.sh`. Pi runs it from
-the `callboard-autojoin.ts` extension in `loadout/module-config/pi/extensions/` for sessions with a
-UI, shows its line as a notice, adds it to the system prompt, and emits `callboard:joined` so the
-workbench redraws its handle line. It waits up to
-six seconds for bellhop to place the session (hooklinesinker registers it from the same event),
-keeps a handle already routed to the session ID or named Bellhop agent, and otherwise tries its
-default with a plain `callboard join`. It skips human handles. For a default already routed to
-another session, it tries the default only if `callboard join --help` advertises
-`--replace-route`. Older versions can transfer a handle on a plain join, including a pruned
-handle omitted by `callboard who`. Use a compatible Callboard for guarded joins. On
-`handle_taken`, the hook skips occupied suffixes from `callboard who` and tries the next
-candidate. A named Bellhop agent joins under its name in any folder, and outside a checkout it
-joins no project channel. It never takes a suffix: when its handle is held, the hook joins nothing
-and says so. An unnamed session outside a checkout does not join. The help probe and all join
-attempts share the same timeout. On success the hook joins or creates the channel and prints a
-`Callboard:` line with the outcome.
-Claude and Codex get that line as JSON with a `systemMessage`, so the user sees the handle too;
-Antigravity gets it as an injected system step, which reaches only the model.
+`callboard autojoin` applies these rules at session start. It is a `SessionStart` hook for
+Antigravity, Claude and Codex (`loadout/hooks/` call `callboard autojoin --harness <name>` with a
+20 s hook timeout; Callboard defaults to an 18 s end-to-end startup deadline). Pi runs plain
+`callboard autojoin` from the `callboard-autojoin.ts` extension in
+`loadout/module-config/pi/extensions/` (25 s timeout) for sessions with a UI, shows its line as a
+notice, adds it to the system prompt, and emits `callboard:joined` so the workbench redraws its
+handle line. Callboard waits up to six seconds for bellhop to place the session (hooklinesinker
+registers it from the same event), keeps a handle already routed to the session ID or named
+Bellhop agent (running `callboard back` when marked away), and otherwise tries its default handle
+with guarded join semantics, skipping human handles and advancing to `-2`, `-3`, … on
+`handle_taken`. A named Bellhop agent joins under its name in any folder, never takes a suffix,
+and joins no project channel outside a checkout. An unnamed session outside a checkout does not
+join. On success the hook joins or creates the channel and prints a `Callboard:` line with the
+outcome. Claude and Codex get that line as JSON with a `systemMessage`, so the user sees the
+handle too; Antigravity gets it as an injected system step, which reaches only the model.
+
+Local exclusions and stand-down rules live in `$XDG_CONFIG_HOME/callboard/config.toml`
+(default `~/.config/callboard/config.toml`), not in this repo: `[autojoin]` sets
+`exclude_group_paths` (such as `~/wrksp/_external` and `~/wrksp/_scratch`), and ordered
+`[[autojoin.skip]]` rules (matching `harnesses`, `env`/`env_value`, `cwd_name_regex`, or
+`cwd_paths`, first match wins) stand down before Git, Bellhop or Callboard lookups. A malformed
+`config.toml` fails closed in hook mode with a harness-shaped advisory note and exit 0.
 
 Antigravity runs a hook event's groups one at a time in name order, not in `hooks.json` order,
 so `loadout/hooks/callboard-antigravity.json` names its group `zz-callboard-autojoin` to run
 after hooklinesinker's `SessionStart` ingest; ahead of it, bellhop cannot place the session
-and the join fails. The hook takes the session's `conversationId` from its input as
-`ANTIGRAVITY_CONVERSATION_ID`, the variable bellhop names an Antigravity session by, and its
-working directory from `cwd`, since Antigravity runs hooks in `~/.gemini/config`. Bellhop
+and the join fails. Under `--harness antigravity`, `callboard autojoin` takes the session's
+`conversationId` from hook stdin as `ANTIGRAVITY_CONVERSATION_ID` when the environment lacks one,
+and its working directory from `cwd`, since Antigravity runs hooks in `~/.gemini/config`. Bellhop
 delivers to Antigravity through the language server's own API (bellhop's ADR 0009) and cannot
 confirm delivery. It finds the server from the `cli_<port>.json` file the session writes to
 `~/.gemini/antigravity-cli/daemon`, which `antigravity-local` denies, so only raw sessions
@@ -230,15 +231,10 @@ run once the folder is trusted. The `codex` wrappers (`.airc.d/codex.zsh`) there
 forwards it to its app server. Slime Mold's launcher passes the same flag to its
 `codex_host` before `--remote` for Codex terminal launches.
 
-Slime Mold's own Pi adapter joins a dispatched Pi worker under its assigned handle.
-
-Dispatched Codex workers keep the manual startup instructions. The hook reports that the
-launcher cannot verify the original Codex thread. A later fresh thread on the same server can
-also report `source: startup`, so the hook leaves the assigned handle alone.
-
-Channels are created by the first session that finds one missing, except under `~/wrksp/_external`
-and `~/wrksp/_scratch`. A group lives until its last member leaves it, and an ended session stays
-a member, so a channel persists without a human member.
+Channels are created by the first session that finds one missing, except under paths listed in
+`[autojoin].exclude_group_paths` (such as `~/wrksp/_external` and `~/wrksp/_scratch`). A group
+lives until its last member leaves it, and an ended session stays a member, so a channel persists
+without a human member.
 
 Message screening is on (`[security]` in `~/.config/callboard/config.toml`, outside this repo):
 each send is scored by `typesafe/jev-1.14` through the Camlock helper, installed as a uv tool

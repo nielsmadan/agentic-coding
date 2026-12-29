@@ -1,9 +1,6 @@
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
-import { join } from "node:path";
 
-const AUTOJOIN_BIN = join(homedir(), ".local", "bin", "callboard-autojoin");
-// The script waits up to 6 s for bellhop to place the session, then gives its joins 10 s.
+// callboard autojoin defaults to an 18 s end-to-end deadline.
 const AUTOJOIN_TIMEOUT_MS = 25000;
 const JOINED_CHANNEL = "callboard:joined";
 
@@ -25,7 +22,7 @@ interface PiApi {
 
 function autojoin(cwd: string): Promise<string | undefined> {
   return new Promise((resolve) => {
-    const child = execFile(AUTOJOIN_BIN, { cwd, timeout: AUTOJOIN_TIMEOUT_MS }, (error, stdout) => {
+    const child = execFile("callboard", ["autojoin"], { cwd, timeout: AUTOJOIN_TIMEOUT_MS }, (error, stdout) => {
       resolve(error ? undefined : stdout.trim() || undefined);
     });
     child.stdin?.end(JSON.stringify({ cwd }));

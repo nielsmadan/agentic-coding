@@ -121,10 +121,9 @@ SYMLINKS=(
   "$SCRIPT_DIR/bin/sops-exec:$HOME/.local/bin/sops-exec"
   "$SCRIPT_DIR/bin/cf-as:$HOME/.local/bin/cf-as"
   "$SCRIPT_DIR/bin/agent-chromium:$HOME/.local/bin/agent-chromium"
-  # The hooks and plugins that report the sandbox status, and the callboard join hook, call these from here.
+  # The hooks and plugins that report the sandbox status and statusline call these from here.
   "$SCRIPT_DIR/bin/agent-sandbox-status:$HOME/.local/bin/agent-sandbox-status"
   "$SCRIPT_DIR/bin/antigravity-statusline:$HOME/.local/bin/antigravity-statusline"
-  "$SCRIPT_DIR/bin/callboard-autojoin:$HOME/.local/bin/callboard-autojoin"
   "$SCRIPT_DIR/bin/agent-device-daemon:$HOME/.local/bin/agent-device-daemon"
   # On the Studio, shells that skip ~/.airc (Codex runs a fresh login shell) would
   # otherwise find mise's gh, which ignores the per-owner tokens.
@@ -149,6 +148,12 @@ RETIRED_LINKS=(
   "$HOME/.pi/agent/settings.json"
   "$HOME/.config/opencode/opencode.json"
   "$HOME/.pi/agent/mcp.json"
+)
+
+# Retired repo symlinks that should be removed rather than materialised.
+# Each entry is "old-source:destination" so only links to that exact target are removed.
+REMOVED_LINKS=(
+  "$SCRIPT_DIR/bin/callboard-autojoin:$HOME/.local/bin/callboard-autojoin"
 )
 
 # agent-private.json holds machine-specific grants (client names, private paths)
@@ -431,9 +436,25 @@ materialise_nono_skill_link() {
   echo "✓  Detached generated OpenCode skill from nono's signed package store"
 }
 
+remove_retired_link() {
+  local source="$1"
+  local dest="$2"
+
+  [[ -L "$dest" ]] || return 0
+  [[ "$(readlink "$dest")" == "$source" ]] || return 0
+  rm -f "$dest"
+  echo "✓  Removed retired link: $dest"
+}
+
 retire_links() {
   for dest in "${RETIRED_LINKS[@]}"; do
     materialise_link "$dest"
+  done
+  local entry source dest
+  for entry in "${REMOVED_LINKS[@]}"; do
+    source="${entry%%:*}"
+    dest="${entry##*:}"
+    remove_retired_link "$source" "$dest"
   done
 }
 
