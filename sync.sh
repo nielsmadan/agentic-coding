@@ -68,18 +68,32 @@ fi
 PROFILE="$(sed -n 's/^profile *= *"\(.*\)"/\1/p' "$MACHINE_CONFIG" | tail -1)"
 PROFILE="${PROFILE:-default}"
 
-# These profiles launch agents without nono. The Studio ones must also never
+select_setup_profile() {
+  local profile="$1"
+  if [[ "${AC_SYNC_STUDIO_HARNESSES:-}" == 1 ]]; then
+    printf '%s\n' studio
+  elif [[ "$profile" == default || -f "$SCRIPT_DIR/$profile.toml" ]]; then
+    printf '%s\n' "$profile"
+  else
+    printf 'Profile %s is external to this checkout. Select Studio harness setup explicitly.\n' "$profile" >&2
+    return 1
+  fi
+}
+
+SETUP_PROFILE="$(select_setup_profile "$PROFILE")"
+
+# These profiles launch agents without nono. The Studio must also never
 # carry agent-chromium, which is logged into the user's real accounts.
-case "$PROFILE" in
-  unsandboxed|studio|studio-agents) USES_NONO=false ;;
+case "$SETUP_PROFILE" in
+  unsandboxed|studio) USES_NONO=false ;;
   *) USES_NONO=true ;;
 esac
-case "$PROFILE" in
-  studio|studio-agents) HAS_AGENT_CHROMIUM=false ;;
+case "$SETUP_PROFILE" in
+  studio) HAS_AGENT_CHROMIUM=false ;;
   *) HAS_AGENT_CHROMIUM=true ;;
 esac
-case "$PROFILE" in
-  studio|studio-agents) LINKS_GH=true ;;
+case "$SETUP_PROFILE" in
+  studio) LINKS_GH=true ;;
   *) LINKS_GH=false ;;
 esac
 
@@ -582,7 +596,7 @@ for entry in "${SYMLINKS[@]}"; do
   if [[ $LINKS_GH == false && "$source" == "$SCRIPT_DIR/bin/gh" ]]; then
     continue
   fi
-  if [[ "$PROFILE" != default && "$source" == "$SCRIPT_DIR/pratfall/config.toml" ]]; then
+  if [[ "$SETUP_PROFILE" != default && "$source" == "$SCRIPT_DIR/pratfall/config.toml" ]]; then
     render_autonomous_pratfall_config
     continue
   fi
@@ -604,10 +618,10 @@ sync_mods
 if command -v codex &>/dev/null && command -v python3 &>/dev/null; then
   "$SCRIPT_DIR/bin/codex-statusline" --install
 fi
-if [[ "$PROFILE" != studio && "$PROFILE" != studio-agents ]] && command -v agy &>/dev/null; then
+if [[ "$SETUP_PROFILE" != studio ]] && command -v agy &>/dev/null; then
   "$SCRIPT_DIR/bin/sync-antigravity-policy"
 fi
-if [[ "$PROFILE" != studio-agents ]] && command -v rl &>/dev/null; then
+if [[ "${AC_SYNC_STUDIO_HARNESSES:-}" != 1 ]] && command -v rl &>/dev/null; then
   "$SCRIPT_DIR/bin/sync-ringleader-config"
 fi
 

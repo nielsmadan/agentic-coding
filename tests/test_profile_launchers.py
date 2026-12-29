@@ -191,12 +191,10 @@ printf '%s\\n' "$?"
 ''')
         self.assertEqual(result.stdout.splitlines(), ["0", "1"])
 
-    def test_studio_profiles_launch_without_nono(self):
-        for profile in ("studio", "studio-agents"):
-            with self.subTest(profile=profile):
-                self.config.write_text(f'profile = "{profile}"\n')
-                result = self.run_shell("source .airc.d/05-sandbox.zsh; _agent_unsandboxed_profile")
-                self.assertEqual(result.returncode, 0, result.stderr)
+    def test_studio_launches_without_nono(self):
+        self.config.write_text('profile = "studio"\n')
+        result = self.run_shell("source .airc.d/05-sandbox.zsh; _agent_unsandboxed_profile")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_agent_device_runs_with_a_disabled_nono_shim(self):
         self.environment.pop("AGENT_SANDBOX", None)
@@ -205,7 +203,7 @@ printf '%s\\n' "$?"
         (bin_dir / "nono").write_text("#!/bin/sh\nexit 1\n")
         (bin_dir / "agent-device-daemon").write_text("#!/bin/sh\nexec nono\n")
         (bin_dir / "agent-device").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
-        for profile in ("studio", "studio-agents", "unsandboxed"):
+        for profile in ("studio", "unsandboxed"):
             with self.subTest(profile=profile):
                 self.config.write_text(f'profile = "{profile}"\n')
                 result = self.run_shell('''
@@ -223,6 +221,35 @@ agent-device session list 'two words'
                 result = self.run_shell("source .airc.d/05-sandbox.zsh; _agent_unsandboxed_profile")
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.environment.pop(key)
+
+
+class SyncSetupProfileTest(unittest.TestCase):
+    def select_setup_profile(self, profile, studio_harnesses=""):
+        return subprocess.run(
+            ["bash", "-ec", """
+eval "$(sed -n '/^select_setup_profile()/,/^}/p' "$SCRIPT_DIR/sync.sh")"
+select_setup_profile "$1"
+""", "test", profile],
+            env={"PATH": os.defpath, "SCRIPT_DIR": str(ROOT), "AC_SYNC_STUDIO_HARNESSES": studio_harnesses},
+            text=True,
+            capture_output=True,
+            timeout=5,
+        )
+
+    def test_selects_setup_for_registered_ac_profiles(self):
+        for profile in ("default", "autonomous", "unsandboxed", "studio"):
+            with self.subTest(profile=profile):
+                result = self.select_setup_profile(profile)
+                self.assertEqual((result.returncode, result.stdout), (0, f"{profile}\n"), result.stderr)
+
+    def test_selects_studio_setup_for_a_separate_registration(self):
+        result = self.select_setup_profile("secondary", studio_harnesses="1")
+        self.assertEqual((result.returncode, result.stdout), (0, "studio\n"), result.stderr)
+
+    def test_requires_setup_selection_for_an_external_profile(self):
+        result = self.select_setup_profile("secondary")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Select Studio harness setup explicitly.", result.stderr)
 
 
 class SopsExecTest(unittest.TestCase):
