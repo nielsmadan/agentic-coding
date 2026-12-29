@@ -6,6 +6,8 @@ Default to zero comments. Never write JSDoc-style `/** … */` blocks, multi-par
 
 ## Writing Tests
 
+Test your code's use of a tool at the integration boundary and rely on the tool's own tests for its behavior.
+
 **Assert what the code does, not what it does not do.** The set of things absent from any output is infinite, so `expect(button).not.toHaveTextContent('Administrator')` pins nothing — it passes for every wrong implementation that also happens not to print that word. Write the positive assertion instead.
 
 A negative assertion earns its place only when the absence *is* the behaviour under test and names a specific thing that would otherwise have happened: `expect(write).not.toHaveBeenCalled()` after a rejected request, or no sidebar in a no-access state. If you cannot name what would have produced the thing, do not assert it is missing.
