@@ -45,27 +45,23 @@ class RlLaunchTest(unittest.TestCase):
 
     def run_on_terminal(self, agent, *args):
         primary, secondary = pty.openpty()
-        process = subprocess.Popen(
-            [str(SHIMS / agent), *args],
-            env=self.environment,
-            stdin=secondary,
-            stdout=secondary,
-            stderr=secondary,
-        )
-        os.close(secondary)
-        output = b""
-        while chunk := self.read(primary):
-            output += chunk
-        os.close(primary)
-        self.assertEqual(process.wait(), 0, output)
+        # macOS can discard queued PTY output when the last slave descriptor closes.
+        with (
+            os.fdopen(primary, "rb", buffering=0) as reader,
+            os.fdopen(secondary, "r+b", buffering=0) as terminal,
+        ):
+            process = subprocess.run(
+                [str(SHIMS / agent), *args],
+                env=self.environment,
+                stdin=terminal,
+                stdout=terminal,
+                stderr=terminal,
+                timeout=15,
+            )
+            os.set_blocking(reader.fileno(), False)
+            output = reader.read() or b""
+        self.assertEqual(process.returncode, 0, output)
         return output.decode().strip()
-
-    @staticmethod
-    def read(descriptor):
-        try:
-            return os.read(descriptor, 4096)
-        except OSError:
-            return b""
 
     def test_terminal_launch_goes_through_the_wrapper(self):
         for agent in ("claude", "codex", "droid", "opencode", "pi"):
