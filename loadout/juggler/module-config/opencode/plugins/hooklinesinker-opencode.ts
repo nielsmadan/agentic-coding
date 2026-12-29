@@ -389,12 +389,21 @@ function createAdapter(fields: OpenCodeHookFields, backgroundSubagents: boolean)
       return;
     }
 
-    if (event.type === "session.compacted" && HOST_CONFIG.compaction === "complete") {
-      send({ event: "session.compaction.completed", sessionId: root });
+    if (event.type === "session.compacted") {
+      if (HOST_CONFIG.compaction === "complete") {
+        send({ event: "session.compaction.completed", sessionId: root });
+        return;
+      }
+      heldRoots.delete(root);
+      if (treePhase(tree, root) === "permission") {
+        send({ event: PHASE_EVENT.permission, sessionId: root }, { root, phase: "permission" });
+        return;
+      }
+      send({ event: "session.compacted", sessionId: root }, { root, phase: "compacting" });
       return;
     }
 
-    if (event.type === "tui.session.select" || event.type === "session.compacted") {
+    if (event.type === "tui.session.select") {
       send({ event: event.type, sessionId: root });
       return;
     }
@@ -485,7 +494,10 @@ function createAdapter(fields: OpenCodeHookFields, backgroundSubagents: boolean)
   };
 
   async function dispatch(handle: (send: Send) => void): Promise<void> {
-    if (disposal) return disposal;
+    if (disposal) {
+      await disposal;
+      return;
+    }
     const queued: Promise<void>[] = [];
     handle((request, record) => {
       queued.push(queueHook(request, record));
@@ -573,7 +585,12 @@ function setup({ location, event: bus, session }: V2Context) {
   const readSignal = () => AbortSignal.any([signal, AbortSignal.timeout(HOOK_TIMEOUT_MS)]);
 
   async function readSession(id: string, deadline: AbortSignal): Promise<Record<string, unknown> | undefined> {
-    const info = await session.get({ sessionID: id }, { signal: deadline }).catch(() => undefined);
+    let info: unknown;
+    try {
+      info = await session.get({ sessionID: id }, { signal: deadline });
+    } catch {
+      return undefined;
+    }
     if (deadline.aborted || !isRecord(info) || info.id !== id || !isRecord(info.location)) return undefined;
     // The host scopes the bus by workspace; the public session lookup can omit workspaceID.
     return info.location.directory === directory && (info.location.workspaceID === undefined || local(info.location))
@@ -608,7 +625,12 @@ function setup({ location, event: bus, session }: V2Context) {
       pendingPrompts.delete(inboxID);
       return true;
     }
-    const messages = await session.context({ sessionID }, { signal: readSignal() }).catch(() => undefined);
+    let messages: unknown;
+    try {
+      messages = await session.context({ sessionID }, { signal: readSignal() });
+    } catch {
+      return false;
+    }
     return Array.isArray(messages) && messages.some((message: unknown) =>
       isRecord(message) && message.id === inboxID && message.type === "user"
     );
@@ -641,9 +663,10 @@ function setup({ location, event: bus, session }: V2Context) {
     if (type === "session.created" || type === "session.forked") {
       const parentId = type === "session.created" ? textField(data.parentID) : undefined;
       if (type === "session.created" && !local(data.location)) return;
-      if (type === "session.forked" && !await learnSession(sessionID)) return;
+      if (type === "session.forked" && (!await readSession(sessionID, readSignal()) || signal.aborted)) return;
       if (parentId && !await learnSession(parentId)) return;
-      return send("session.created", { sessionID, info: { parentID: parentId } });
+      await send("session.created", { sessionID, info: { parentID: parentId } });
+      return;
     }
     if (type === "session.deleted") {
       forgetPrompts(sessionID);
@@ -675,21 +698,28 @@ function setup({ location, event: bus, session }: V2Context) {
         if (!inboxID || seq === undefined || seq <= (lastDelivery.get(sessionID) ?? -1) || adapter.isChild(sessionID)) return;
         if (!await deliveredUser(sessionID, inboxID) || signal.aborted) return;
         lastDelivery.set(sessionID, seq);
-        return adapter.turnDelivered(sessionID);
+        await adapter.turnDelivered(sessionID);
+        return;
       }
       case "session.execution.started":
-        return adapter.executionStarted(sessionID);
+        await adapter.executionStarted(sessionID);
+        return;
       case "session.execution.succeeded":
-        return adapter.executionEnded(sessionID, "session.idle");
+        await adapter.executionEnded(sessionID, "session.idle");
+        return;
       case "session.execution.failed":
-        return adapter.executionEnded(sessionID, "session.error");
+        await adapter.executionEnded(sessionID, "session.error");
+        return;
       case "session.execution.interrupted":
-        return adapter.executionEnded(sessionID, type);
+        await adapter.executionEnded(sessionID, type);
+        return;
       case "session.compaction.started":
-        return adapter.compaction(sessionID, true);
+        await adapter.compaction(sessionID, true);
+        return;
       case "session.compaction.ended":
       case "session.compaction.failed":
-        return adapter.compaction(sessionID, false);
+        await adapter.compaction(sessionID, false);
+        return;
       case "permission.asked": {
         const id = textField(data.id);
         if (id) await send(type, { sessionID, id });
@@ -701,14 +731,19 @@ function setup({ location, event: bus, session }: V2Context) {
         break;
       }
       case "tui.session.select":
-        return send(type, { sessionID });
+        await send(type, { sessionID });
+        return;
     }
   }
 
   const subscription = (async () => {
     for await (const event of bus.subscribe({ types: V2_EVENTS, signal })) {
       if (signal.aborted) break;
-      await receive(event);
+      try {
+        await receive(event);
+      } catch {
+        if (!signal.aborted) console.warn("hooklinesinker: failed to handle OpenCode event");
+      }
     }
   })().catch(() => {
     if (!signal.aborted) console.warn("hooklinesinker: OpenCode event subscription failed");
