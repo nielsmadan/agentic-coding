@@ -44,6 +44,14 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | `ocs` | OpenCode Go | MiniMax-M4 | `.airc.d/opencode.zsh` |
 | `droid` | Factory | Gemini 4 Neon, with Opus 5.6 and GPT-6.2 Sol as favourites | `loadout/settings/droid.json` |
 
+The fleet Pi profile renders the whole `models.json` from the fleet repository's
+`loadout/studio-agents/module-config/pi/models.json`. When the shared
+`loadout/module-config/pi/models.json` changes here, update the corresponding
+fleet entries and compare the shared providers in a fleet render with the
+candidate ac source. The fleet parity test in `tests/test_profiles.py` reads
+deployed ac. For a paired Studio rollout, install ac, run that test, then
+install fleet.
+
 ## Headless calls
 
 | Caller | Provider | Model (effort) | Source |
