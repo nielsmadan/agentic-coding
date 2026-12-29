@@ -64,7 +64,7 @@ _agent_unsandboxed_profile() {
   python3 -c 'import sys, tomllib
 with open(sys.argv[1], "rb") as handle:
     config = tomllib.load(handle)
-sys.exit(config.get("profile") not in ("unsandboxed", "studio", "studio-agents"))' "$config"
+sys.exit(config.get("profile") not in ("unsandboxed", "studio"))' "$config"
 }
 
 _agent_raw_dir() {

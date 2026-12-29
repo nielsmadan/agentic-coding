@@ -464,7 +464,7 @@ failed and Codex answered without reading anything. Inside nono, nono is Codex's
 boundary. Measured with a planted-word repo: every advisor, called from each of
 the four sandbox profiles, read the files and left the repo unchanged.
 
-Profiles without nono (`unsandboxed`, `studio`, `studio-agents`) get a rendered
+The `unsandboxed` and `studio` profiles get a rendered
 copy in which `sync.sh` swaps that line for `--sandbox read-only` and
 `-c approval_policy="never"`, and the render fails if the line has moved. There
 Codex's Seatbelt sandbox starts, so reads work and writes are refused. The

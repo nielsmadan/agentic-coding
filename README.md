@@ -51,6 +51,11 @@ into their default directories. This profile runs without nono or agent-chromium
 The private fleet repository owns the fleet's profiles and renders them into
 separate directories using the shared sources here.
 
+For separate harness homes on the same Studio account, set
+`AC_SYNC_STUDIO_HARNESSES=1` when calling `sync.sh` with an existing Loadout
+registration. This selects Studio tool setup and skips Ringleader registration
+while rendering the registered profile.
+
 Machine prerequisites (`python3`, the agent CLIs, `npx`/`uvx`/`dart` for some
 MCP servers) are **not** auto-installed — set those up separately.
 
