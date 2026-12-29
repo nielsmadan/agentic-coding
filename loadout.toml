@@ -7,9 +7,8 @@ name = "ac-push-deny"
 path = "loadout/push-deny"
 use = ["permissions"]
 
-# Juggler's status hooks: hooklinesinker's Claude and Codex registrations and its
-# Pi and OpenCode adapters. Every profile lists it except studio-agents, since
-# Juggler shows only Niels's sessions.
+# Juggler's status hooks include Hooklinesinker's Claude and Codex registrations
+# and its Pi and OpenCode adapters.
 [[source]]
 name = "ac-juggler"
 path = "loadout/juggler"

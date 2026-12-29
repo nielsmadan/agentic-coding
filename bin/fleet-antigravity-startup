@@ -1,7 +1,0 @@
-#!/bin/sh
-python="${SLIMEMOLD_HOOK_PYTHON-}"
-case "$python" in
-    /*) exec "$python" -I -m slimemold.antigravity_hook ;;
-esac
-printf '%s\n' 'Antigravity startup requires the pinned Slime Mold interpreter' >&2
-exit 1

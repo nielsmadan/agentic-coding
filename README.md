@@ -45,28 +45,11 @@ and approval settings. `AGENT_FORCE_SANDBOX` or `AGENT_REQUIRE_SANDBOX` still
 requests nono. Run `source ~/.airc` once after pulling the launcher changes.
 Switch back with `./sync.sh --autonomous` or `./sync.sh --normal`.
 
-The Mac Studio has two profiles for one shared macOS user, both raw and without
-agent-chromium. There this repo is a read-only checkout at `/opt/ac`, which
-`studio-deploy` in `~/rc` updates; nothing here assumes `~/ac`. `/opt/ac/sync.sh
---profile studio` renders Niels's own sessions into the default directories.
-The fleet's agents render from the private fleet repository, with its own
-`fleet-sync`. While that has no checkout, `studio-deploy` falls back to
-`/opt/ac/bin/fleet-sync`, which renders `studio-agents` into `~/fleet/harness` with its
-own loadout machine config, since a second profile in the same directories would
-overwrite or retire the first. `bin/fleet-sync --env` prints the matching
-environment, which also drops a forwarded SSH agent and points git at
-`fleet/gitconfig`: commits as the factory's dev account, signed with its key in
-`~/fleet/keys/signing`, pushed over HTTPS with the token for each repo's owner
-(`bin/git-credential-fleet`).
-
-Slime Mold's launcher starts the fleet's agents, configured in the private fleet
-repository. It takes `bin/sops-exec`, `bin/gh` and `bin/fleet-antigravity-startup`
-from this checkout. That last script is the startup hook of an Antigravity agent:
-it runs Slime Mold's hook with the interpreter the launcher names in
-`SLIMEMOLD_HOOK_PYTHON`. Create `$FLEET_HOME/antigravity` first; then
-`bin/fleet-sync --antigravity` renders
-`studio-antigravity-spores` into `$FLEET_HOME/antigravity`, with a Loadout
-registration of its own.
+On the Mac Studio, `studio-deploy` in `~/rc` updates the read-only checkout at
+`/opt/ac`. `/opt/ac/sync.sh --profile studio` renders the operator's sessions
+into their default directories. This profile runs without nono or agent-chromium.
+The private fleet repository owns the fleet's profiles and renders them into
+separate directories using the shared sources here.
 
 Machine prerequisites (`python3`, the agent CLIs, `npx`/`uvx`/`dart` for some
 MCP servers) are **not** auto-installed — set those up separately.
@@ -107,10 +90,10 @@ destinations are generated real files, not repository symlinks. Keeping hooks,
 plugins, and settings in distinct slices prevents a residual settings document
 from becoming a second owner of generated keys.
 
-Juggler's status hooks call the shared Hooklinesinker binary. They are a source
-of their own, `loadout/juggler/`, which every profile lists except the Studio's
-fleet profile, since Juggler shows only Niels's sessions. Claude and Codex
-registrations live in `loadout/juggler/hooks/hooklinesinker-*.json`; the
+Juggler's status hooks call the shared Hooklinesinker binary. `loadout/juggler/`
+supplies them for personal machines and `loadout/juggler-studio/` supplies them
+for the Studio. Claude and Codex registrations live in
+`loadout/juggler/hooks/hooklinesinker-*.json`. The
 installed Pi and OpenCode adapters are copied verbatim from
 `loadout/juggler/module-config/pi/extensions/hooklinesinker-pi.ts` and
 `loadout/juggler/module-config/opencode/plugins/hooklinesinker-opencode.ts`.

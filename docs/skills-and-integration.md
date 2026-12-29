@@ -176,8 +176,6 @@ Three pieces here use it:
   for, sets how handles and project channels are named, and has agents create a missing channel.
   The `studio` profile swaps in `callboard.studio`, which names the Studio's own standing
   sessions and has no project channels, since the Studio's callboard has no `group join`.
-  `studio-agents` restates its lists without the fragment: the fleet gets callboard through its
-  rendered prompts.
 - `crew` runs its traffic in an open `crew-<project>` group; `crew init --chat` records the name.
   The published crew is `publish/overrides/crew/`, which uses each harness's own session
   messaging (`SendMessage`, Codex threads) or manual relay instead. Everything but messaging,
@@ -601,8 +599,7 @@ new Codex session after installing and use `/statusline` to change the selected 
 Loadout renders shared Antigravity defaults from `loadout/settings/antigravity-common.json` to
 `~/.gemini/antigravity-cli/settings.json`. The personal fragment `loadout/settings/antigravity.json`
 sets the dark color scheme and calls the status line through the `~/.local/bin` symlink installed
-by `sync.sh`. The `studio-antigravity-spores` profile leaves color selection to the native CLI
-and calls the deployed status line directly. The status line adapts the live model, effort,
+by `sync.sh`. The status line adapts the live model, effort,
 context and matching weekly quota bucket to Claude's renderer. Gemini model names appear
 without the `Gemini` prefix.
 
