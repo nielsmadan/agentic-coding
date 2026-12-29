@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "AGENT_HARNESS=antigravity ~/.local/bin/callboard-autojoin",
+        "command": "callboard autojoin --harness antigravity",
         "timeout": 20
       }
     ]

@@ -55,7 +55,7 @@
         },
         {
           "type": "command",
-          "command": "~/.local/bin/callboard-autojoin",
+          "command": "callboard autojoin --harness claude",
           "timeout": 20
         }
       ]
