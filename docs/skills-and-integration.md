@@ -164,18 +164,19 @@ Agents message each other through [callboard](https://github.com/nielsmadan/call
 rings the recipient's session through [bellhop](https://github.com/nielsmadan/bellhop).
 Three pieces here use it:
 
-- `loadout/skills/callboard/` is callboard's own skill, copied from the release tag
-  (`git -C <callboard checkout> show v<version>:skills/callboard/SKILL.md`). Copy it again on
-  each callboard release, and only once that release is installed, or agents learn a command
-  the binary lacks. It renders to Antigravity, Claude, Codex and Pi only, the harnesses bellhop
-  reaches, and is private in `publish/skills.toml`.
+- `loadout/skills/callboard/` adapts Callboard's bundled skill with local handle rules and version
+  notes for machines on different releases. Compare it with `callboard/_skills/callboard/SKILL.md`
+  in the installed package when updating the guidance. A release tag and a later build with the
+  same version can ship different text. The skill renders to Antigravity, Claude, Codex and Pi
+  in the default profile and to Claude, Codex and Pi in `studio`. It is private in
+  `publish/skills.toml`. [Callboard's bundled skill used for this refresh](https://github.com/nielsmadan/callboard/blob/5e0bbdad22a2ae0889ea3624bb48e7fd5c62b934/skills/callboard/SKILL.md)
 - The `callboard` instruction fragment (Antigravity, Claude, Codex and Pi lists in `loadout.toml`) sets the
   rule that all agent-to-agent communication goes through callboard (never `bellhop send`,
   Codex's `send_message_to_thread` or Claude's `SendMessage`), says the startup hook joins (and
   how to join by hand when it did not), names the standing sessions and what to contact each
   for, sets how handles and project channels are named, and has agents create a missing channel.
-  The `studio` profile swaps in `callboard.studio`, which names the Studio's own standing
-  sessions and has no project channels, since the Studio's callboard has no `group join`.
+  The `studio` profile swaps in `callboard.studio` for the Studio's standing sessions and
+  session startup guidance.
 - `crew` runs its traffic in an open `crew-<project>` group; `crew init --chat` records the name.
   The published crew is `publish/overrides/crew/`, which uses each harness's own session
   messaging (`SendMessage`, Codex threads) or manual relay instead. Everything but messaging,
