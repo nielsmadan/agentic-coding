@@ -6,7 +6,13 @@ Default to zero comments. Never write JSDoc-style `/** … */` blocks, multi-par
 
 ## Writing Tests
 
-Test your code's use of a tool at the integration boundary and rely on the tool's own tests for its behavior.
+**Test at the lowest level that can expose the behavior.** Isolate logic from I/O so unit tests need no mocks, start no external programs, and use no network, disk, or waiting. Put full coverage of our own logic in unit tests (about 90% on new or changed logic as a judgment guide, with no 100% target and no hard limits).
+
+**Keep integration tests few and test only our own decisions.** Rely on dependencies' own tests (language, framework, Git, SQLite, third-party libraries) rather than re-testing them. Use integration tests to show that parts work together — about one success and one failure per command or entry point as a guide — and put remaining cases in unit tests.
+
+**Combine duplicate cases only within clear bounds.** One test checks one behavior. Add a case to an existing parameterized or table-driven test only when the called function or command, setup, and assertion are the same and only input and expected value differ; each case must have its own name and be reported separately. Write a separate test as soon as a case needs different setup, another assertion, or branching in the test body, and split any test whose name needs "and". Above about 15 cases, check whether several cases exercise the same path.
+
+**Avoid low-signal and slow patterns.** Measure the slowest tests before changing a suite. Do not assert which internal functions were called when the observable result can be checked, compute expected values with the code under test, test combinations of options that do not interact, or compare whole outputs in many tests (one is enough; the rest check their own part).
 
 **Assert what the code does, not what it does not do.** The set of things absent from any output is infinite, so `expect(button).not.toHaveTextContent('Administrator')` pins nothing — it passes for every wrong implementation that also happens not to print that word. Write the positive assertion instead.
 
