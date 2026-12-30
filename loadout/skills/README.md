@@ -69,7 +69,7 @@ catalog — keep the good trigger wording in the frontmatter, not here.
 | `/squash-commits` | Squash unpushed commits into clean higher-level feat/fix/chore commits per the commit policy (`--conservative`, optional base ref) |
 | `/status` | Report changed files, the last session task and whether it is present or committed, code-review coverage, active task-list progress, open work, and the recommended next task |
 | `/temp` | Make temporary code changes for testing, easily undone with `/temp undo` |
-| `/test` | Tests: assess state and run the right action (default, no args — runs the suite, then routes failures to fix, gaps to generate, smells to review), or explicit review/generate (--review, --generate) |
+| `/test` | Tests: assess state and run the right action (default, no args — runs the suite, then routes failures to fix, gaps to generate, smells to review, and bloat to thin), or explicit review/generate/thin (`--review`, `--generate`, `--thin`) |
 | `/web-fetch` | Fetch escalation ladder (`jina-fetch`, `--proxy`, the logged-in `agent-chromium` browser), failure signatures, verbatim quotes from the cached page, and per-host routes (Reddit, Stack Overflow, shops) |
 
 ## Detailed usage
@@ -487,15 +487,20 @@ Guide for creating effective skills. Use when creating or updating skills.
 
 ### /test
 
-Test review and generation.
+Assess test state, review test quality, generate lean tests, or safely thin slow and redundant tests.
 
 **Arguments:**
-- `--review` - Check test quality (default)
+- No arguments - Assess test state (run suite, survey failures, gaps, quality, and bloat), propose an action plan, and run selected items (default)
+- `--review [target]` - Check test quality against the testing principles
 - `--generate <target>` - Create tests for specified code
+- `--thin [target]` - Measure run times, find slow/duplicate/overlapping tests, and prove which can be removed safely
 - `--staged` - Scope to git staged files
 - `--unpushed` - Scope to files changed across all unpushed commits
+- `--changed` - Scope to unstaged files
 - `--all` - Scope to entire codebase
 
 **Examples:**
+- `/test`
 - `/test --review --staged`
 - `/test --generate src/utils/parser.ts`
+- `/test --thin tests/`
