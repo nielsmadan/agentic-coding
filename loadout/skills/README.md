@@ -487,13 +487,13 @@ Guide for creating effective skills. Use when creating or updating skills.
 
 ### /test
 
-Assess test state, review test quality, generate lean tests, or safely thin slow and redundant tests.
+Assess test state, review test quality, generate lean tests, or safely thin valueless, redundant, and slow tests.
 
 **Arguments:**
 - No arguments - Assess test state (run suite, survey failures, gaps, quality, and bloat), propose an action plan, and run selected items (default)
 - `--review [target]` - Check test quality against the testing principles
 - `--generate <target>` - Create tests for specified code
-- `--thin [target]` - Measure run times, find slow/duplicate/overlapping tests, and prove which can be removed safely
+- `--thin [target]` - Cut upkeep and run time: find valueless, redundant, and slow tests, and show which can be removed safely
 - `--staged` - Scope to git staged files
 - `--unpushed` - Scope to files changed across all unpushed commits
 - `--changed` - Scope to unstaged files
