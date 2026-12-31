@@ -85,9 +85,12 @@ Use `benchmark/bench-models.py --small` and the procedure in
 the supporting run after the user approves the extraction picks. Do not select
 these models from the coding Intelligence Index.
 
-The Droid advisor is separately pinned to `kimi-k3.1-pro`, effort `max`, and the
-Antigravity advisor to `gemini-4-neon`, effort `high`, in `pratfall/config.toml`; the
-public second-opinion override repeats both bindings. Its Pi command uses
+The light-tier advisors are pinned to `sonnet`, effort `medium` (`advisor-claude-light`)
+and Codex's default model at effort `high` (`advisor-codex-light`). The Droid advisor is
+separately pinned to `kimi-k3.1-pro`, effort `max`, and the Antigravity advisor to
+`gemini-4-neon`, effort `high`, in `pratfall/config.toml`; the public second-opinion
+override repeats all of these bindings, and also pins the full Claude (`opus`, `high`) and
+Codex (`max`) settings that the local profiles inherit. Its Pi command uses
 `opencode-go/deepseek-v4.1-flash`, since OpenCode Go does not carry the 1214 build.
 Preserve them unless the user explicitly requests a different advisor model.
 

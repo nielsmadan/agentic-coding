@@ -2,18 +2,20 @@
 name: second-opinion
 description: Get external AI opinions on a problem or question. Use when you want diverse perspectives from the agent CLIs you are not running (Claude, Codex, Antigravity, Pi, OpenCode, Droid).
 compatibility: Requires at least one of claude, codex, antigravity (`agy`), pi, opencode or droid on PATH besides the one you are running as. Pi and OpenCode advisors need an OpenCode Go key in `OPENCODE_API_KEY`.
-argument-hint: '[--quick] [--timeout=300] [--words=500] <question or context>'
+argument-hint: '[--light | --full] [--quick] [--timeout=300] [--words=500] <question or context>'
 effort: high
 ---
 
 # Second Opinion Command
 
-Get input from the available independent advisors on the current problem or question. Consult the advisor CLIs you are *not* — from `claude`, `codex`, `antigravity`, `pi`, `opencode` and `droid`, skip whichever one you are running as, and query the rest. By default, iterates if responses lack confidence.
+Get input from the available independent advisors on the current problem or question. Consult the advisor CLIs you are *not* — from `claude`, `codex`, `antigravity`, `pi`, `opencode` and `droid`, skip whichever one you are running as. A light or full set of the rest is queried, depending on what is at stake. By default, iterates if responses lack confidence.
 
 ## Usage
 
 ```
 /second-opinion <question or context>
+/second-opinion --light <question>        # Fewer, cheaper advisors
+/second-opinion --full <question>         # Every advisor at full strength
 /second-opinion --quick <question>        # Single pass, no iteration
 /second-opinion --words=300 <question>    # Limit response to 300 words
 /second-opinion --timeout=120 <question>  # Set timeout to 120s
@@ -24,7 +26,8 @@ Get input from the available independent advisors on the current problem or ques
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `--quick` | off | Single pass, no iteration |
+| `--light`, `--full` | chosen per subject | Which advisors to query; see Choosing the Tier |
+| `--quick` | off | Single pass, no iteration; works with either tier |
 | `--timeout` | `300` | Timeout per advisor in seconds |
 | `--words` | `500` | Max words per advisor response |
 
@@ -39,25 +42,29 @@ Get input from the available independent advisors on the current problem or ques
 - **OpenCode** bills through OpenCode Go — models use the `opencode-go/` prefix (`opencode/*` is OpenCode Zen, billed pay-as-you-go). Use `--agent plan` with the per-run task denial below. Plan mode alone can delegate to other agents.
 - **Headless gotcha:** OpenCode evaluates each part of a compound (`;`/`&&`/`|`) bash command separately and takes the least-permitted verdict; with stdin closed there's no TTY to answer an `ask` prompt, so the whole call is auto-rejected and the run terminates before producing any prose. The classic trigger is a benign `echo ---` separator inside an otherwise-allowed read chain. The prompt template already tells the advisor to avoid chaining; if a run still dies with no output, suspect a chained command hitting an un-allowlisted token.
 
+--8<-- "second-opinion-tiers.md"
+
 ## How It Works
 
 ### Default Flow (Iterative)
 
-1. Summarize the current problem/question from the conversation (or use what the user provides)
-2. Query advisors in parallel for their perspectives
+1. Choose the tier, then summarize the current problem/question from the conversation (or use what the user provides)
+2. Query its advisors in parallel for their perspectives
 3. Evaluate confidence in all responses
 4. If confidence is LOW for any advisor, re-query with additional context (up to 2 iterations)
 5. Present final results with your synthesis
 
 ### Quick Mode (`--quick`)
 
-1. Query all advisors once
+1. Query the chosen tier's advisors once; if no light advisor answers, apply "When light is not enough"
 2. Present results immediately without iteration
 3. Useful when you just want fast input without refinement
 
 ## Execution
 
 ### Step 1: Prepare the Context
+
+Choose and announce the tier first (see Choosing the Tier).
 
 Extract or use the user's question/problem. If not explicitly provided, summarize:
 - What is the current task or problem?
@@ -87,7 +94,7 @@ If you need more context to give a confident answer, say so clearly.
 
 ### Step 2: Query Advisors (in parallel)
 
-Run the advisor commands in parallel — skipping the CLI you are running as — using
+Run the chosen tier's commands in parallel — skipping the CLI you are running as — using
 `{timeout}` as the Bash timeout. Each inlines the prompt via `$(cat .second-opinion.md)`
 and closes stdin with `</dev/null`. All advisors are told to stay read-only and read the files the
 prompt points them at, typically answering in ~15–25s; allow longer for a question that
@@ -99,20 +106,31 @@ in the agent's environment; `command` bypasses the wrapper and runs the real bin
 which authenticates via its own on-disk credentials. If a bare binary instead exits
 not-logged-in, its credential comes from the wrapper — drop the prefix for that one.
 
+#### Light tier
+
+Run only the Claude, Codex and Pi commands below, with Pi's unchanged and these substitutions in the other two:
+
+| Advisor | Replace | With |
+|---------|---------|------|
+| Claude | `--model opus --effort high` | `--model sonnet --effort medium` |
+| Codex | `model_reasoning_effort=max` | `model_reasoning_effort=high` |
+
+#### Full tier
+
 **Claude:** read-only built-ins, no slash commands, print mode. Leave `claude`
 unprefixed — do **not** put `command` in front of it:
 ```bash
-claude --tools "Read,Grep,Glob" --disable-slash-commands --no-session-persistence -p "$(cat .second-opinion.md)" </dev/null
+claude --tools "Read,Grep,Glob" --disable-slash-commands --no-session-persistence --model opus --effort high -p "$(cat .second-opinion.md)" </dev/null
 ```
 
-**Codex:** read-only sandbox with both agent backends disabled; `--skip-git-repo-check` permits use outside a git repo:
+**Codex:** read-only sandbox that cannot be escalated, with both agent backends disabled; `--skip-git-repo-check` permits use outside a git repo:
 ```bash
-command codex exec -s read-only --skip-git-repo-check --disable multi_agent --disable multi_agent_v2 -c agents.enabled=false "$(cat .second-opinion.md)" </dev/null
+command codex exec -s read-only --skip-git-repo-check --disable multi_agent --disable multi_agent_v2 -c agents.enabled=false -c 'approval_policy="never"' -c model_reasoning_effort=max "$(cat .second-opinion.md)" </dev/null
 ```
 
-Use the Pi, OpenCode and Antigravity model ids and reasoning settings below exactly,
-including in `--quick` mode. Change them only when the user explicitly requests it.
-If a selected model or reasoning level is unavailable, report that advisor as
+Apart from the light tier's substitutions, use the model ids and reasoning settings in
+these commands exactly, including in `--quick` mode. Change them only when the user
+explicitly requests it. If a selected model or reasoning level is unavailable, report that advisor as
 unavailable and continue with the others.
 
 **Pi:** `--tools` is the read-only guard (no `edit`/`write`/`bash`). Pi has no `-m` short flag — it is `--model`:
@@ -163,6 +181,7 @@ If confidence is LOW for any advisor:
 3. Overwrite `.second-opinion.md` with enhanced context
 4. Re-query the low-confidence advisor using the same command
 5. Can iterate up to 2 times per advisor
+6. On the light tier, then apply "When light is not enough"
 
 Skip this step entirely if `--quick` flag was used.
 
@@ -171,7 +190,7 @@ Skip this step entirely if `--quick` flag was used.
 Format the responses for the user:
 
 ```markdown
-## Second Opinions
+## Second Opinions ({light or full}: {reason})
 
 ### {advisor 1}
 {advisor_1_response}
@@ -196,6 +215,7 @@ Name each advisor heading after the CLI and the model it ran (e.g. `Codex`, `Pi 
 If iteration occurred, note it:
 ```markdown
 *Note: Re-queried {advisor} with additional context after initial response lacked confidence.*
+*Note: Added {advisors} because {no light advisor answered | every light answer stayed low-confidence}.*
 ```
 
 ### Step 6: Clean Up
@@ -212,7 +232,7 @@ Use the `{timeout}` value (default 300s) for each advisor's Bash timeout.
 ## Error Handling
 
 - If one advisor fails, continue with the others
-- If all fail, inform the user and offer to retry
+- If every advisor fails, including any added under "When light is not enough", inform the user and offer to retry
 
 ## Key Differences from /debate
 
@@ -234,6 +254,7 @@ Use the `{timeout}` value (default 300s) for each advisor's Bash timeout.
 /second-opinion Is this the right place to add error handling?
 /second-opinion Review my approach to implementing this feature
 /second-opinion --quick Just tell me if this pattern looks right
+/second-opinion --full Is this session-token design sound?
 /second-opinion  # Uses current context from conversation
 ```
 

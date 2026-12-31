@@ -63,7 +63,8 @@ picker entries, not defaults.
 ### 5. `/second-opinion` advisors
 
 `pratfall/config.toml` `[profiles.advisor-*]`: `model`, `effort`. A profile without
-`model` inherits that CLI's group-1 default; resolve it. Show
+`model` inherits that CLI's group-1 default; resolve it. The `-light` profiles
+serve the skill's light tier. Show
 `publish/overrides/second-opinion/SKILL.md` as a separate line when it differs, since
 the public skill carries its own ids.
 

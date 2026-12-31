@@ -84,7 +84,7 @@ Clean up comments and mechanical loose ends automatically (via `review-tidy --fi
 - `--functional` - Review functional principles only; included in the default comprehensive fan-out
 - `--consistency` - Review consistency with existing codebase patterns only; included in the default comprehensive fan-out
 - `--defensive` - Review defensive-programming gaps only; included in the default comprehensive fan-out
-- `--multi` - Also get a review from Codex
+- `--multi` - Also get external reviews through `/second-opinion`; add `--light` or `--full` to set its tier
 - `--fix` - Skip the fix-scope prompt and fix everything (Critical, Should Fix and Nice to Have), declining with a reason any finding whose premise fails or that needs the user's decision. With `--re`, re-reviews the fixes once
 - `--readonly` - Change no file: the cleanup only reports, nothing is auto-applied, and the run ends with draft PR comments for the author instead of a fix prompt. For other people's PRs
 
@@ -467,8 +467,12 @@ Fix what a change left stale: docs, examples, config and help text that name a s
 
 Get input from independent advisors on the current problem or question — of Claude,
 Codex, Antigravity, Pi, OpenCode and Droid, the CLIs the session is not running as.
+Simple, low-risk subjects get a light tier (Claude, Codex and Pi, the first two on
+cheaper settings), and the rest get every advisor. Subjects such as authentication,
+payments and data migrations always get the full tier.
 
 **Arguments:**
+- `--light` / `--full` - Set the tier instead of letting the skill choose
 - `--quick` - Single pass, no iteration
 - `--timeout=<seconds>` - Timeout per advisor (default: each advisor profile's `600`)
 - `--words=<n>` - Max words per advisor response (default `500`)

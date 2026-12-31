@@ -450,14 +450,21 @@ CLIs behind short aliases and named profiles. Two things here use it:
 **The point is that the guards live in the profile, not in the caller.** prat
 does **not** sandbox Codex for you — `prat cx` renders a plain `codex exec` with
 no `--sandbox`. `/second-opinion`'s read-only guarantee is the native tool flags in
-`native_args` on `advisor-claude` and `advisor-pi`, which is exactly why the skill must
+`native_args` on the Claude advisors and `advisor-pi`, which is exactly why the skill must
 never fall back to a bare `prat cx`. `advisor-antigravity` has no tool limit: only the
 read-only preamble in the skill's prompt holds it (the user chose this on 2026-12-30).
 In tests with agy 1.6.4, `--mode plan` and a command allowlist both let writes through;
 denying `write_file(*)` and `command(*)` in `--settings` blocked them, but also file
 listing and search.
 
-**`advisor-codex` runs with `--sandbox danger-full-access`, on purpose.** Codex
+**`/second-opinion` has a light and a full tier.** The advisors in each and the rule for
+choosing are in `loadout/partials/second-opinion-tiers.md`, which the public variant also
+includes. The skill picks the tier, so callers such as `code-review --multi` don't carry
+the rule; `hard-fix` and `approaches --debate` always pass `--full`. Profiles do not
+inherit, so each `-light` profile repeats its counterpart's guards, and
+`tests/test_pratfall_render.py` fails when they differ.
+
+**The Codex advisors run with `--sandbox danger-full-access`, on purpose.** Codex
 reads files through shell commands, and both `read-only` and the base config's
 `workspace-write` wrap each command in Codex's own Seatbelt sandbox, which nono
 refuses to start inside a sandboxed session — so every command, `cat` included,
@@ -466,10 +473,10 @@ boundary. Measured with a planted-word repo: every advisor, called from each of
 the four sandbox profiles, read the files and left the repo unchanged.
 
 The `unsandboxed` and `studio` profiles get a rendered
-copy in which `sync.sh` swaps that line for `--sandbox read-only` and
-`-c approval_policy="never"`, and the render fails if the line has moved. There
-Codex's Seatbelt sandbox starts, so reads work and writes are refused. The
-approval policy is needed too: the base config's `on-request` policy with
+copy in which `sync.sh` swaps that line in both Codex advisors for
+`--sandbox read-only` and `-c approval_policy="never"`, and the render fails if it
+misses one. There Codex's Seatbelt sandbox starts, so reads work and writes are
+refused. The approval policy is needed too: the base config's `on-request` policy with
 `approvals_reviewer = "auto_review"` approved an escalation out of `read-only`,
 and `touch` succeeded. Measured on the Studio with codex-cli 0.172.0.
 
@@ -491,7 +498,7 @@ pass through.
 `developer_instructions`, `model_reasoning_effort`, `service_tier` and `model`,
 and rejects an override of one of those (or a dotted descendant) only while the
 public option that sets it is active; every other key passes through. So
-`advisor-codex` carries `-c agents.enabled=false` directly. That guard is not
+both Codex advisors carry `-c agents.enabled=false` directly. That guard is not
 redundant with the two `--disable` flags, which set `features.<name>`: the base
 `~/.codex/config.toml` sets `[agents] max_concurrent_threads_per_session = 16`.
 

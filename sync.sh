@@ -342,7 +342,7 @@ render_autonomous_pratfall_config() {
   body="$(grep -v '^[[:space:]]*command_prefix[[:space:]]*=' "$source")"
   if [[ $USES_NONO == false ]]; then
     if ! body="$(codex_advisor_read_only <<<"$body")"; then
-      echo "✗  advisor-codex in $source no longer has the danger-full-access line sync.sh replaces" >&2
+      echo "✗  a Codex advisor in $source no longer has the danger-full-access line sync.sh replaces" >&2
       return 1
     fi
   fi
@@ -354,25 +354,32 @@ render_autonomous_pratfall_config() {
     printf '%s\n' "$body"
   } > "$dest"
   if [[ $USES_NONO == false ]]; then
-    echo "✓  Rendered without command_prefix, Codex advisor read-only: $dest"
+    echo "✓  Rendered without command_prefix, Codex advisors read-only: $dest"
   else
     echo "✓  Rendered without command_prefix: $dest"
   fi
 }
 
-# Without nono, Codex's own Seatbelt sandbox starts, so the Codex advisor can be
+# Without nono, Codex's own Seatbelt sandbox starts, so the Codex advisors can be
 # read-only. approval_policy never stops the base config's auto-reviewer from
 # approving an escalation out of it.
 codex_advisor_read_only() {
   awk '
+    /^\[/ {
+      if (codex && !swapped) missed = 1
+      codex = ($0 ~ /^\[profiles\.advisor-codex/)
+      swapped = 0
+      advisors += codex
+    }
     /^[[:space:]]*"--sandbox", "danger-full-access",[[:space:]]*$/ {
       print "  \"--sandbox\", \"read-only\","
       print "  \"-c\", \"approval_policy=\\\"never\\\"\","
-      found = 1
+      swapped = 1
       next
     }
+    /^[^#]*danger-full-access/ { missed = 1 }
     { print }
-    END { exit !found }
+    END { exit missed || !advisors || (codex && !swapped) }
   '
 }
 
