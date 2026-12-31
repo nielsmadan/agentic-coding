@@ -12,7 +12,7 @@ extraction pair (see `.claude/skills/agent-models/references/`).
 | Claude Max subscription | Claude Code login | `claude`, its tiers, `advisor-claude`, `cmdgen-claude` |
 | Claude API credit from the Max plan | `ANTHROPIC_COUNT_TOKENS_KEY`, mapped to `ANTHROPIC_API_KEY` inside pi only | `picc` |
 | ChatGPT subscription | Codex login, pi's `openai` login | `codex`, its tiers, `pix`, `advisor-codex`, `cmdgen-codex` |
-| Google AI Ultra subscription | Pi's `google-ai-ultra` login | `pig`, its tiers, Pi's Gemini models under `/model` |
+| Google AI Ultra subscription | Pi's `google-ai-ultra` login | `pig`, its tiers, Pi's Gemini models under `/model`, `agy`, `advisor-antigravity` |
 | OpenRouter balance | `OPENROUTER_API_KEY` | pi's OpenRouter extras, OpenCode, hosted public extraction in `jina-fetch` and `distill`, Pi workbench session naming and message summaries, Callboard message screening, extraction benchmarks |
 | OpenCode Go subscription | `OPENCODE_API_KEY` | `ocs`, `advisor-opencode`, `cmdgen-opencode` |
 | Factory | `FACTORY_API_KEY` | `droid`, `advisor-droid` |
@@ -58,9 +58,10 @@ install fleet.
 |---|---|---|---|
 | `advisor-claude` (`/second-opinion`) | Anthropic subscription | Claude Code default (`opus`, high) | `pratfall/config.toml` |
 | `advisor-codex` | ChatGPT subscription | Codex default (GPT-6.2 Sol, max) | `pratfall/config.toml` |
-| `advisor-pi` | Token Pass | Kimi K3.1 Pro (max) | `pratfall/config.toml` |
+| `advisor-antigravity` | Google AI Ultra subscription | Gemini 4 Neon (high) | `pratfall/config.toml` |
+| `advisor-pi` | Token Pass | DeepSeek V4.1 Flash 1214 (max) | `pratfall/config.toml` |
 | `advisor-opencode` | OpenCode Go | Tencent Hy4 (high) | `pratfall/config.toml` |
-| `advisor-droid` | Factory | Gemini 4 Neon (high) | `pratfall/config.toml` |
+| `advisor-droid` | Factory (Droid Core) | Kimi K3.1 Pro (max) | `pratfall/config.toml` |
 | `ccli` | Anthropic subscription | `haiku` | `pratfall/config.toml` |
 | `cxcli` | ChatGPT subscription | GPT-5.6 Luna (low) | `pratfall/config.toml` |
 | `occli` | OpenCode Go | Tencent Hy4 Flash | `pratfall/config.toml` |

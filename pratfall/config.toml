@@ -6,7 +6,8 @@
 #   advisor-*  the /second-opinion consultation agents. Their read-only guards
 #              live here rather than in skill text, so a caller cannot omit
 #              one by accident. Codex's is an appended instruction rather
-#              than a tool limit (see advisor-codex).
+#              than a tool limit (see advisor-codex), and Antigravity's is the
+#              read-only preamble in the skill's prompt.
 #   cmdgen-*   the ccli/cxcli/occli shell-command generators in
 #              .airc.d/llmcli.zsh.
 #
@@ -62,7 +63,7 @@ native_args = [
 [profiles.advisor-pi]
 agent = "pi"
 timeout = 600
-model = "vercel-ai-gateway/moonshotai/kimi-k3.1-pro"
+model = "vercel-ai-gateway/deepseek/deepseek-v4.1-flash-1214"
 effort = "max"
 native_args = ["--tools", "read,grep,find,ls", "--no-session"]
 
@@ -76,9 +77,22 @@ native_args = ["--agent", "plan"]
 [profiles.advisor-droid]
 agent = "droid"
 timeout = 600
+model = "kimi-k3.1-pro"
+effort = "max"
+native_args = ["--only-tools=Read,Glob,Grep,LS"]
+
+# Antigravity's terminal sandbox is a nested Seatbelt profile, which nono refuses.
+# prat has no instructions option for agy.
+[profiles.advisor-antigravity]
+agent = "antigravity"
+timeout = 600
 model = "gemini-4-neon"
 effort = "high"
-native_args = ["--only-tools=Read,Glob,Grep,LS"]
+native_args = [
+  "--no-server",
+  "--disable-slash-commands",
+  '--settings={"enableTerminalSandbox":false}',
+]
 
 # --- shell-command generators (llmcli.zsh) --------------------------------
 

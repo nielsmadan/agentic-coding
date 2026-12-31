@@ -152,6 +152,7 @@ def provider_usage_lines(
         "pi": provider_name(pi.get("defaultProvider")),
         "opencode": provider_name(qualified_provider(opencode.get("model"))),
         "droid": "Factory",
+        "antigravity": "Antigravity",
     }
     for provider, usage in (
         (default_providers["pi"], "pi (default)"),
@@ -288,7 +289,7 @@ def main() -> int:
     print("\n/second-opinion models")
     advisors = advisor_models(startup_models, profiles)
     for name, model in advisors:
-        print(f"  {name:<16} {model}")
+        print(f"  {name:<20} {model}")
     if not advisors:
         print("  No advisor profiles available from Pratfall")
 

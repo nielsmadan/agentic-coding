@@ -18,7 +18,7 @@ One table per group, in this order, with these columns:
   `harness default` when nothing in this repo sets it. Never guess a harness's own
   default.
 - **Billing**: Claude subscription, ChatGPT subscription, OpenRouter, OpenCode Go,
-  Vercel Token Pass, Anthropic API credits, or Factory.
+  Vercel Token Pass, Anthropic API credits, Google AI Ultra, or Factory.
 - In a proposal, replace **Model** and **Effort** with `current → proposed`, write
   `unchanged` where nothing moves, and list the rows a pick would change before the
   per-selection detail tables.

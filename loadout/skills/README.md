@@ -465,8 +465,8 @@ Fix what a change left stale: docs, examples, config and help text that name a s
 
 ### /second-opinion
 
-Get input from three independent advisors on the current problem or question — of
-Claude, Codex, Pi and OpenCode, the three CLIs the session is not running as.
+Get input from independent advisors on the current problem or question — of Claude,
+Codex, Antigravity, Pi, OpenCode and Droid, the CLIs the session is not running as.
 
 **Arguments:**
 - `--quick` - Single pass, no iteration

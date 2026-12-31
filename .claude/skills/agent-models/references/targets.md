@@ -40,8 +40,8 @@ GPT-6.1 Terra medium, the nearest frontier point, costs 10× per input token, an
 Ember 1.1 (40.8, $0.077/task) is sold only as a free SKU on OpenRouter and Go.
 MiniMax-M4 beats Kimi K3.1 Pro (46.6, $3.681/task, $2.00/M in) on both axes.
 
-**User-selected advisors:** Pi uses Kimi K3.1 Pro through Token Pass
-(`vercel-ai-gateway/moonshotai/kimi-k3.1-pro`) at `max`; OpenCode uses Tencent Hy4
+**User-selected advisors:** Pi uses DeepSeek V4.1 Flash 1214 through Token Pass
+(`vercel-ai-gateway/deepseek/deepseek-v4.1-flash-1214`) at `max`; OpenCode uses Tencent Hy4
 (`opencode-go/hy4`) at `high`, a lab no other advisor covers. Both override
 their tier bindings.
 
@@ -57,7 +57,7 @@ Flash), so the OpenRouter tiers stay in `enabledModels` as extras.
 | 2 | `loadout/settings/opencode.json` | `provider.openrouter.models` | all four |
 | 3 | `.airc.d/opencode.zsh` | `ocs` alias | high-fallback |
 | 4 | `pratfall/config.toml` | `cmdgen-opencode` → `model` | low |
-| 5 | `pratfall/config.toml` | `advisor-pi` → `model`, `effort` | Kimi K3.1 Pro on Token Pass, `max` (user override) |
+| 5 | `pratfall/config.toml` | `advisor-pi` → `model`, `effort` | DeepSeek V4.1 Flash 1214 on Token Pass, `max` (user override) |
 | 5 | `pratfall/config.toml` | `advisor-opencode` → `model`, `effort` | Tencent Hy4 on OpenCode Go, `high` (user override) |
 
 Subagents without a tier request take the **default**. Tiered skills resolve the requested tier
@@ -85,9 +85,11 @@ Use `benchmark/bench-models.py --small` and the procedure in
 the supporting run after the user approves the extraction picks. Do not select
 these models from the coding Intelligence Index.
 
-The Droid advisor is separately pinned to `gemini-4-neon`, effort `high`, in
-`pratfall/config.toml`; the public second-opinion override repeats the binding.
-Preserve it unless the user explicitly requests a different advisor model.
+The Droid advisor is separately pinned to `kimi-k3.1-pro`, effort `max`, and the
+Antigravity advisor to `gemini-4-neon`, effort `high`, in `pratfall/config.toml`; the
+public second-opinion override repeats both bindings. Its Pi command uses
+`opencode-go/deepseek-v4.1-flash`, since OpenCode Go does not carry the 1214 build.
+Preserve them unless the user explicitly requests a different advisor model.
 
 ---
 

@@ -451,7 +451,11 @@ CLIs behind short aliases and named profiles. Two things here use it:
 does **not** sandbox Codex for you — `prat cx` renders a plain `codex exec` with
 no `--sandbox`. `/second-opinion`'s read-only guarantee is the native tool flags in
 `native_args` on `advisor-claude` and `advisor-pi`, which is exactly why the skill must
-never fall back to a bare `prat cx`.
+never fall back to a bare `prat cx`. `advisor-antigravity` has no tool limit: only the
+read-only preamble in the skill's prompt holds it (the user chose this on 2026-12-30).
+In tests with agy 1.6.4, `--mode plan` and a command allowlist both let writes through;
+denying `write_file(*)` and `command(*)` in `--settings` blocked them, but also file
+listing and search.
 
 **`advisor-codex` runs with `--sandbox danger-full-access`, on purpose.** Codex
 reads files through shell commands, and both `read-only` and the base config's
