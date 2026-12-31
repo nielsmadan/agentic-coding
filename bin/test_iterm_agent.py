@@ -15,8 +15,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# A shell started by this fixture hands an inherited SIG_IGN down to the launched agent, so a
-# runner started with SIGINT ignored would swallow the test's real signal.
+# A background test runner can pass an ignored SIGINT to the fixture's shell.
 RESET_SIGINT = (
     "import os, signal, sys; "
     "signal.signal(signal.SIGINT, signal.SIG_DFL); "
