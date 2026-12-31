@@ -24,7 +24,7 @@ skills = ["web-fetch"]
 [[source]]
 name = "ac-juggler"
 path = "loadout/juggler-studio"
-use = ["hooks", "module-config"]
+use = ["hooks"]
 
 # The instruction lists are restated to leave out `terminal`: Studio sessions
 # have no iTerm2 pane beside them for term-peek to read.

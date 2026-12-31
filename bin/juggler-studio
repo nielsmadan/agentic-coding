@@ -9,20 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "loadout" / "juggler"
 TARGET = ROOT / "loadout" / "juggler-studio"
 STUDIO_BIN = "/opt/bin/hooklinesinker"
-REWRITES = [
-    ('join(homedir(), ".local/share/hooklinesinker/bin/hooklinesinker")', f'"{STUDIO_BIN}"'),
-    ("~/.local/share/hooklinesinker/bin/hooklinesinker", STUDIO_BIN),
-    # The imports hooklinesinker's own `hooks install` drops for an absolute path, so an upgrade's
-    # reinstall writes the same file and loadout does not see it as hand-edited.
-    ('import { homedir } from "node:os";\nimport { join } from "node:path";\n', ""),
-    ('import { homedir, tmpdir } from "node:os";', 'import { tmpdir } from "node:os";'),
-]
+PERSONAL_BIN = "~/.local/share/hooklinesinker/bin/hooklinesinker"
 
 
 def studio_copy(text):
-    for old, new in REWRITES:
-        text = text.replace(old, new)
-    return text
+    return text.replace(PERSONAL_BIN, STUDIO_BIN)
 
 
 def expected_files():
@@ -59,7 +50,7 @@ def main():
     expected = expected_files()
     missed = unrewritten(expected)
     if missed:
-        sys.exit(f"juggler-studio: the hooklinesinker path changed shape in {', '.join(map(str, missed))}; update REWRITES")
+        sys.exit(f"juggler-studio: the hooklinesinker path changed shape in {', '.join(map(str, missed))}; update PERSONAL_BIN")
     if args.check:
         stale = stale_paths(expected)
         if stale:
