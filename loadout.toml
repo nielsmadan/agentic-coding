@@ -7,12 +7,12 @@ name = "ac-push-deny"
 path = "loadout/push-deny"
 use = ["permissions"]
 
-# Juggler's status hooks include Hooklinesinker's Claude and Codex registrations
-# and its Pi and OpenCode adapters.
+# Juggler's status hooks, with Hooklinesinker's Claude, Codex and Antigravity registrations.
+# `hooklinesinker hooks install` writes the Pi and OpenCode adapters.
 [[source]]
 name = "ac-juggler"
 path = "loadout/juggler"
-use = ["hooks", "module-config"]
+use = ["hooks"]
 
 # Destinations and renderers come from loadout's agent preset, which carries each
 # harness's config-directory variable — so no machine path is named here.

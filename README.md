@@ -96,22 +96,39 @@ plugins, and settings in distinct slices prevents a residual settings document
 from becoming a second owner of generated keys.
 
 Juggler's status hooks call the shared Hooklinesinker binary. `loadout/juggler/`
-supplies them for personal machines and `loadout/juggler-studio/` supplies them
-for the Studio. Claude and Codex registrations live in
-`loadout/juggler/hooks/hooklinesinker-*.json`. The
-installed Pi and OpenCode adapters are copied verbatim from
-`loadout/juggler/module-config/pi/extensions/hooklinesinker-pi.ts` and
-`loadout/juggler/module-config/opencode/plugins/hooklinesinker-opencode.ts`.
-The commands retain Hooklinesinker's canonical installed path so its health checks
-recognize them. Juggler manages the binary and its consumer registration. After a
-Hooklinesinker upgrade changes the hooks, copy the installed registrations and
-adapters back into these sources, then run `bin/juggler-studio`, before syncing.
-The Studio's `studio` profile lists `loadout/juggler-studio/` instead, which that
-script generates from `loadout/juggler/` with `/opt/bin/hooklinesinker` in place
-of the home path, since the agents there can write to `~/.local/share`; the
-pre-commit hook and `tests/test_juggler_studio.py` fail while it is stale. On the
-Studio, `studio-deploy hooklinesinker <version>` (in `~/rc`) installs that binary
-and registers Juggler's consumer.
+supplies the Claude, Codex and Antigravity registrations for personal machines,
+in `loadout/juggler/hooks/`, and `loadout/juggler-studio/` supplies them for the
+Studio. The commands retain Hooklinesinker's canonical installed path so its
+health checks recognize them. Juggler manages the binary and its consumer
+registration. After a Hooklinesinker upgrade changes the registrations, copy the
+installed ones back into `loadout/juggler/hooks/`, then run `bin/juggler-studio`,
+before syncing. The Studio's `studio` profile lists `loadout/juggler-studio/`
+instead, which that script generates from `loadout/juggler/` with
+`/opt/bin/hooklinesinker` in place of the home path, since the agents there can
+write to `~/.local/share`; the pre-commit hook and `tests/test_juggler_studio.py`
+fail while it is stale.
+
+Hooklinesinker owns its Pi extension (`hooklinesinker-pi.ts`) and OpenCode plugin
+(`hooklinesinker-opencode.ts`): `hooklinesinker hooks install` writes them and
+loadout leaves them alone. The first sync on a machine where loadout still owns
+them deletes both files, and new Pi and OpenCode sessions report no status until
+they are installed again. On a personal machine, run this right after that sync,
+with the installed Hooklinesinker:
+
+```sh
+~/.local/share/hooklinesinker/bin/hooklinesinker hooks install --agent pi
+~/.local/share/hooklinesinker/bin/hooklinesinker hooks install --agent opencode
+```
+
+Check each with `hooks status --agent <agent>`. If that first sync stops because
+one of the two files was modified outside loadout, move each modified file to a
+backup directory outside the agents' config directories, such as
+`~/hooklinesinker-adapter-backup/`, sync again and then run the commands.
+
+On the Studio, `studio-deploy hooklinesinker <version or commit>` (in `~/rc`)
+installs the binary, registers Juggler's consumer and installs both adapters.
+Right after that sync, run it again for the build that is already installed, as
+`studio-deploy --status hooklinesinker` names it; for `main-<sha>`, pass `<sha>`.
 
 Codex keeps mutable state in `~/.codex/config.toml`, so that file is not
 symlinked. loadout writes it in place instead, owning only the keys it declares
