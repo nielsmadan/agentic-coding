@@ -31,18 +31,22 @@ DEPTH_VAR = "AC_GH_WRAPPER_DEPTH"
 MAX_DEPTH = 5
 
 
-def gh_from_mise(mise: Path) -> str | None:
+def gh_from_mise(mise: Path) -> tuple[str | None, str | None]:
     # Sandboxes cannot read the global mise config, so the shim finds no active
     # gh there and falls back to the next gh on PATH, which is this wrapper.
+    note = None
     for args in (["which", "gh"], ["which", "--tool", "gh@latest", "gh"]):
         result = subprocess.run([str(mise), *args], capture_output=True, text=True)
         path = Path(result.stdout.strip())
         if result.returncode == 0 and path.is_file() and path.resolve() != SELF:
-            return str(path)
-    return None
+            return str(path), None
+        if result.returncode != 0 and result.stderr.strip():
+            note = note or result.stderr.strip()
+    return None, note
 
 
-def real_gh(search_path: str) -> str | None:
+def real_gh(search_path: str) -> tuple[str | None, str | None]:
+    mise_note = None
     for entry in search_path.split(os.pathsep):
         candidate = Path(entry) / "gh"
         if not (candidate.is_file() and os.access(candidate, os.X_OK)):
@@ -51,12 +55,13 @@ def real_gh(search_path: str) -> str | None:
         if resolved == SELF:
             continue
         if resolved.name == "mise":
-            found = gh_from_mise(resolved)
+            found, note = gh_from_mise(resolved)
             if found:
-                return found
+                return found, None
+            mise_note = mise_note or note
             continue
-        return str(candidate)
-    return None
+        return str(candidate), None
+    return None, mise_note
 
 
 SLUG = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -128,9 +133,10 @@ def main() -> int:
     if token:
         environment["GH_TOKEN"] = token
 
-    target = real_gh(os.environ.get("PATH", ""))
+    target, mise_note = real_gh(os.environ.get("PATH", ""))
     if not target:
-        sys.exit("gh: the real gh is not on PATH")
+        detail = f"\n{mise_note}" if mise_note else ""
+        sys.exit(f"gh: the real gh is not on PATH{detail}")
     environment[DEPTH_VAR] = str(depth + 1)
     os.execve(target, ["gh"] + argv, environment)
 

@@ -44,22 +44,33 @@ class RealGhTests(unittest.TestCase):
 
     def test_resolves_mise_shim_to_the_active_gh(self):
         shims = self.mise_shims(f'[ "$2" = gh ] && echo {self.real}')
-        found = gh.real_gh(self.search_path(self.wrapper_dir, shims))
+        found, note = gh.real_gh(self.search_path(self.wrapper_dir, shims))
         self.assertEqual(found, str(self.real))
+        self.assertIsNone(note)
 
     def test_falls_back_to_latest_when_mise_has_no_active_gh(self):
         shims = self.mise_shims(f'[ "$2" = --tool ] && [ "$3" = gh@latest ] && echo {self.real}; [ "$2" = --tool ]')
-        found = gh.real_gh(self.search_path(self.wrapper_dir, shims))
+        found, note = gh.real_gh(self.search_path(self.wrapper_dir, shims))
         self.assertEqual(found, str(self.real))
+        self.assertIsNone(note)
 
     def test_skips_a_shim_mise_cannot_resolve_for_the_next_gh_on_path(self):
-        shims = self.mise_shims("exit 1")
-        found = gh.real_gh(self.search_path(self.wrapper_dir, shims, self.real.parent))
+        shims = self.mise_shims('echo "mise ERROR Config files in /proj/mise.toml are not trusted." >&2; exit 1')
+        found, note = gh.real_gh(self.search_path(self.wrapper_dir, shims, self.real.parent))
         self.assertEqual(found, str(self.real))
+        self.assertIsNone(note)
 
     def test_reports_nothing_when_only_the_wrapper_and_a_dead_shim_exist(self):
         shims = self.mise_shims(f"echo {MODULE_PATH}")
-        self.assertIsNone(gh.real_gh(self.search_path(self.wrapper_dir, shims)))
+        found, note = gh.real_gh(self.search_path(self.wrapper_dir, shims))
+        self.assertIsNone(found)
+        self.assertIsNone(note)
+
+    def test_keeps_the_first_failing_mise_probe_error(self):
+        shims = self.mise_shims('[ "$2" = --tool ] && { echo "mise ERROR tool gh@latest not found" >&2; exit 1; }; echo "mise ERROR Config files in /proj/mise.toml are not trusted." >&2; exit 1')
+        found, note = gh.real_gh(self.search_path(self.wrapper_dir, shims))
+        self.assertIsNone(found)
+        self.assertIn("not trusted", note)
 
     def test_refuses_to_run_once_reentered_too_often(self):
         environment = dict(os.environ, AC_GH_WRAPPER_DEPTH=str(gh.MAX_DEPTH))
@@ -69,6 +80,18 @@ class RealGhTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 1)
         self.assertIn("refusing to loop", result.stderr)
+
+    def test_wrapper_exits_with_mise_error_when_giving_up(self):
+        shims = self.mise_shims('echo "mise ERROR Config files in /proj/mise.toml are not trusted." >&2; exit 1')
+        gitbin = executable(self.tmp / "gitbin" / "git", "exit 128")
+        environment = dict(os.environ, PATH=self.search_path(self.wrapper_dir, shims, gitbin.parent))
+        result = subprocess.run(
+            [sys.executable, str(MODULE_PATH), "--version"],
+            capture_output=True, text=True, env=environment, timeout=10, cwd=self.tmp,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not on PATH", result.stderr)
+        self.assertIn("not trusted", result.stderr)
 
 
 class TokenForTests(unittest.TestCase):
