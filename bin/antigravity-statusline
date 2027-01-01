@@ -69,6 +69,25 @@ def render(state, now):
     ).stdout
 
 
+def capture_quota(state):
+    quota = state.get("quota")
+    if not isinstance(quota, dict):
+        return None
+    try:
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as payload:
+            json.dump({"quota": quota}, payload)
+            payload.seek(0)
+            return subprocess.Popen(
+                shlex.split("rl usage capture antigravity"),
+                stdin=payload,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+    except OSError:
+        return None
+
+
 def install(path):
     path = path.resolve()
     settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -98,6 +117,10 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--install"]:
         install(Path.home() / ".gemini/antigravity-cli/settings.json")
     elif len(sys.argv) == 1:
-        sys.stdout.write(render(json.load(sys.stdin), datetime.now(timezone.utc)))
+        state = json.load(sys.stdin)
+        capture = capture_quota(state)
+        sys.stdout.write(render(state, datetime.now(timezone.utc)))
+        if capture is not None:
+            capture.poll()
     else:
         sys.exit("Usage: antigravity-statusline [--install]")
