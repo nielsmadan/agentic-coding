@@ -25,6 +25,12 @@
     "agentOverrides": {
       "reviewer": {
         "inheritSkills": true
+      },
+      "researcher": {
+        "disabled": true
+      },
+      "evidence-auditor": {
+        "disabled": true
       }
     }
   },

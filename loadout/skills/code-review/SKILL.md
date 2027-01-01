@@ -307,7 +307,7 @@ return results.map(r => r.output);
 ::: pi
 `reviewer` grants only `read, grep, find, ls`, so it cannot edit the code it reviews and cannot dispatch further. Use it for the scorer round in Steps 4–5 too. Two pi-specific rules:
 
-- **The `agent` field takes a pi agent name, never a skill name.** The builtins are `scout`, `researcher`, `worker`, `reviewer`, `oracle`, `delegate`; custom agents live in `~/.pi/agent/agents/`. `{ agent: "review-security" }` fails the whole workflow with `Unknown agent: review-security`. Every harness works this way — identity comes from the agent registry, the task comes from the prompt — so this is not a pi quirk.
+- **The `agent` field takes a pi agent name, never a skill name.** Use `subagent({ action: "list" })` to see the available names. Custom agents live in `~/.pi/agent/agents/`. `{ agent: "review-security" }` fails the whole workflow with `Unknown agent: review-security`. Every harness works this way — identity comes from the agent registry, the task comes from the prompt — so this is not a pi quirk.
 - **Children reach a sub-skill as a file, not as a tool call.** pi has no Skill tool. `reviewer` runs with `inheritSkills: true` (set in `loadout/settings/pi.json` under `subagents.agentOverrides`), so it sees the skills catalog and loads a `SKILL.md` with `read` when a brief names one.
 :::
 
