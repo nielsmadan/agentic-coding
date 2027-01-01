@@ -6,6 +6,7 @@ import runpy
 import select
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -13,6 +14,17 @@ from pathlib import Path
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# A background test runner can pass an ignored SIGINT to the fixture's shell.
+RESET_SIGINT = (
+    "import os, signal, sys; "
+    "signal.signal(signal.SIGINT, signal.SIG_DFL); "
+    "os.execv(sys.argv[1], sys.argv[1:])"
+)
+
+
+def shell_argv(script):
+    return [sys.executable, "-c", RESET_SIGINT, "/bin/zsh", "-c", script]
 
 
 def run_wrapper(script, terminal=True, timeout=5):
@@ -27,7 +39,7 @@ def run_wrapper(script, terminal=True, timeout=5):
     env.pop("AGENT_ITERM_LAUNCH_ACTIVE", None)
     if not terminal:
         result = subprocess.run(
-            ["/bin/zsh", "-c", setup + script],
+            shell_argv(setup + script),
             env=env,
             capture_output=True,
             check=False,
@@ -36,7 +48,7 @@ def run_wrapper(script, terminal=True, timeout=5):
         return result.returncode, result.stdout
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        ["/bin/zsh", "-c", setup + script],
+        shell_argv(setup + script),
         env=env,
         stdin=slave,
         stdout=slave,
@@ -126,7 +138,7 @@ class WrapperTests(unittest.TestCase):
                     self.assertIs(data["ended"], False)
                     self.assertIs(data["finished"], True)
 
-    def test_sigint_child_records_intentional_exit(self):
+    def assert_sigint_launch_records_intentional_exit(self):
         code, output = run_wrapper(
             "_claude_launch() { /bin/sh -c 'kill -INT $$'; }; claude; "
             'print "RESULT:$?"; ' + READ_RECORD
@@ -135,6 +147,14 @@ class WrapperTests(unittest.TestCase):
         self.assertIn(b"RESULT:130", output)
         data = json.loads(re.search(rb"RECORD:(\{[^\r\n]+\})", output)[1])
         self.assertIs(data["ended"], True)
+
+    def test_sigint_child_records_intentional_exit(self):
+        self.assert_sigint_launch_records_intentional_exit()
+
+    def test_child_gets_default_sigint_when_the_runner_ignores_it(self):
+        handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGINT, handler)
+        self.assert_sigint_launch_records_intentional_exit()
 
     def test_late_exit_preserves_newer_registration(self):
         helper = runpy.run_path(str(ROOT / "bin/iterm-agent-register"))
