@@ -162,6 +162,7 @@
     }
   },
   "unsafe_macos_seatbelt_rules": [
+    "(deny file-clone (vnode-type DIRECTORY))",
     "(allow mach-register (global-name-prefix \"org.chromium.crashpad.\"))",
     "(allow mach-register (global-name-prefix \"com.google.chrome.for.testing.\"))",
     "(allow mach-register (global-name-prefix \"com.google.Chrome.\"))",
