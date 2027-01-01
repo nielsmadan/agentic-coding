@@ -267,12 +267,16 @@ Run `agents` to see the default models, tier shortcuts, `/second-opinion`
 models from Pratfall, configured billing routes by provider, and subscription
 usage. The provider overview includes model pickers, command generators and
 background consumers such as Callboard screening and hosted extraction.
-Claude and Codex usage come from the latest available Ringleader snapshots.
-The signed number shows how many percentage points of today's allowance remain,
-with another seventh of the weekly allowance added at 5 a.m. local time.
-`agents --refresh` asks Ringleader to refresh quotas using its configured
-sign-ins. Google AI Ultra shows the live monthly allowance used by `pig`.
-Antigravity shows the weekly Gemini quota from `agy usage --json`.
+Claude, Codex, Antigravity, OpenCode Go and Vercel Token Pass usage come from
+one `rl usage limits --json` call on Ringleader, which reports every
+subscription account it knows, with one row per account and window. The signed
+number shows how many percentage points of today's allowance remain, with
+another seventh of the weekly allowance added at 5 a.m. local time. The
+Antigravity status line forwards its quota to `rl usage capture antigravity`,
+which saves the figure Ringleader shows. `agents --refresh` runs
+`rl usage limits --json --refresh` and displays any account refresh failures
+alongside the saved figures. Google AI Ultra shows the live monthly allowance
+used by `pig`.
 
 ## Further reading
 

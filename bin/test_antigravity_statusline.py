@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shlex
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -33,6 +34,31 @@ def state(model_name, effort="high"):
             "3p-weekly": {"remaining_fraction": 0.9, "reset_time": RESET.isoformat()},
         },
     }
+
+
+class CaptureQuotaTests(unittest.TestCase):
+    def test_forwards_only_the_quota_section_to_ringleader(self):
+        with tempfile.TemporaryDirectory() as directory:
+            argv = Path(directory) / "argv"
+            stdin = Path(directory) / "stdin"
+            rl = Path(directory) / "rl"
+            rl.write_text(
+                f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {shlex.quote(str(argv))}\n"
+                f"cat > {shlex.quote(str(stdin))}\n"
+            )
+            rl.chmod(0o755)
+            payload = state("Gemini Neon (High)")
+            with patch.dict(os.environ, {"PATH": f"{directory}:/usr/bin:/bin"}):
+                capture = statusline.capture_quota(payload)
+            self.assertEqual(capture.wait(timeout=5), 0)
+            self.assertEqual(
+                argv.read_text().splitlines(), ["usage", "capture", "antigravity"]
+            )
+            self.assertEqual(json.loads(stdin.read_text()), {"quota": payload["quota"]})
+
+    def test_capture_failure_is_silent(self):
+        with patch.dict(os.environ, {"PATH": "/nonexistent"}):
+            self.assertIsNone(statusline.capture_quota(state("Gemini Neon (High)")))
 
 
 class StatuslineTest(unittest.TestCase):
